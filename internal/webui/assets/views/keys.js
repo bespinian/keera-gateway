@@ -615,7 +615,7 @@ function issueKey(ctx, projects, users, last = {}) {
   }
   const name = h("input", {
     class: "input",
-    placeholder: "alice-laptop",
+    placeholder: "Alice Laptop",
     autofocus: true,
   });
   // The oldest project is the default, as in the control plane.
