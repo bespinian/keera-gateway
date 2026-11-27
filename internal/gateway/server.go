@@ -271,10 +271,38 @@ func (s *Server) mux() *httpx.Mux {
 	})
 	// Clients parse JSON errors. Go's own 404 and 405 are plain text, which
 	// an editor shows as a blank failure.
-	mux.HandleFunc(httpx.InferencePrefix+"/", func(w http.ResponseWriter, r *http.Request) {
-		httpx.WriteNotFound(w, "not_found", "the inference API has no route "+r.Method+" "+r.URL.Path)
-	})
+	mux.HandleFunc(httpx.InferencePrefix+"/", notFound(mux))
 	return mux
+}
+
+// notFound answers a request no route serves. It is nearly always a base URL
+// set wrong or the wrong method, so the message says how to put it right.
+func notFound(mux *httpx.Mux) http.HandlerFunc {
+	catchAll := httpx.InferencePrefix + "/"
+	return func(w http.ResponseWriter, r *http.Request) {
+		var takes []string
+		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+			probe := &http.Request{Method: m, URL: r.URL, Host: r.Host}
+			if _, p := mux.Handler(probe); m != r.Method && p != "" && p != catchAll {
+				takes = append(takes, m)
+			}
+		}
+		if len(takes) > 0 {
+			httpx.WriteNotFound(w, "not_found", r.URL.Path+" takes "+orList(takes)+", not "+r.Method+
+				"; see https://docs.keera.ch/use/api/")
+			return
+		}
+		httpx.WriteNotFound(w, "not_found", "the inference API has no route "+r.Method+" "+r.URL.Path+
+			"; see https://docs.keera.ch/use/api/ for the routes")
+	}
+}
+
+// orList joins words as "a, b or c".
+func orList(words []string) string {
+	if len(words) < 2 {
+		return strings.Join(words, "")
+	}
+	return strings.Join(words[:len(words)-1], ", ") + " or " + words[len(words)-1]
 }
 
 // authenticate resolves the presented key, answering errors in the caller's

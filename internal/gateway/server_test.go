@@ -578,6 +578,28 @@ func TestAuthenticationFailures(t *testing.T) {
 	}
 }
 
+func TestAnUnknownInferencePathSaysHowToReachARoute(t *testing.T) {
+	h := newHarness(t, jsonBackend(`{}`), nil, nil)
+	tests := []struct{ method, path, want string }{
+		// A client pointed at the base URL itself, as from a browser.
+		{http.MethodGet, "/api/v1", "no route GET /api/v1; see https://docs.keera.ch/use/api/"},
+		{http.MethodGet, "/api/v1/chat/completions", "/api/v1/chat/completions takes POST, not GET"},
+		{http.MethodPut, "/api/mcp/files", "takes GET, POST or DELETE, not PUT"},
+	}
+	for _, tc := range tests {
+		req, _ := http.NewRequest(tc.method, h.gw.URL+tc.path, nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(body), tc.want) {
+			t.Errorf("%s %s: %d %s; want 404 saying %q", tc.method, tc.path, resp.StatusCode, body, tc.want)
+		}
+	}
+}
+
 func TestAnUnknownInferencePathAnswersJSON(t *testing.T) {
 	h := newHarness(t, jsonBackend(`{}`), nil, nil)
 	for _, path := range []string{"/v1/chat/completion", "/v2/chat/completions"} {
