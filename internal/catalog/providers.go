@@ -1028,7 +1028,7 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 194_600, OutputMicrosPerMTok: 392_800,
 		CachedInputMicrosPerMTok: 19_500,
 		Description:              "mid-size, open training data - work that must be auditable",
-		Capabilities:             readsImages,
+		Capabilities:             readsImagesCallsTools,
 	}, {
 		ID: "swiss-ai/Apertus-v1.5-70B-thinking", DisplayName: "Apertus v1.5 70B Thinking",
 		MaxContext: 262_144, ReleaseDate: "2026-07-24",
@@ -1042,7 +1042,7 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 18_500, OutputMicrosPerMTok: 40_400,
 		CachedInputMicrosPerMTok: 1_900,
 		Description:              "small, open training data - simple tasks",
-		Capabilities:             readsImages,
+		Capabilities:             readsImagesCallsTools,
 	}, {
 		ID: "swiss-ai/Apertus-v1.5-8B-thinking", DisplayName: "Apertus v1.5 8B Thinking",
 		MaxContext: 262_144, ReleaseDate: "2026-07-24",
