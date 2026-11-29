@@ -485,6 +485,9 @@ export function activateButton(ctx, k, cls = "btn") {
 
 // Read-only for a member: it answers "why was my editor refused".
 export async function openKey(ctx, key, models, projectName, canEdit) {
+  // An ended key is never used again, so its guardrails no longer apply.
+  const state = stateOf(key);
+  const ended = state === "revoked" || state === "expired";
   const ceilings = await ceilingsFor("key", {
     orgID: key.org_id,
     orgName: orgNameOf(ctx, key.org_id),
@@ -498,7 +501,11 @@ export async function openKey(ctx, key, models, projectName, canEdit) {
     models,
     orgID: key.org_id,
     ceilings,
-    canEdit,
+    canEdit: canEdit && !ended,
+    why: ended
+      ? `This key ${state === "revoked" ? "was revoked" : "expired"}, so ` +
+        "these guardrails no longer apply and cannot be changed."
+      : undefined,
   });
 }
 

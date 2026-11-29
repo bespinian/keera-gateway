@@ -60,10 +60,10 @@ const SCOPES = {
 
 /** ceilings is the chain above, outermost first: [{label, limits}]. It keeps
  *  "unlimited" honest: a key without its own limit gets its project's.
- *  canEdit false shows the limits read-only. */
+ *  canEdit false shows the limits read-only; why, if given, says why. */
 export async function openGuardrails(
   ctx,
-  { scope, id, name, models, orgID, ceilings = [], canEdit = true },
+  { scope, id, name, models, orgID, ceilings = [], canEdit = true, why },
 ) {
   // Filters and routers always belong to the organisation.
   const [limits, filters, routers] = await Promise.all([
@@ -115,6 +115,7 @@ export async function openGuardrails(
     limits,
     orgID,
     orgName: orgNameOf(ctx, orgID, { start: true }),
+    why,
   };
   if (canEdit) render(ctx, args);
   else renderReadOnly(ctx, args);
@@ -954,7 +955,7 @@ function locationBoxes(env) {
  *  each line combines every level and names the one that decided. */
 function renderReadOnly(
   ctx,
-  { scope, name, models, filters, ceilings, limits, orgName },
+  { scope, name, models, filters, ceilings, limits, orgName, why },
 ) {
   const meta = SCOPES[scope] || SCOPES.project;
   // Outermost first: the order limits combine and prompts are sent in.
@@ -964,8 +965,9 @@ function renderReadOnly(
     wide: true,
     title: `${meta.title} - ${name}`,
     subtitle:
+      why ||
       "What applies here. To change it, ask your organisation's " +
-      "administrator.",
+        "administrator.",
     body: h(
       "div",
       {},

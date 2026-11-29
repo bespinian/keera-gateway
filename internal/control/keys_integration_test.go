@@ -548,3 +548,43 @@ func TestASubscriptionKeyAlwaysBelongsToSomebody(t *testing.T) {
 		}
 	}
 }
+
+// A revoked or expired key never applies its guardrail again, so changing it is
+// refused. A pending key's is not: it is set before the key is activated.
+func TestAGuardrailOfAKeyThatEndedCannotBeChanged(t *testing.T) {
+	tn := twoTenants(t)
+	st := tn.srv.st
+	carol := &authn.Principal{
+		Via: authn.MethodSession, Role: authn.RoleAdmin, OrgID: "org_a", UserID: "user_carol",
+	}
+	past := time.Now().Add(-time.Hour)
+	if _, err := st.CreateKey(tn.ctx, store.KeyInfo{
+		ID: "key_expired", OrgID: "org_a", Name: "expired", Prefix: "sk-e", ExpiresAt: &past,
+	}, []byte("hash-of-key_expired")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateKey(tn.ctx, store.KeyInfo{
+		ID: "key_pending", OrgID: "org_a", Name: "pending",
+	}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RevokeKey(tn.ctx, store.AnyOrg, "key_bob"); err != nil {
+		t.Fatal(err)
+	}
+
+	for id, want := range map[string]int{
+		"key_bob":     http.StatusConflict,
+		"key_expired": http.StatusConflict,
+		"key_pending": http.StatusOK,
+		"key_alice":   http.StatusOK,
+	} {
+		w := tn.call(tn.srv.putGuardrails, carol, http.MethodPut,
+			"/v1/guardrails/key/"+id, `{"system_prompt":"Answer in German."}`)
+		if w.Code != want {
+			t.Errorf("%s: status = %d, want %d: %s", id, w.Code, want, w.Body)
+		}
+	}
+	if _, err := st.GetGuardrail(tn.ctx, policy.ScopeKey, "key_bob"); err != store.ErrNotFound {
+		t.Errorf("the revoked key's guardrail was stored: %v", err)
+	}
+}

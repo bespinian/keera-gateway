@@ -643,6 +643,24 @@ func (s *Store) RevokeKey(ctx context.Context, orgID, id string) error {
 	return nil
 }
 
+// KeyEnded says whether a key can no longer be used: policy.ErrKeyRevoked or
+// policy.ErrKeyExpired if so, nil if not.
+func (s *Store) KeyEnded(ctx context.Context, id string) error {
+	var revoked, expired bool
+	err := s.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL,
+		expires_at IS NOT NULL AND expires_at <= now() FROM api_keys WHERE id = $1`,
+		id).Scan(&revoked, &expired)
+	switch {
+	case err != nil:
+		return notFound(err)
+	case revoked:
+		return policy.ErrKeyRevoked
+	case expired:
+		return policy.ErrKeyExpired
+	}
+	return nil
+}
+
 // RenameKey changes what a key is called and returns the name it had. Revoked
 // keys can be renamed too: their name still heads their usage history.
 func (s *Store) RenameKey(ctx context.Context, orgID, id, name string) (old string, err error) {

@@ -335,6 +335,23 @@ func (s *Server) putGuardrails(w http.ResponseWriter, r *http.Request, p *authn.
 	if !ok {
 		return
 	}
+	// A key that ended never applies its guardrail again, so a change would
+	// look like it does something when it does not.
+	if scope == policy.ScopeKey {
+		switch err := s.st.KeyEnded(r.Context(), scopeID); {
+		case errors.Is(err, policy.ErrKeyRevoked):
+			conflict(w, "key_revoked", "that key was revoked, so its guardrails no longer apply "+
+				"and cannot be changed")
+			return
+		case errors.Is(err, policy.ErrKeyExpired):
+			conflict(w, "key_expired", "that key expired, so its guardrails no longer apply "+
+				"and cannot be changed")
+			return
+		case err != nil:
+			s.fail(w, err)
+			return
+		}
+	}
 
 	var lim policy.Limits
 	if !readJSON(w, r, &lim) {

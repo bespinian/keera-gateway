@@ -2008,8 +2008,10 @@ paths:
           description: |
             An organisation's allow-list leaves out a model that one of its
             filters or routers runs on (`filter_model_not_allowed`,
-            `router_model_not_allowed`), or the locations leave out the model
-            of a filter the scope runs (`filter_location_not_allowed`).
+            `router_model_not_allowed`), the locations leave out the model
+            of a filter the scope runs (`filter_location_not_allowed`), or the
+            key was revoked or expired, so its guardrail no longer applies
+            (`key_revoked`, `key_expired`).
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
   /control/v1/guardrails/{scope}/{id}/effective:
