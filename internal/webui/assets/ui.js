@@ -230,6 +230,20 @@ export function brandMark(size) {
   });
 }
 
+/** signinPage fills root with the branded card of the sign-in, sign-up and
+ *  passkey set-up screens, and returns the card. */
+export function signinPage(root, ...children) {
+  const card = h(
+    "div",
+    { class: "signin-card" },
+    h("div", { class: "signin-brand" }, brandMark(28), "Keera Gateway"),
+    children,
+  );
+  root.classList.remove("boot");
+  replace(root, h("div", { class: "signin" }, card));
+  return card;
+}
+
 export function icon(path) {
   return svg(
     "svg",

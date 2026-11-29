@@ -11,7 +11,7 @@ import {
   replace,
   icon,
   icons,
-  brandMark,
+  signinPage,
   idpMark,
   showError,
   field,
@@ -143,10 +143,8 @@ export async function signIn(root, onSignedIn) {
     button,
   );
 
-  const card = h(
-    "div",
-    { class: "signin-card" },
-    h("div", { class: "signin-brand" }, brandMark(28), "Keera Gateway"),
+  const card = signinPage(
+    root,
     ssoError ? banner("bad", "Sign-in failed: " + ssoError) : null,
     message,
   );
@@ -410,7 +408,5 @@ export async function signIn(root, onSignedIn) {
     focusKey = true;
   }
 
-  root.classList.remove("boot");
-  replace(root, h("div", { class: "signin" }, card));
   if (focusKey) keyInput.focus();
 }

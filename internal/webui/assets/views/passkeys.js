@@ -16,7 +16,7 @@ import {
   iconButton,
   icons,
   showError,
-  brandMark,
+  signinPage,
   dateTime,
   secretField,
   field,
@@ -26,15 +26,8 @@ import {
 /** passkeySetupView is the page a set-up link opens. It adds a passkey and
  *  signs the person in. */
 export async function passkeySetupView(root, token, onDone) {
-  root.classList.remove("boot");
   const message = h("div");
-  const card = h(
-    "div",
-    { class: "signin-card" },
-    h("div", { class: "signin-brand" }, brandMark(28), "Keera Gateway"),
-    message,
-  );
-  replace(root, h("div", { class: "signin" }, card));
+  const card = signinPage(root, message);
 
   let opts;
   try {

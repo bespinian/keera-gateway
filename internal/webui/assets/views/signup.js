@@ -3,20 +3,14 @@
 // joined without asking: anyone who runs an organisation can add any address.
 
 import { api, ApiError } from "../api.js";
-import { h, replace, brandMark, showError, field, banner } from "../ui.js";
+import { h, replace, signinPage, showError, field, banner } from "../ui.js";
 
 export function signUpFlow() {
   return new URLSearchParams(location.search).get("sign_up") === "1";
 }
 
 export async function signUp(root, onSignedIn) {
-  root.classList.remove("boot");
-  const card = h(
-    "div",
-    { class: "signin-card" },
-    h("div", { class: "signin-brand" }, brandMark(28), "Keera Gateway"),
-  );
-  replace(root, h("div", { class: "signin" }, card));
+  const card = signinPage(root);
 
   let info;
   try {
