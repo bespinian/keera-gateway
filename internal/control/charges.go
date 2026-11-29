@@ -24,7 +24,7 @@ func (s *Server) listCharges(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	if s.payments(w) == nil || !s.requireAdmin(w, p) {
 		return
 	}
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}
@@ -42,8 +42,7 @@ func (s *Server) createCharge(w http.ResponseWriter, r *http.Request, p *authn.P
 	if s.payments(w) == nil {
 		return
 	}
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can add a recurring charge")
+	if !operatorOnly(w, p, "add a recurring charge") {
 		return
 	}
 	var in struct {
@@ -113,8 +112,7 @@ func (s *Server) deleteCharge(w http.ResponseWriter, r *http.Request, p *authn.P
 	if s.payments(w) == nil {
 		return
 	}
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can remove a recurring charge")
+	if !operatorOnly(w, p, "remove a recurring charge") {
 		return
 	}
 	c, err := s.st.DeleteCharge(r.Context(), r.PathValue("id"))

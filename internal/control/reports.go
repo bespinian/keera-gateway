@@ -29,12 +29,11 @@ const csvExportRows = 5000
 func (s *Server) reportScope(w http.ResponseWriter, r *http.Request,
 	p *authn.Principal,
 ) (orgID string, from, to time.Time, ok bool) {
-	q := r.URL.Query()
-	orgID, ok = s.scopeOrg(w, p, q.Get("org_id"))
+	orgID, ok = s.queryScope(w, r, p)
 	if !ok {
 		return "", from, to, false
 	}
-	from, to, ok = queryWindow(w, q)
+	from, to, ok = queryWindow(w, r.URL.Query())
 	if !ok {
 		return "", from, to, false
 	}
@@ -626,7 +625,7 @@ func csvSafe(field string) string {
 // setup says what a new deployment already has, so the panel can show which
 // first-run step comes next.
 func (s *Server) setup(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}

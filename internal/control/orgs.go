@@ -15,8 +15,7 @@ import (
 )
 
 func (s *Server) createOrg(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can create an organisation")
+	if !operatorOnly(w, p, "create an organisation") {
 		return
 	}
 	var in struct {
@@ -90,8 +89,7 @@ func (s *Server) listOrgs(w http.ResponseWriter, r *http.Request, p *authn.Princ
 const statsDays = 7
 
 func (s *Server) updateOrg(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can change an organisation")
+	if !operatorOnly(w, p, "change an organisation") {
 		return
 	}
 	var in struct {
@@ -150,8 +148,7 @@ func (s *Server) failOrg(w http.ResponseWriter, err error) {
 }
 
 func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can delete an organisation")
+	if !operatorOnly(w, p, "delete an organisation") {
 		return
 	}
 	orgID := r.PathValue("id")

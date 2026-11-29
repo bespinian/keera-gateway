@@ -153,7 +153,7 @@ func newUserSignIn(requested, externalID string, sso, passkeys bool) (string, er
 }
 
 func (s *Server) listUsers(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}

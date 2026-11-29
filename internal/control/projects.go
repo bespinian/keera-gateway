@@ -48,7 +48,7 @@ func (s *Server) createProject(w http.ResponseWriter, r *http.Request, p *authn.
 // listProjects returns projects with their guardrails and current spend, which is
 // what the panel shows on one screen.
 func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}

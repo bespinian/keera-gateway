@@ -144,7 +144,7 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request, p *authn.Princi
 	if !ok {
 		return
 	}
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}

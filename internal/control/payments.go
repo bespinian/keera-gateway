@@ -454,8 +454,7 @@ func (s *Server) grantCredit(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	if s.payments(w) == nil {
 		return
 	}
-	if !p.Unrestricted() {
-		forbid(w, "only an operator can grant credit")
+	if !operatorOnly(w, p, "grant credit") {
 		return
 	}
 	var in struct {

@@ -228,7 +228,7 @@ func (s *Server) checkAllowedTools(w http.ResponseWriter, r *http.Request, orgID
 		}
 	}
 	if len(unknown) > 0 {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "mcp_server_not_found",
+		badRequestCode(w, "mcp_server_not_found",
 			"this organisation has no MCP server called "+strings.Join(unknown, ", ")+
 				" (see: keera mcp list)")
 		return false

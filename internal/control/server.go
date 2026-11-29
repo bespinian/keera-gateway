@@ -461,6 +461,16 @@ func forbid(w http.ResponseWriter, msg string) {
 	httpx.WriteError(w, http.StatusForbidden, "permission_error", "forbidden", msg)
 }
 
+// operatorOnly refuses anyone but an operator. what finishes "only an
+// operator can".
+func operatorOnly(w http.ResponseWriter, p *authn.Principal, what string) bool {
+	if !p.Unrestricted() {
+		forbid(w, "only an operator can "+what)
+		return false
+	}
+	return true
+}
+
 // forbidden is a refusal the person can act on, as opposed to a failure of
 // the gateway. refuse answers it with 403, and any other error with 400.
 type forbidden string
@@ -488,7 +498,12 @@ func tooMany(w http.ResponseWriter, retry time.Duration, msg string) {
 }
 
 func badRequest(w http.ResponseWriter, msg string) {
-	httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "", msg)
+	badRequestCode(w, "", msg)
+}
+
+// badRequestCode is badRequest with a code a client can act on.
+func badRequestCode(w http.ResponseWriter, code, msg string) {
+	httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", code, msg)
 }
 
 func conflict(w http.ResponseWriter, code, msg string) {
@@ -582,7 +597,12 @@ func (s *Server) requireOrg(w http.ResponseWriter, p *authn.Principal, requested
 }
 
 func needOrg(w http.ResponseWriter, msg string) {
-	httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "org_required", msg)
+	badRequestCode(w, "org_required", msg)
+}
+
+// queryScope is scopeOrg for the organisation named in ?org_id.
+func (s *Server) queryScope(w http.ResponseWriter, r *http.Request, p *authn.Principal) (string, bool) {
+	return s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
 }
 
 // queryOrg is requireOrg for the organisation named in ?org_id.

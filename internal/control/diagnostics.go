@@ -70,7 +70,7 @@ func (s *Server) diagnostics(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	// An administrator sees their organisation's part. The deployment's part
 	// names environment variables and the inference plane, which belong to
 	// the operator.
-	orgID, ok := s.scopeOrg(w, p, r.URL.Query().Get("org_id"))
+	orgID, ok := s.queryScope(w, r, p)
 	if !ok {
 		return
 	}

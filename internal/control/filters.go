@@ -178,8 +178,7 @@ func checkFilterRules(w http.ResponseWriter, f policy.Filter) bool {
 	}
 	for _, rule := range f.Rules {
 		if err := rule.Valid(); err != nil {
-			httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "invalid_rule",
-				err.Error())
+			badRequestCode(w, "invalid_rule", err.Error())
 			return false
 		}
 	}
@@ -217,7 +216,7 @@ func (s *Server) checkReaderModel(w http.ResponseWriter, r *http.Request, orgID,
 	m, err := s.st.Model(r.Context(), orgID, alias)
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "model_not_found",
+		badRequestCode(w, "model_not_found",
 			"this organisation has no model '"+alias+"'; "+rd.uses)
 		return false
 	case err != nil:
@@ -246,11 +245,10 @@ func (s *Server) checkReaderModel(w http.ResponseWriter, r *http.Request, orgID,
 	}
 	switch {
 	case lim.AllowedModels != nil && !slices.Contains(lim.AllowedModels, alias):
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "model_not_allowed",
-			readerModelRefusal(rd.name, alias, m))
+		badRequestCode(w, "model_not_allowed", readerModelRefusal(rd.name, alias, m))
 		return false
 	case lim.AllowedLocations != nil && !slices.Contains(lim.AllowedLocations, m.Location):
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "model_not_allowed",
+		badRequestCode(w, "model_not_allowed",
 			"'"+alias+"' runs in "+cmp.Or(m.Location, "no known location")+", but this "+
 				"organisation allows only models in "+strings.Join(lim.AllowedLocations, ", ")+
 				". A "+rd.name+" reads a request before anything is redacted from it, so it "+
@@ -388,7 +386,7 @@ func (s *Server) checkGuardrailFilters(w http.ResponseWriter, r *http.Request,
 		case alias == "":
 			continue
 		case !known[alias]:
-			httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "filter_not_found",
+			badRequestCode(w, "filter_not_found",
 				"this organisation has no filter called '"+alias+"'; a guardrail naming one "+
 					"would refuse every request it covers rather than send them unfiltered")
 			return false

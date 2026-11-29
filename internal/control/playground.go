@@ -6,7 +6,6 @@ import (
 
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/connect"
-	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
@@ -18,7 +17,7 @@ import (
 func (s *Server) playgroundChat(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	keyID := r.URL.Query().Get("key_id")
 	if keyID == "" {
-		httpx.WriteError(w, http.StatusBadRequest, "invalid_request_error", "key_required",
+		badRequestCode(w, "key_required",
 			"choose one of your API keys; the playground sends with it")
 		return
 	}
