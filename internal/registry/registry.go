@@ -711,12 +711,17 @@ func (r *Registry) remember(ck string, gen, drops uint64, c *call) {
 	if c.err != nil {
 		ttl = r.opts.NegativeTTL
 	}
+	expires := time.Now().Add(ttl)
+	// Past its expiry the next request reads the key again and is refused.
+	if c.resolved != nil && !c.resolved.Expires.IsZero() && c.resolved.Expires.Before(expires) {
+		expires = c.resolved.Expires
+	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.drops != drops {
 		return
 	}
-	r.keys[ck] = entry{resolved: c.resolved, err: c.err, expires: time.Now().Add(ttl), gen: gen}
+	r.keys[ck] = entry{resolved: c.resolved, err: c.err, expires: expires, gen: gen}
 }
 
 func isKeyRejection(err error) bool {

@@ -281,6 +281,27 @@ func TestARevokedKeyStopsWorkingWhenTheControlPlaneSaysSo(t *testing.T) {
 	}
 }
 
+func TestACachedKeyStopsWorkingWhenItExpires(t *testing.T) {
+	// Nothing announces an expiry, so the cache entry must end with the key.
+	synctest.Test(t, func(t *testing.T) {
+		s := newSource()
+		res := resolved("org_1")
+		res.Expires = time.Now().Add(time.Minute)
+		s.set(testKey("sk-ending"), res)
+		r := newRegistry(t, s, Options{TTL: time.Hour})
+
+		if _, err := r.Resolve(t.Context(), testKey("sk-ending")); err != nil {
+			t.Fatalf("Resolve: %v", err)
+		}
+		time.Sleep(2 * time.Minute)
+		s.reject(testKey("sk-ending"), policy.ErrKeyExpired)
+
+		if _, err := r.Resolve(t.Context(), testKey("sk-ending")); !errors.Is(err, policy.ErrKeyExpired) {
+			t.Errorf("error = %v, want the key refused once it expired", err)
+		}
+	})
+}
+
 func TestANotifyFromTheControlPlaneDropsEveryCachedKey(t *testing.T) {
 	// The same from another replica, over LISTEN/NOTIFY.
 	synctest.Test(t, func(t *testing.T) {

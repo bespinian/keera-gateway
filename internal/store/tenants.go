@@ -865,5 +865,9 @@ func (s *Store) lookupKey(ctx context.Context, where string, arg any) (*policy.R
 	case pending:
 		return nil, policy.ErrKeyPending
 	}
-	return policy.Resolve(key, orgL, projectL, ownL), nil
+	res := policy.Resolve(key, orgL, projectL, ownL)
+	if expires != nil {
+		res.Expires = *expires
+	}
+	return res, nil
 }

@@ -776,6 +776,9 @@ type PlanUsage struct {
 // never walks the hierarchy on the hot path.
 type Resolved struct {
 	Key Key
+	// Expires is when the key stops working; zero means never. A cached key
+	// must not outlive it.
+	Expires time.Time
 	// AllowedModels nil means every enabled model of the organisation.
 	AllowedModels []string
 	// AllowedLocations nil means models may run anywhere.
