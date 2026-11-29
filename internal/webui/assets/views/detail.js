@@ -65,6 +65,7 @@ import {
   openKey,
   prefixOf,
   statePill,
+  agentsPill,
   stateOf,
   keyGuardrails,
 } from "./keys.js";
@@ -265,20 +266,7 @@ export async function keyDetailView(ctx) {
               ? userFact(ctx, person.id, personName(person))
               : h("span", { class: "faint" }, NO_USER),
           ],
-          key.issued_by === "agents"
-            ? [
-                "Issued by",
-                h(
-                  "span",
-                  {
-                    title:
-                      "Issued by Keera Agents for an agent, which holds the " +
-                      "only copy. Revoke it to stop the agent.",
-                  },
-                  pill("Keera Agents"),
-                ),
-              ]
-            : null,
+          key.issued_by === "agents" ? ["Issued by", agentsPill()] : null,
           ["Issued", when(key.created_at, { cls: "muted" })],
           [
             "Expires",
