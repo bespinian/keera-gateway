@@ -1983,6 +1983,33 @@ export function code(text) {
   );
 }
 
+/** storedSecret is a write-only field for a credential the server keeps.
+ *  The stored value is never sent back, so an empty field keeps it and the
+ *  remove box clears it. read() gives "" to clear, the typed value, or
+ *  undefined to keep what is stored. remove is null when nothing is stored. */
+export function storedSecret(stored, placeholder, what) {
+  const input = h("input", {
+    class: "input",
+    type: "password",
+    autocomplete: "off",
+    placeholder: stored ? "•••••••• stored - type to replace" : placeholder,
+  });
+  const box = stored ? h("input", { type: "checkbox" }) : null;
+  const remove = box
+    ? h(
+        "label",
+        { class: "row-tight", style: { marginTop: "6px" } },
+        box,
+        `Remove the stored ${what}`,
+      )
+    : null;
+  const read = () => {
+    if (box && box.checked) return "";
+    return input.value || undefined;
+  };
+  return { input, remove, read };
+}
+
 /** secretField shows a value that is handed over once, with a Copy button. */
 export function secretField(value, ariaLabel) {
   return h(

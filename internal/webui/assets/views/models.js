@@ -29,6 +29,7 @@ import {
   isAdmin,
   plural,
   field,
+  storedSecret,
   rowActions,
   code,
   listHead,
@@ -1232,15 +1233,7 @@ function editModel(ctx, existing, providers, pick) {
   };
   setKinds(kind, KINDS, kindOf(m));
 
-  // The key is never sent back, so empty means "keep it", not "none".
-  const apiKey = h("input", {
-    class: "input",
-    type: "password",
-    autocomplete: "off",
-    value: "",
-    placeholder: m.has_api_key ? "•••••••• stored - type to replace" : "sk-…",
-  });
-  const clearKey = m.has_api_key ? h("input", { type: "checkbox" }) : null;
+  const apiKey = storedSecret(m.has_api_key, "sk-…", "key");
   // Only Anthropic models can be paid by a Claude plan, which uses each
   // person's own Claude sign-in instead of a key.
   const subscription = h("input", {
@@ -1507,17 +1500,10 @@ function editModel(ctx, existing, providers, pick) {
 
   const keyField = field(
     "Provider key",
-    apiKey,
+    apiKey.input,
     "The key the gateway sends to the backend. Stored encrypted " +
       "and never shown again. Leave empty to keep the stored key.",
-    clearKey
-      ? h(
-          "label",
-          { class: "row-tight", style: { marginTop: "6px" } },
-          clearKey,
-          "Remove the stored key",
-        )
-      : null,
+    apiKey.remove,
   );
   const subscriptionField = h(
     "div",
@@ -1642,12 +1628,9 @@ function editModel(ctx, existing, providers, pick) {
         alias.focus();
         throw new Error(problem);
       }
-      // Unset unless a key was typed or removal asked for: "" wipes it.
+      // A plan or a platform model has no key of its own to send.
       const paidByPlan = paidByClaudePlan();
-      let credential;
-      if (paidByPlan || platform) credential = undefined;
-      else if (clearKey && clearKey.checked) credential = "";
-      else if (apiKey.value) credential = apiKey.value;
+      const credential = paidByPlan || platform ? undefined : apiKey.read();
 
       const declaration = {
         alias: alias.value.trim(),

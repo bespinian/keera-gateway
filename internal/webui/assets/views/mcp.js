@@ -16,6 +16,7 @@ import {
   iconButton,
   copyText,
   field,
+  storedSecret,
   aliasProblem,
   takenProblem,
   currentRange,
@@ -399,16 +400,11 @@ function editServer(ctx, existing) {
   // "Bearer ", which is not what an empty field does.
   const authHeader = input(m.auth_header, { class: "input mono" });
 
-  // Write-only: an empty field keeps the stored credential.
-  const apiKey = h("input", {
-    class: "input",
-    type: "password",
-    autocomplete: "off",
-    placeholder: m.has_api_key
-      ? "•••••••• stored - type to replace"
-      : "the server's token",
-  });
-  const clearKey = m.has_api_key ? h("input", { type: "checkbox" }) : null;
+  const apiKey = storedSecret(
+    m.has_api_key,
+    "the server's token",
+    "credential",
+  );
   const enabled = h("input", {
     type: "checkbox",
     checked: m.enabled !== false,
@@ -422,19 +418,12 @@ function editServer(ctx, existing) {
     field("Endpoint", url, "The server's Streamable HTTP address."),
     field(
       "Credential",
-      apiKey,
+      apiKey.input,
       h(
         "span",
         {},
         "The gateway sends it to the server. Clients never see it. Stored encrypted.",
-        clearKey
-          ? h(
-              "label",
-              { class: "row-tight", style: { marginTop: "6px" } },
-              clearKey,
-              "Remove the stored credential",
-            )
-          : null,
+        apiKey.remove,
       ),
     ),
     field(
@@ -459,10 +448,7 @@ function editServer(ctx, existing) {
       if (problem) throw new Error(problem);
       if (!url.value.trim())
         throw new Error("The server's address is required.");
-      // Sent only when typed or cleared: "" would wipe it.
-      let credential;
-      if (clearKey && clearKey.checked) credential = "";
-      else if (apiKey.value) credential = apiKey.value;
+      const credential = apiKey.read();
       if (!existing) {
         const taken = takenProblem(
           (await api.mcpServers(orgID)).data,
