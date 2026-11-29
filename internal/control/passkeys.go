@@ -195,21 +195,12 @@ func (s *Server) passkeySignIn(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if !s.signedIn(w, r, user, was, flow.CLI(),
-		map[string]any{"via": "passkey", "passkey": key.Name}) {
-		return
+	// The panel goes where this answer says.
+	to, ok := s.signedIn(w, r, user, was, flow,
+		map[string]any{"via": "passkey", "passkey": key.Name})
+	if ok {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": to})
 	}
-
-	// The panel goes where this answer says. For `keera login` that is the
-	// loopback port, as after single sign-on.
-	to := cmp.Or(flow.RedirectTo, "/")
-	if flow.CLI() {
-		if to, err = s.cliHandOver(r, flow, user); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": to})
 }
 
 // checkPasskey checks a sign-in's answer and records the use. It returns who

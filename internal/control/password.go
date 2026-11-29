@@ -1,7 +1,6 @@
 package control
 
 import (
-	"cmp"
 	"errors"
 	"net/http"
 	"strings"
@@ -157,19 +156,10 @@ func (s *Server) passwordSignIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.rememberDirectory(r, user, s.sealRefreshToken(user.ExternalID, identity.RefreshToken))
-	if !s.signedIn(w, r, user, was, flow.CLI(),
-		map[string]any{"via": "password", "provider": identity.Provider}) {
-		return
+	// The panel goes where this answer says.
+	to, ok := s.signedIn(w, r, user, was, flow,
+		map[string]any{"via": "password", "provider": identity.Provider})
+	if ok {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": to})
 	}
-
-	// The panel goes where this answer says. For `keera login` that is the
-	// loopback port, as after single sign-on.
-	to := cmp.Or(flow.RedirectTo, "/")
-	if flow.CLI() {
-		if to, err = s.cliHandOver(r, flow, user); err != nil {
-			s.fail(w, err)
-			return
-		}
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": to})
 }

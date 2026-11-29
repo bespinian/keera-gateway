@@ -236,23 +236,11 @@ func (s *Server) callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.rememberDirectory(r, user, s.sealRefreshToken(user.ExternalID, identity.RefreshToken))
-	if !s.signedIn(w, r, user, was, flow.CLI(),
-		map[string]any{"via": "sso", "provider": identity.Provider}) {
-		return
-	}
-
-	if flow.CLI() {
-		// The browser goes on to the port `keera login` waits on. The session
-		// above signs it in to the panel too.
-		to, err := s.cliHandOver(r, flow, user)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
+	to, ok := s.signedIn(w, r, user, was, flow,
+		map[string]any{"via": "sso", "provider": identity.Provider})
+	if ok {
 		http.Redirect(w, r, to, http.StatusFound)
-		return
 	}
-	http.Redirect(w, r, cmp.Or(flow.RedirectTo, "/"), http.StatusFound)
 }
 
 // linkIdentity finds or creates the user for a signed-in identity, applies the
@@ -531,18 +519,18 @@ func roleAtSignIn(stored string, fromIDP authn.Role, adminFromDirectory bool) (a
 	return fromIDP, stored != string(fromIDP)
 }
 
-// signedIn starts a session for someone who just signed in, and logs it with
-// entry. was is their role before, so the log records a change; cli marks a
-// sign-in for the command line.
+// signedIn starts a session for someone who just signed in, logs it with
+// entry, and returns where the browser goes next. was is their role before, so
+// the log records a change.
 func (s *Server) signedIn(w http.ResponseWriter, r *http.Request, user store.User, was string,
-	cli bool, entry map[string]any,
-) bool {
+	flow store.LoginFlow, entry map[string]any,
+) (to string, ok bool) {
 	if err := s.startSession(w, r, user); err != nil {
 		s.fail(w, err)
-		return false
+		return "", false
 	}
 	entry["role"] = user.Role
-	if cli {
+	if flow.CLI() {
 		// Kept apart, because administrators look for sign-ins at a terminal.
 		entry["client"] = "command line"
 	}
@@ -551,7 +539,17 @@ func (s *Server) signedIn(w http.ResponseWriter, r *http.Request, user store.Use
 		entry["role_was"] = was
 	}
 	s.auditf(r, actorOf(user), user.OrgID, "auth.sign_in", "user", user.ID, entry)
-	return true
+	if !flow.CLI() {
+		return cmp.Or(flow.RedirectTo, "/"), true
+	}
+	// The browser goes on to the port `keera login` waits on. The session
+	// above signs it in to the panel too.
+	to, err := s.cliHandOver(r, flow, user)
+	if err != nil {
+		s.fail(w, err)
+		return "", false
+	}
+	return to, true
 }
 
 // actorOf is the principal a person acts as through their session.

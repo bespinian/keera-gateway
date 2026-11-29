@@ -1,7 +1,6 @@
 package control
 
 import (
-	"cmp"
 	"errors"
 	"net/http"
 	"strings"
@@ -171,11 +170,11 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 		// Its models, copied from the template, are for the gateway to serve.
 		s.changed(r, created.ID)
 	}
-	if !s.signedIn(w, r, user, "", false,
-		map[string]any{"via": "sso", "provider": su.Provider, "signup": how}) {
-		return
+	to, ok := s.signedIn(w, r, user, "", store.LoginFlow{RedirectTo: su.RedirectTo},
+		map[string]any{"via": "sso", "provider": su.Provider, "signup": how})
+	if ok {
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": to})
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"redirect": cmp.Or(su.RedirectTo, "/")})
 }
 
 // createSignedUpOrg creates a limited organisation with the person as its
