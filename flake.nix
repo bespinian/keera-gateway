@@ -28,7 +28,7 @@
         # Nix fetches the modules itself and checks them against this hash.
         # When go.mod changes, set it to pkgs.lib.fakeHash, build, and copy the
         # hash Nix prints.
-        vendorHash = "sha256-DVY8E28FB0vbzGc/wBtnurY5yVdWrm4Z0cy7TvpRUXU=";
+        vendorHash = "sha256-WO9F3Atg3Uij6jllGgNBaPi+o/KswZImZ7WWMN0iBsY=";
         subPackages = [
           "cmd/keera-gateway"
           "cmd/keera"
