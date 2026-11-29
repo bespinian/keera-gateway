@@ -28,7 +28,7 @@ func TestEveryFlagIsDocumented(t *testing.T) {
 				t.Skip("declares no flags")
 			}
 			// Declared on every command; the verbs that take them claim them.
-			claimed := map[string]bool{"org": true, "yes": true, "json": true}
+			claimed := map[string]bool{"yes": true, "json": true}
 			for _, s := range c.subs {
 				for _, name := range s.flags {
 					claimed[name] = true

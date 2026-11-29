@@ -23,16 +23,15 @@ type cmdRun struct {
 	args []string
 	rest []string
 
-	// org is --org, else the one 'keera org switch' chose, else empty.
+	// org is the one 'keera org switch' chose, else empty.
 	org string
 
 	// Shared flags. help.go says which verbs take them.
-	orgFlag string
-	yes     bool
-	asJSON  bool
+	yes    bool
+	asJSON bool
 }
 
-// newCmdRun takes the verb off args and declares --org, --yes and --json.
+// newCmdRun takes the verb off args and declares --yes and --json.
 func newCmdRun(cmd string, args []string) *cmdRun {
 	entry, _ := find(cmd)
 	r := &cmdRun{c: newClient(), cmd: cmd, hasVerbs: len(entry.subs) > 0, args: args, rest: args}
@@ -41,7 +40,6 @@ func newCmdRun(cmd string, args []string) *cmdRun {
 		r.verb, r.rest = split(args)
 	}
 	r.fs = flag.NewFlagSet(cmd, flag.ContinueOnError)
-	r.fs.StringVar(&r.orgFlag, "org", "", "organisation, by name or id")
 	r.fs.BoolVar(&r.yes, "yes", false, "do not ask for confirmation")
 	r.fs.BoolVar(&r.asJSON, "json", false, "print raw JSON")
 	return r
@@ -64,9 +62,6 @@ func (r *cmdRun) parse() (done bool, err error) {
 		r.verb, err = parseVerb(r.fs, r.cmd, r.verb, r.rest)
 	} else {
 		err = parseCmd(r.fs, r.cmd, r.args)
-	}
-	if r.orgFlag != "" {
-		r.org = r.orgFlag
 	}
 	return err != nil, err
 }
@@ -161,7 +156,7 @@ func changesSomething(fs *flag.FlagSet) bool {
 	set := false
 	fs.Visit(func(fl *flag.Flag) {
 		switch fl.Name {
-		case "json", "org", "yes", "step":
+		case "json", "yes", "step":
 		default:
 			set = true
 		}

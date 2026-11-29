@@ -1673,7 +1673,7 @@ func TestRotatingARevokedKeyWithNoProjectSuggestsNoProject(t *testing.T) {
 			{"id": "key_1", "name": "ci", "revoked_at": "2026-01-01T00:00:00Z"},
 		}},
 	})
-	err := keyCmd(t.Context(), []string{"rotate", "key_1", "--org", "org_1", "--yes"})
+	err := keyCmd(t.Context(), []string{"rotate", "key_1", "--yes"})
 	if err == nil || strings.Contains(err.Error(), "--project") {
 		t.Errorf("err = %v, want a hint without --project", err)
 	}

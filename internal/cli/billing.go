@@ -19,6 +19,7 @@ import (
 
 type billingRun struct {
 	*cmdRun
+	orgFlag  string
 	month    string
 	amount   float64
 	below    float64
@@ -35,11 +36,9 @@ type billingRun struct {
 
 func billingCmd(ctx context.Context, args []string) error {
 	r := &billingRun{cmdRun: newCmdRun("billing", args)}
-	// grant and invoiced move another organisation's money, so they name it
-	// every time rather than trust the chosen one.
-	r.reword("grant", "org", "organisation, by name or id (required)")
-	r.reword("invoiced", "org", "organisation, by name or id (required)")
-	r.reword("charge", "org", "organisation, by name or id (required)")
+	// grant, charge and invoiced move another organisation's money, so they
+	// name it every time rather than trust the chosen one.
+	r.fs.StringVar(&r.orgFlag, "org", "", "organisation, by name or id (required)")
 	r.fs.StringVar(&r.month, "month", "", "the month to bill, as YYYY-MM (default: this month)")
 	r.fs.Float64Var(&r.amount, "amount", 0, "an amount in CHF, such as 100")
 	r.reword("topup", "amount", "an amount in CHF, such as 100 (required)")
@@ -383,8 +382,6 @@ func (r *billingRun) charges(ctx context.Context) error {
 
 func (r *billingRun) addCharge(ctx context.Context) error {
 	switch {
-	case r.orgFlag == "":
-		return errors.New("--org is required: the organisation to charge")
 	case r.name == "":
 		return errors.New("--name is required: it says what the charge pays for")
 	case r.every == "":
@@ -394,7 +391,7 @@ func (r *billingRun) addCharge(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	orgID, err := resolveOrg(ctx, r.c, r.orgFlag)
+	orgID, err := r.requiredOrg(ctx, "the organisation to charge")
 	if err != nil {
 		return err
 	}
@@ -528,13 +525,10 @@ func (r *billingRun) grant(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if r.orgFlag == "" {
-		return errors.New("--org is required: credit is granted to one organisation")
-	}
 	if r.note == "" {
 		return errors.New("--note is required: it tells the organisation why")
 	}
-	orgID, err := resolveOrg(ctx, r.c, r.orgFlag)
+	orgID, err := r.requiredOrg(ctx, "credit is granted to one organisation")
 	if err != nil {
 		return err
 	}
@@ -545,10 +539,7 @@ func (r *billingRun) grant(ctx context.Context) error {
 }
 
 func (r *billingRun) invoiced(ctx context.Context) error {
-	if r.orgFlag == "" {
-		return errors.New("--org is required: the organisation billed by invoice")
-	}
-	orgID, err := resolveOrg(ctx, r.c, r.orgFlag)
+	orgID, err := r.requiredOrg(ctx, "the organisation billed by invoice")
 	if err != nil {
 		return err
 	}
@@ -635,4 +626,13 @@ func spansOrgs[T any](list []T, orgOf func(T) string) bool {
 		}
 	}
 	return false
+}
+
+// requiredOrg resolves --org for a verb that must name the organisation. why
+// says what it is for.
+func (r *billingRun) requiredOrg(ctx context.Context, why string) (string, error) {
+	if r.orgFlag == "" {
+		return "", errors.New("--org is required: " + why)
+	}
+	return resolveOrg(ctx, r.c, r.orgFlag)
 }
