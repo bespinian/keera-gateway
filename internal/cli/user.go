@@ -94,17 +94,14 @@ func (r *userRun) add(ctx context.Context) error {
 	if r.passkey {
 		signIn = "passkey"
 	}
-	var user struct {
+	type added struct {
 		store.User
 		PasskeyLink *passkeyLinkOut `json:"passkey_link,omitempty"`
 	}
-	if err := r.c.do(ctx, "POST", "/v1/users", map[string]string{
+	return doOut(ctx, r.c, "POST", "/v1/users", map[string]string{
 		"org_id": orgID, "email": email, "role": r.addRole, "external_id": r.externalID,
 		"sign_in": signIn,
-	}, &user); err != nil {
-		return err
-	}
-	return out(r.asJSON, user, func(w *table) {
+	}, r.asJSON, func(w *table, user added) {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\n", user.ID, user.Email, user.Role)
 		if user.PasskeyLink != nil {
 			printPasskeyLink(w, user.Email, *user.PasskeyLink)
@@ -188,19 +185,12 @@ func (r *userRun) role(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var res struct {
-		ID   string `json:"id"`
-		Role string `json:"role"`
-	}
-	if err := r.c.do(ctx, "PATCH", "/v1/users/"+url.PathEscape(user.ID),
-		map[string]string{"role": role}, &res); err != nil {
-		return err
-	}
-	return out(r.asJSON, res, func(w *table) {
-		// A role takes effect on the next request, so the change signs them out.
-		_, _ = fmt.Fprintf(w, "%s is now %s, and has been signed out everywhere.\n",
-			user.Email, res.Role)
-	})
+	return doOut(ctx, r.c, "PATCH", "/v1/users/"+url.PathEscape(user.ID),
+		map[string]string{"role": role}, r.asJSON, func(w *table, res store.User) {
+			// A role takes effect on the next request, so the change signs them out.
+			_, _ = fmt.Fprintf(w, "%s is now %s, and has been signed out everywhere.\n",
+				user.Email, res.Role)
+		})
 }
 
 func (r *userRun) disable(ctx context.Context) error {
@@ -222,19 +212,15 @@ func (r *userRun) disable(ctx context.Context) error {
 			return err
 		}
 	}
-	var res struct {
-		ID          string `json:"id"`
+	type disabled struct {
 		Email       string `json:"email"`
 		RevokedKeys int    `json:"revoked_keys"`
 	}
-	raw, err := keepRaw(ctx, r.c, "POST", "/v1/users/"+url.PathEscape(user.ID)+"/disable", nil, &res)
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, raw, func(w *table) {
-		_, _ = fmt.Fprintf(w, "%s is disabled and signed out everywhere.\n", res.Email)
-		_, _ = fmt.Fprintf(w, "Revoked %s.\n", plural(res.RevokedKeys, "key"))
-	})
+	return doOut(ctx, r.c, "POST", "/v1/users/"+url.PathEscape(user.ID)+"/disable", nil, r.asJSON,
+		func(w *table, res disabled) {
+			_, _ = fmt.Fprintf(w, "%s is disabled and signed out everywhere.\n", res.Email)
+			_, _ = fmt.Fprintf(w, "Revoked %s.\n", plural(res.RevokedKeys, "key"))
+		})
 }
 
 func (r *userRun) enable(ctx context.Context) error {
@@ -242,23 +228,16 @@ func (r *userRun) enable(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var res struct {
-		ID    string `json:"id"`
-		Email string `json:"email"`
-	}
-	raw, err := keepRaw(ctx, r.c, "POST", "/v1/users/"+url.PathEscape(user.ID)+"/enable", nil, &res)
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, raw, func(w *table) {
-		if authn.IsPasskeyAccount(user.ExternalID) {
-			_, _ = fmt.Fprintf(w, "%s is enabled. Their old keys stay revoked, and their "+
-				"passkeys are gone. Send them a new set-up link:\n  %s\n",
-				res.Email, style.cmd("keera user passkey-link "+res.Email))
-			return
-		}
-		_, _ = fmt.Fprintf(w, "%s can sign in again. Their old keys stay revoked.\n", res.Email)
-	})
+	return doOut(ctx, r.c, "POST", "/v1/users/"+url.PathEscape(user.ID)+"/enable", nil, r.asJSON,
+		func(w *table, res store.User) {
+			if authn.IsPasskeyAccount(user.ExternalID) {
+				_, _ = fmt.Fprintf(w, "%s is enabled. Their old keys stay revoked, and their "+
+					"passkeys are gone. Send them a new set-up link:\n  %s\n",
+					res.Email, style.cmd("keera user passkey-link "+res.Email))
+				return
+			}
+			_, _ = fmt.Fprintf(w, "%s can sign in again. Their old keys stay revoked.\n", res.Email)
+		})
 }
 
 func (r *userRun) find(ctx context.Context) (store.User, error) {

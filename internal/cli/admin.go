@@ -36,14 +36,26 @@ func out(asJSON bool, v any, render func(*table)) error {
 	return w.Flush()
 }
 
-func doOut[T any](ctx context.Context, c *client, method, path string, body any, asJSON bool,
+// doOut prints the answer as a table, or with --json as the server sent it,
+// so --json shows every field, not only those the table reads.
+func doOut[T any](ctx context.Context, c caller, method, path string, body any, asJSON bool,
 	show func(*table, T),
 ) error {
-	var res T
-	if err := c.do(ctx, method, path, body, &res); err != nil {
+	res, raw, err := doRaw[T](ctx, c, method, path, body)
+	if err != nil {
 		return err
 	}
-	return out(asJSON, res, func(w *table) { show(w, res) })
+	return out(asJSON, raw, func(w *table) { show(w, res) })
+}
+
+// doRaw is doOut for a command that does more with the answer than print it.
+func doRaw[T any](ctx context.Context, c caller, method, path string, body any) (T, json.RawMessage, error) {
+	var res T
+	var raw json.RawMessage
+	if err := c.do(ctx, method, path, body, &raw); err != nil {
+		return res, nil, err
+	}
+	return res, raw, json.Unmarshal(raw, &res)
 }
 
 // split returns an empty verb when a flag comes first, which parseVerb reads
@@ -189,16 +201,6 @@ func findNamed[T any](ctx context.Context, c *client, org, given, path, noun, cm
 		return zero, notFound(noun, given, orgID, cmd)
 	}
 	return e, err
-}
-
-// keepRaw also returns the raw answer, so --json prints everything, not only
-// the fields a table shows.
-func keepRaw(ctx context.Context, c *client, method, path string, body, v any) (json.RawMessage, error) {
-	var raw json.RawMessage
-	if err := c.do(ctx, method, path, body, &raw); err != nil {
-		return nil, err
-	}
-	return raw, json.Unmarshal(raw, v)
 }
 
 // printNone avoids a bare heading that looks like a broken command. add is the

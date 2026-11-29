@@ -58,14 +58,8 @@ func (r *orgRun) create(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var org store.Org
-	if err := r.c.do(ctx, "POST", "/v1/orgs",
-		map[string]string{"name": r.fs.Arg(0), "email_domain": d}, &org); err != nil {
-		return err
-	}
-	if err := out(r.asJSON, org, func(w *table) {
-		orgRow(w, org)
-	}); err != nil {
+	if err := doOut(ctx, r.c, "POST", "/v1/orgs",
+		map[string]string{"name": r.fs.Arg(0), "email_domain": d}, r.asJSON, orgRow); err != nil {
 		return err
 	}
 	warnAboutDomains(ctx, r.c)
@@ -270,8 +264,7 @@ func (r *orgRun) delete(ctx context.Context) error {
 			return err
 		}
 	}
-	var gone deletedOrg
-	raw, err := keepRaw(ctx, r.c, "DELETE", "/v1/orgs/"+url.PathEscape(orgID), nil, &gone)
+	gone, raw, err := doRaw[deletedOrg](ctx, r.c, "DELETE", "/v1/orgs/"+url.PathEscape(orgID), nil)
 	if err != nil {
 		return err
 	}

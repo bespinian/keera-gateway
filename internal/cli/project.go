@@ -102,15 +102,11 @@ func (r *projectRun) delete(ctx context.Context) error {
 			return err
 		}
 	}
-	var gone deletedProject
-	raw, err := keepRaw(ctx, r.c, "DELETE", "/v1/projects/"+url.PathEscape(project.ID), nil, &gone)
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, raw, func(w *table) {
-		_, _ = fmt.Fprintf(w, "deleted %s (%s)\t%s kept\n",
-			gone.ID, gone.Name, plural(gone.DetachedKeys, "revoked key"))
-	})
+	return doOut(ctx, r.c, "DELETE", "/v1/projects/"+url.PathEscape(project.ID), nil, r.asJSON,
+		func(w *table, gone deletedProject) {
+			_, _ = fmt.Fprintf(w, "deleted %s (%s)\t%s kept\n",
+				gone.ID, gone.Name, plural(gone.DetachedKeys, "revoked key"))
+		})
 }
 
 func (r *projectRun) find(ctx context.Context) (store.Project, error) {

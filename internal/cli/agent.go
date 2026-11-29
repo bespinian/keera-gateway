@@ -138,6 +138,8 @@ func (r *agentRun) list(ctx context.Context, a *agents) error {
 	})
 }
 
+func oneAgent(w *table, e agentEntry) { printAgents(w, e) }
+
 func printAgents(w *table, list ...agentEntry) {
 	w.header("NAME\tSTATE\tMODEL\tTASKS\tOWNER\tID")
 	for _, e := range list {
@@ -163,11 +165,7 @@ func (r *agentRun) show(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	var d agentDetail
-	if err := a.do(ctx, "GET", agentPath(e.ID), nil, &d); err != nil {
-		return err
-	}
-	return out(r.asJSON, d, func(w *table) { printAgent(w, d) })
+	return doOut(ctx, a, "GET", agentPath(e.ID), nil, r.asJSON, printAgent)
 }
 
 func printAgent(w *table, d agentDetail) {
@@ -319,11 +317,7 @@ func (r *agentRun) set(ctx context.Context, a *agents) error {
 		}
 		b["class"] = c
 	}
-	var changed agentEntry
-	if err := a.do(ctx, "PATCH", agentPath(e.ID), b, &changed); err != nil {
-		return err
-	}
-	return out(r.asJSON, changed, func(w *table) { printAgents(w, changed) })
+	return doOut(ctx, a, "PATCH", agentPath(e.ID), b, r.asJSON, oneAgent)
 }
 
 func (r *agentRun) delete(ctx context.Context, a *agents) error {
@@ -355,11 +349,7 @@ func (r *agentRun) lifecycle(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	var changed agentEntry
-	if err := a.do(ctx, "POST", agentPath(e.ID)+"/"+r.verb, struct{}{}, &changed); err != nil {
-		return err
-	}
-	return out(r.asJSON, changed, func(w *table) { printAgents(w, changed) })
+	return doOut(ctx, a, "POST", agentPath(e.ID)+"/"+r.verb, struct{}{}, r.asJSON, oneAgent)
 }
 
 // ask gives an agent a task, as the panel's "Give a task" does.
@@ -402,11 +392,9 @@ func (r *agentRun) cost(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	var c machineCost
-	if err := a.do(ctx, "GET", agentPath(e.ID)+"/cost", nil, &c); err != nil {
-		return err
-	}
-	return out(r.asJSON, c, func(w *table) { printMachineCost(w, e.Name, c) })
+	return doOut(ctx, a, "GET", agentPath(e.ID)+"/cost", nil, r.asJSON, func(w *table, c machineCost) {
+		printMachineCost(w, e.Name, c)
+	})
 }
 
 // shellQuote quotes a name for a command we suggest, when it has a space.

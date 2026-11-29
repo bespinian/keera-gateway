@@ -282,16 +282,10 @@ func (r *keyRun) revoke(ctx context.Context) error {
 			}
 		}
 	}
-	var gone struct {
-		ID      string `json:"id"`
-		Revoked bool   `json:"revoked"`
-	}
-	if err := r.c.do(ctx, "DELETE", "/v1/keys/"+url.PathEscape(target), nil, &gone); err != nil {
-		return err
-	}
-	return out(r.asJSON, gone, func(w *table) {
-		_, _ = fmt.Fprintf(w, "revoked\t%s\n", gone.ID)
-	})
+	return doOut(ctx, r.c, "DELETE", "/v1/keys/"+url.PathEscape(target), nil, r.asJSON,
+		func(w *table, gone keyRef) {
+			_, _ = fmt.Fprintf(w, "revoked\t%s\n", gone.ID)
+		})
 }
 
 func (r *keyRun) rotate(ctx context.Context) error {
@@ -355,17 +349,16 @@ func (r *keyRun) set(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var renamed struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-	}
-	if err := r.c.do(ctx, "PATCH", "/v1/keys/"+url.PathEscape(key.ID),
-		map[string]string{"name": name}, &renamed); err != nil {
-		return err
-	}
-	return out(r.asJSON, renamed, func(w *table) {
-		_, _ = fmt.Fprintf(w, "%s\t%s\n", renamed.ID, renamed.Name)
-	})
+	return doOut(ctx, r.c, "PATCH", "/v1/keys/"+url.PathEscape(key.ID),
+		map[string]string{"name": name}, r.asJSON, func(w *table, renamed keyRef) {
+			_, _ = fmt.Fprintf(w, "%s\t%s\n", renamed.ID, renamed.Name)
+		})
+}
+
+// keyRef is the part of a changed key the table shows.
+type keyRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // keyNamed is what is typed back to confirm: the name, or the id without one.

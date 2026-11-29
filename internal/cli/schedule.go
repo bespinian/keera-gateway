@@ -112,6 +112,8 @@ func (r *scheduleRun) list(ctx context.Context, a *agents) error {
 }
 
 // printSchedules names each one's agent when they are not all one agent's.
+func oneSchedule(w *table, s scheduleEntry) { printSchedules(w, true, s) }
+
 func printSchedules(w *table, withAgent bool, list ...scheduleEntry) {
 	head := "NAME\tWHEN\tNEXT RUN\tID"
 	if withAgent {
@@ -168,11 +170,7 @@ func (r *scheduleRun) create(ctx context.Context, a *agents) error {
 		return err
 	}
 	b["name"], b["agent_id"] = r.fs.Arg(0), e.ID
-	var s scheduleEntry
-	if err := a.do(ctx, "POST", "/api/v1/schedules", b, &s); err != nil {
-		return err
-	}
-	return out(r.asJSON, s, func(w *table) { printSchedules(w, true, s) })
+	return doOut(ctx, a, "POST", "/api/v1/schedules", b, r.asJSON, oneSchedule)
 }
 
 func (r *scheduleRun) set(ctx context.Context, a *agents) error {
@@ -199,11 +197,7 @@ func (r *scheduleRun) enable(ctx context.Context, a *agents) error {
 }
 
 func (r *scheduleRun) patch(ctx context.Context, a *agents, s scheduleEntry, b map[string]any) error {
-	var changed scheduleEntry
-	if err := a.do(ctx, "PATCH", schedulePath(s.ID), b, &changed); err != nil {
-		return err
-	}
-	return out(r.asJSON, changed, func(w *table) { printSchedules(w, true, changed) })
+	return doOut(ctx, a, "PATCH", schedulePath(s.ID), b, r.asJSON, oneSchedule)
 }
 
 // run gives the agent the schedule's task now, as its next run would.
@@ -250,15 +244,12 @@ func (r *scheduleRun) delete(ctx context.Context, a *agents) error {
 
 // preview says when an expression runs, before a schedule uses it.
 func (r *scheduleRun) preview(ctx context.Context, a *agents) error {
-	var res struct {
+	type preview struct {
 		Description string      `json:"description"`
 		Next        []time.Time `json:"next"`
 	}
 	in := map[string]string{"cron": r.fs.Arg(0), "timezone": r.timezone}
-	if err := a.do(ctx, "POST", "/api/v1/schedules/preview", in, &res); err != nil {
-		return err
-	}
-	return out(r.asJSON, res, func(w *table) {
+	return doOut(ctx, a, "POST", "/api/v1/schedules/preview", in, r.asJSON, func(w *table, res preview) {
 		_, _ = fmt.Fprintln(w, res.Description)
 		_, _ = fmt.Fprintln(w, "\nThe next runs, in this machine's time:")
 		for _, t := range res.Next {

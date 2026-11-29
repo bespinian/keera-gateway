@@ -144,6 +144,8 @@ func (a *agents) stream(ctx context.Context, name, port string) (io.ReadWriteClo
 func workspacePath(name string) string { return "/api/v1/workspaces/" + url.PathEscape(name) }
 
 // printWorkspaces names each one's owner when the list has other people's.
+func oneWorkspace(w *table, ws workspace) { printWorkspaces(w, false, ws) }
+
 func printWorkspaces(w *table, owners bool, list ...workspace) {
 	head := "NAME\tEXPERIENCE\tSTATE\tMODEL\tID"
 	if owners {
@@ -172,27 +174,21 @@ func (r *workspaceRun) list(ctx context.Context, a *agents) error {
 	if r.all {
 		path += "?all=true"
 	}
-	var res struct {
-		Data []workspace `json:"data"`
-	}
-	if err := a.do(ctx, "GET", path, nil, &res); err != nil {
+	all, err := list[workspace](ctx, a, path)
+	if err != nil {
 		return err
 	}
-	return out(r.asJSON, res.Data, func(w *table) {
-		if len(res.Data) == 0 {
+	return out(r.asJSON, all, func(w *table) {
+		if len(all) == 0 {
 			printNone(w, "workspaces", "keera workspace create <name>")
 			return
 		}
-		printWorkspaces(w, r.all, res.Data...)
+		printWorkspaces(w, r.all, all...)
 	})
 }
 
 func (r *workspaceRun) show(ctx context.Context, a *agents) error {
-	var ws workspace
-	if err := a.do(ctx, "GET", workspacePath(r.fs.Arg(0)), nil, &ws); err != nil {
-		return err
-	}
-	return out(r.asJSON, ws, func(w *table) {
+	return doOut(ctx, a, "GET", workspacePath(r.fs.Arg(0)), nil, r.asJSON, func(w *table, ws workspace) {
 		printWorkspaces(w, false, ws)
 		_, _ = fmt.Fprintln(w)
 		show(w, "machine", ws.Class)
@@ -266,13 +262,7 @@ func (r *workspaceRun) create(ctx context.Context, a *agents) error {
 
 // setRunning starts or stops a workspace, as r.verb says.
 func (r *workspaceRun) setRunning(ctx context.Context, a *agents) error {
-	var ws workspace
-	if err := a.do(ctx, "POST", workspacePath(r.fs.Arg(0))+"/"+r.verb, struct{}{}, &ws); err != nil {
-		return err
-	}
-	return out(r.asJSON, ws, func(w *table) {
-		printWorkspaces(w, false, ws)
-	})
+	return doOut(ctx, a, "POST", workspacePath(r.fs.Arg(0))+"/"+r.verb, struct{}{}, r.asJSON, oneWorkspace)
 }
 
 func (r *workspaceRun) delete(ctx context.Context, a *agents) error {
@@ -589,13 +579,7 @@ func (r *workspaceRun) set(ctx context.Context, a *agents) error {
 		}
 		body["class"] = ws.Class
 	}
-	var ws workspace
-	if err := a.do(ctx, "PATCH", path, body, &ws); err != nil {
-		return err
-	}
-	return out(r.asJSON, ws, func(w *table) {
-		printWorkspaces(w, false, ws)
-	})
+	return doOut(ctx, a, "PATCH", path, body, r.asJSON, oneWorkspace)
 }
 
 // logs prints what the workspace's machine printed: its start, and what
@@ -606,11 +590,9 @@ func (r *workspaceRun) logs(ctx context.Context, a *agents) error {
 
 func (r *workspaceRun) cost(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
-	var c machineCost
-	if err := a.do(ctx, "GET", workspacePath(name)+"/cost", nil, &c); err != nil {
-		return err
-	}
-	return out(r.asJSON, c, func(w *table) { printMachineCost(w, name, c) })
+	return doOut(ctx, a, "GET", workspacePath(name)+"/cost", nil, r.asJSON, func(w *table, c machineCost) {
+		printMachineCost(w, name, c)
+	})
 }
 
 // ------------------------------------------------------------ ssh keys
