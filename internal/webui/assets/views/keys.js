@@ -526,11 +526,7 @@ export function renameKey(ctx, k) {
     title: `Rename ${k.name}`,
     subtitle:
       "The key keeps working as it is. The old name stays in the audit log.",
-    body: h(
-      "form",
-      { onSubmit: (e) => e.preventDefault() },
-      field("Name", name),
-    ),
+    body: h("form", {}, field("Name", name)),
     submitLabel: "Rename",
     done: "Key renamed",
     ctx,

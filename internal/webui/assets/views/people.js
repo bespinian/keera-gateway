@@ -318,7 +318,7 @@ function addPerson(ctx) {
         "Their role comes from the directory.",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Email", email),
       ctx.state.me.passkeys
         ? field(
@@ -365,7 +365,7 @@ export function changeRole(ctx, user) {
     title: `Role for ${user.email}`,
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field(
         "Role",
         role,

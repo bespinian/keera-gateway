@@ -240,7 +240,7 @@ function newProject(ctx) {
       "match how the organisation works.",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Name", name),
       field("Description", description, "Optional. What the project is for."),
     ),
@@ -272,7 +272,7 @@ export function editProject(ctx, project) {
       "name from now on. The old name stays in the audit log.",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Name", name),
       field("Description", description, "Optional. What the project is for."),
     ),

@@ -416,7 +416,7 @@ function editServer(ctx, existing) {
 
   const body = h(
     "form",
-    { onSubmit: (e) => e.preventDefault() },
+    {},
     field("Alias", alias, "Used in the address clients connect to."),
     field("Description", description, "What the server is for, in a sentence."),
     field("Endpoint", url, "The server's Streamable HTTP address."),

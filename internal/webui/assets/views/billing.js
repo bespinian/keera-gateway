@@ -814,7 +814,7 @@ export function addCredit(ctx, res) {
       "You pay on PostFinance Checkout, by card, TWINT or PostFinance Pay.",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Credit in CHF", amount, total),
       h(
         "label",
@@ -877,7 +877,7 @@ function autoTopUp(ctx, a) {
     title: "Automatic top-up",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       a.card
         ? null
         : banner(
@@ -927,7 +927,7 @@ function grant(ctx) {
     title: "Grant credit",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Credit in CHF", amount, "Below 0 takes credit away."),
       field("Why", note, "The organisation sees this in its payments."),
     ),
@@ -987,7 +987,7 @@ function addCharge(ctx, res) {
       "The saved card is charged when each period starts. Nothing is credited.",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field(
         "What it pays for",
         name,

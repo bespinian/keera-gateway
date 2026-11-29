@@ -1590,7 +1590,7 @@ function editModel(ctx, existing, providers, pick) {
   formModal({
     wide: true,
     title: existing ? `Edit ${m.alias}` : "Add model",
-    body: h("form", { onSubmit: (e) => e.preventDefault() }, hosted, rest),
+    body: h("form", {}, hosted, rest),
     submitLabel: existing ? "Save" : "Add model",
     done: existing ? "Model saved" : "Model added",
     // A new model comes from the catalogue; show it among the others instead

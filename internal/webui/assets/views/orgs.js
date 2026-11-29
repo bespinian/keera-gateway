@@ -169,7 +169,7 @@ export function newOrg(ctx, { switchTo = false } = {}) {
     title: "Create organisation",
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Name", name),
       field(
         "Email domain",
@@ -250,7 +250,7 @@ function orgSettings(ctx, org) {
     title: `Edit ${org.name}`,
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       field("Name", name, "Must differ from every other organisation's name."),
       field(
         "Email domain",
@@ -311,7 +311,7 @@ function deleteOrg(ctx, org) {
     title: `Delete ${org.name}?`,
     body: h(
       "form",
-      { onSubmit: (e) => e.preventDefault() },
+      {},
       banner(
         "bad",
         "This cannot be undone. Usage history and the audit log are kept " +
