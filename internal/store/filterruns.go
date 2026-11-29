@@ -184,12 +184,7 @@ func (s *Store) filterSeries(ctx context.Context, orgID, alias string,
 	from, to time.Time, bucket string,
 ) ([]FilterPoint, error) {
 	return queryAll(ctx, s.pool, scanFilterPoint, `
-		WITH buckets AS (
-		    SELECT generate_series(
-		        date_trunc($5, $1::timestamptz),
-		        date_trunc($5, $2::timestamptz),
-		        ('1 ' || $5)::interval) AS at
-		)
+		WITH buckets AS (SELECT `+bucketSeries("$5", "$1", "$2")+` AS at)
 		SELECT b.at, count(f.id),
 		       `+countOf("f.outcome", FilterRefuse)+`,
 		       `+countOf("f.outcome", FilterError)+`,

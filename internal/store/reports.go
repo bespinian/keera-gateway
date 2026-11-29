@@ -117,6 +117,14 @@ func chartBucket(from, to time.Time) string {
 	return "day"
 }
 
+// bucketSeries is the SQL that lists every bucket of a chart, so a quiet
+// stretch shows as a dip rather than a missing point. Its arguments are the
+// placeholders of the bucket, the first time and the last.
+func bucketSeries(bucket, from, last string) string {
+	return "generate_series(date_trunc(" + bucket + ", " + from + "::timestamptz), " +
+		"date_trunc(" + bucket + ", " + last + "::timestamptz), ('1 ' || " + bucket + ")::interval)"
+}
+
 // Overview aggregates the usage log for the dashboard, or for one entity when
 // sc narrows it.
 //
@@ -174,10 +182,19 @@ func (s *Store) Overview(ctx context.Context, orgID string, from, to time.Time,
 	return o, nil
 }
 
-// series is the dashboard's chart. Every bucket in the window is generated, so
-// a quiet stretch shows as a dip.
+// series is the dashboard's chart.
 func (s *Store) series(ctx context.Context, src usageSource, orgID string, from, to time.Time,
 	bucket string, sc ReportScope,
+) ([]SeriesPoint, error) {
+	return s.chart(ctx, src, from, to, bucket,
+		"($5 = '' OR e.org_id = $5)"+sc.narrow("e.", 5), append([]any{orgID}, sc.args()...)...)
+}
+
+// chart is the series of src's rows that match where, whose parameters start
+// at $5. Every bucket in the window is generated, so a quiet stretch shows as
+// a dip.
+func (s *Store) chart(ctx context.Context, src usageSource, from, to time.Time,
+	bucket, where string, args ...any,
 ) ([]SeriesPoint, error) {
 	// A LEFT JOIN leaves one row of NULLs for an empty bucket, so the raw log
 	// counts ids, not rows.
@@ -188,23 +205,18 @@ func (s *Store) series(ctx context.Context, src usageSource, orgID string, from,
 		window = "e.day >= $1::date AND e.day < $2::date"
 	}
 	return queryAll(ctx, s.pool, scanSeriesPoint, `
-		WITH buckets AS (
-		    SELECT generate_series(
-		        date_trunc($4, $1::timestamptz),
-		        date_trunc($4, $5::timestamptz),
-		        ('1 ' || $4)::interval) AS at
-		)
+		WITH buckets AS (SELECT `+bucketSeries("$3", "$1", "$4")+` AS at)
 		SELECT b.at, `+requests+`,
 		       COALESCE(sum(e.input_tokens + e.output_tokens), 0),
 		       COALESCE(sum(e.cost_micros), 0),
 		       `+failed+`
 		FROM buckets b
 		LEFT JOIN `+src.table+` e
-		     ON date_trunc($4, e.`+src.at+`) = b.at
+		     ON date_trunc($3, e.`+src.at+`) = b.at
 		    AND `+window+`
-		    AND ($3 = '' OR e.org_id = $3)`+sc.narrow("e.", 5)+`
+		    AND `+where+`
 		GROUP BY b.at ORDER BY b.at`,
-		append([]any{from, to, orgID, bucket, src.lastBucket(to)}, sc.args()...)...)
+		append([]any{from, to, bucket, src.lastBucket(to)}, args...)...)
 }
 
 func scanSeriesPoint(r row) (SeriesPoint, error) {

@@ -519,8 +519,7 @@ func (s *Store) UsageChart(ctx context.Context, q UsageQuery) (UsageChart, error
 	c.At, err = queryAll(ctx, s.pool, func(r row) (time.Time, error) {
 		var t time.Time
 		return t, r.Scan(&t)
-	}, `SELECT generate_series(date_trunc($3, $1::timestamptz),
-		date_trunc($3, $2::timestamptz), ('1 ' || $3)::interval)`,
+	}, `SELECT `+bucketSeries("$3", "$1", "$2"),
 		from, src.lastBucket(to), c.Bucket)
 	if err != nil {
 		return c, err
