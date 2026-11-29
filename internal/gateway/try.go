@@ -275,7 +275,7 @@ type FilterTrial struct {
 	// Read is how a gate's verdict was read: from its text, or from the first
 	// token's probabilities when the text said neither.
 	Read string `json:"read,omitempty"`
-	// Hits is which pattern rules fired.
+	// Hits is which pattern rules matched.
 	Hits []patternHit `json:"hits,omitempty"`
 	Asked
 }

@@ -252,7 +252,7 @@ func printFilterProbe(w *table, p gateway.FilterProbe) {
 	case p.CostMicros > 0:
 		show(w, "cost of one run", policy.FormatMoney(p.CostMicros))
 	}
-	// Which rules fired, so a wrong one can be found.
+	// Which rules matched, so a wrong one can be found.
 	for _, hit := range p.Hits {
 		show(w, "rule", hit.Rule+" ("+hitLabel(hit.Matches, hit.Refused)+")")
 	}
@@ -329,7 +329,7 @@ type filterReportResponse struct {
 	ProjectNames map[string]string  `json:"project_names"`
 }
 
-// printFilterReport answers in the order people ask: is it firing, what does
+// printFilterReport answers in the order people ask: is it running, what does
 // it do, what does it cost in time and money, and who gets its refusals.
 func printFilterReport(w *table, name string, since time.Duration,
 	res filterReportResponse,

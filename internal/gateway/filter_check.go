@@ -34,7 +34,7 @@ type FilterProbe struct {
 	// Verdicts is a gate's answer to each half of the sample: one that should
 	// be refused, and one that should not.
 	Verdicts []FilterVerdict `json:"verdicts,omitempty"`
-	// Hits is which pattern rules fired and how often.
+	// Hits is which pattern rules matched and how often.
 	Hits []patternHit `json:"hits,omitempty"`
 	// Free says the run cost nothing, so a zero cost is not read as missing.
 	Free bool `json:"free,omitempty"`

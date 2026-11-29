@@ -143,7 +143,7 @@ func compileRules(rules []policy.FilterRule) compiled {
 	return out
 }
 
-// patternHit is one rule that fired, for a check to report.
+// patternHit is one rule that matched, for a check to report.
 type patternHit struct {
 	// Rule is the expression that matched.
 	Rule string `json:"rule"`
