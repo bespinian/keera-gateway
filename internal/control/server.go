@@ -284,8 +284,6 @@ func (s *Server) mux() *httpx.Mux {
 	// `keera connect`.
 	route("GET /v1/connect", s.listConnect)
 	route("POST /v1/connect/render", s.renderConnect)
-	// Which clients called with the caller's own keys, and with which key.
-	route("GET /v1/clients", s.listClients)
 
 	route("GET /v1/diagnostics", s.diagnostics)
 	route("GET /v1/setup", s.setup)

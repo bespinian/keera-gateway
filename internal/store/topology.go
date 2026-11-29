@@ -139,35 +139,3 @@ func (s *Store) LastMinute(ctx context.Context, orgID, holder string, now time.T
 	}
 	return counts, rows.Err()
 }
-
-// ClientUse is one client's traffic through one key.
-type ClientUse struct {
-	// Client is empty for requests whose sender did not name itself.
-	Client   string    `json:"client"`
-	KeyID    string    `json:"key_id"`
-	Requests int64     `json:"requests"`
-	LastUsed time.Time `json:"last_used_at"`
-}
-
-// ClientUses lists which clients called with one person's keys in a window,
-// and through which key, most recent first.
-func (s *Store) ClientUses(ctx context.Context, orgID, userID string, from, to time.Time) ([]ClientUse, error) {
-	src, from, to := sourceFor(from, to)
-	last := "max(ts)"
-	if src.daily {
-		last = "max(last_at)"
-	}
-	return queryAll(ctx, s.pool, scanClientUse, `
-		SELECT COALESCE(client, ''), COALESCE(key_id, ''), `+src.all+`, `+last+`
-		FROM `+src.table+`
-		WHERE `+src.window+` AND user_id = $3 AND org_id = $4
-		GROUP BY 1, 2
-		ORDER BY 4 DESC`,
-		from, to, userID, orgID)
-}
-
-func scanClientUse(r row) (ClientUse, error) {
-	var u ClientUse
-	err := r.Scan(&u.Client, &u.KeyID, &u.Requests, &u.LastUsed)
-	return u, err
-}

@@ -3225,46 +3225,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
-  /control/v1/clients:
-    get:
-      operationId: listClients
-      tags: [connect]
-      summary: List the caller's own clients
-      description: |
-        Which clients called with the caller's own keys in the window, and
-        with which key, newest first. Even an administrator sees only their
-        own. The window is widened to whole days. The operator key has no
-        keys, so it gets an empty list and `anonymous`.
-      parameters:
-        - $ref: "#/components/parameters/From"
-        - $ref: "#/components/parameters/To"
-        - $ref: "#/components/parameters/Since"
-      responses:
-        "200":
-          description: The clients.
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [from, to, data]
-                properties:
-                  from:
-                    type: string
-                    format: date-time
-                  to:
-                    type: string
-                    format: date-time
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/ConnectedClient"
-                  anonymous:
-                    type: boolean
-                    description: The caller is not a person, so has no keys.
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthorized"
   /control/v1/diagnostics:
     get:
       operationId: diagnostics
@@ -8672,41 +8632,6 @@ components:
           type: string
         provider:
           type: string
-    ConnectedClient:
-      type: object
-      description: One client that called with the caller's keys.
-      required: [client, label, requests, last_used_at, keys]
-      properties:
-        client:
-          type: string
-        label:
-          type: string
-        requests:
-          type: integer
-          format: int64
-        last_used_at:
-          type: string
-          format: date-time
-        keys:
-          type: array
-          description: Newest first.
-          items:
-            $ref: "#/components/schemas/ConnectedClientKey"
-    ConnectedClientKey:
-      type: object
-      description: One key a client called with.
-      required: [id, name, requests, last_used_at]
-      properties:
-        id:
-          type: string
-        name:
-          type: string
-        requests:
-          type: integer
-          format: int64
-        last_used_at:
-          type: string
-          format: date-time
     ReportLabels:
       type: object
       description: The names a report's ids stand for. Every map holds the organisation's ids, not only those in the rows.

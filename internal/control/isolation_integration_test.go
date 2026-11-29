@@ -144,7 +144,6 @@ var notTenantData = map[string]string{
 	"GET /v1/providers":                "the hosted-provider catalogue, the same for everyone",
 	"GET /v1/connect":                  "the client catalogue, the same for everyone",
 	"POST /v1/connect/render":          "renders the models in the request, and reads nothing",
-	"GET /v1/clients":                  "the clients that called with the caller's own keys",
 	"GET /v1/passkeys":                 "the caller's own passkeys",
 	"POST /v1/passkeys/options":        "the caller's own passkeys",
 	"POST /v1/passkeys":                "the caller's own passkeys",
