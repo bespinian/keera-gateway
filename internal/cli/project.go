@@ -81,9 +81,6 @@ func (r *projectRun) set(ctx context.Context) error {
 			change["description"] = r.description
 		}
 	})
-	if !changesSomething(r.fs) {
-		return nothingToChange("project set")
-	}
 	project, err := r.find(ctx)
 	if err != nil {
 		return err

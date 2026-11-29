@@ -63,6 +63,9 @@ func (r *cmdRun) parse() (done bool, err error) {
 	} else {
 		err = parseCmd(r.fs, r.cmd, r.args)
 	}
+	if err == nil && r.verb == "set" && !changesSomething(r.fs) {
+		err = nothingToChange(r.cmd + " set")
+	}
 	return err != nil, err
 }
 

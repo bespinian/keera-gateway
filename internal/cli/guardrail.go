@@ -188,9 +188,6 @@ func guardrailCmd(ctx context.Context, args []string) error {
 		}
 		return out(r.asJSON, eff, func(w *table) { printEffective(w, eff, nil) })
 	case "set":
-		if !changesSomething(r.fs) {
-			return nothingToChange("guardrail set")
-		}
 		lim, err := updateLimits(ctx, c, scope, scopeID, f.apply)
 		if err != nil {
 			return err

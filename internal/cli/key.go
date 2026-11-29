@@ -338,9 +338,6 @@ func (r *keyRun) rotate(ctx context.Context) error {
 }
 
 func (r *keyRun) set(ctx context.Context) error {
-	if !changesSomething(r.fs) {
-		return nothingToChange("key set")
-	}
 	name := strings.TrimSpace(r.name)
 	if name == "" {
 		return errors.New("--name is empty; a key's name says what it is for")

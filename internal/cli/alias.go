@@ -50,9 +50,6 @@ func startPut[T any](ctx context.Context, a *aliasRun, alias string, fresh T, al
 	if a.verb == "add" {
 		return fresh, alreadyExists(ctx, a, alias, aliasOf)
 	}
-	if !changesSomething(a.fs) {
-		return fresh, nothingToChange(a.cmd + " set")
-	}
 	return findAlias(ctx, a, alias, aliasOf)
 }
 

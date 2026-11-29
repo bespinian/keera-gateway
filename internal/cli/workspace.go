@@ -544,9 +544,6 @@ func (r *workspaceRun) ssh(ctx context.Context, a *agents) error {
 // set changes what a workspace is. Keera Agents restarts it for a new
 // experience or machine size, and keeps its files.
 func (r *workspaceRun) set(ctx context.Context, a *agents) error {
-	if !changesSomething(r.fs) {
-		return nothingToChange("workspace set")
-	}
 	body := map[string]any{}
 	if given(r.fs, "name") {
 		body["name"] = r.name

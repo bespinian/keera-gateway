@@ -67,9 +67,6 @@ func (r *orgRun) create(ctx context.Context) error {
 }
 
 func (r *orgRun) set(ctx context.Context) error {
-	if !changesSomething(r.fs) {
-		return nothingToChange("org set")
-	}
 	r.name = strings.TrimSpace(r.name)
 	if given(r.fs, "name") && r.name == "" {
 		return errors.New("--name is empty; an organisation needs a name")

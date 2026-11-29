@@ -295,9 +295,6 @@ func (r *agentRun) create(ctx context.Context, a *agents) error {
 }
 
 func (r *agentRun) set(ctx context.Context, a *agents) error {
-	if !changesSomething(r.fs) {
-		return nothingToChange("agent set")
-	}
 	e, err := findAgent(ctx, a, r.fs.Arg(0))
 	if err != nil {
 		return err

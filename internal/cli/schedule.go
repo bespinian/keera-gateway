@@ -174,9 +174,6 @@ func (r *scheduleRun) create(ctx context.Context, a *agents) error {
 }
 
 func (r *scheduleRun) set(ctx context.Context, a *agents) error {
-	if !changesSomething(r.fs) {
-		return nothingToChange("schedule set")
-	}
 	s, err := findSchedule(ctx, a, r.fs.Arg(0))
 	if err != nil {
 		return err
