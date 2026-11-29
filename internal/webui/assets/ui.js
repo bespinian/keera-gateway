@@ -292,6 +292,7 @@ export const icons = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   theme: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z",
   check: "M20 6L9 17l-5-5",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   playground:
     "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z",
   // Keera Chat: two bubbles, a conversation, apart from the playground's one.
@@ -1559,7 +1560,8 @@ let openMenu = null;
 
 /** menu opens a list of actions next to anchor. Each item is
  *  { label, icon, onClick, hint }, { label, icon, href } for a link in a new
- *  tab, a separator, or a node shown as it is. */
+ *  tab, a separator, or a node shown as it is. Items of one choice, such as
+ *  organisations, each have current, true on the one chosen. */
 export function menu(anchor, items, { up = false } = {}) {
   // A second click on the anchor closes its menu.
   if (anchor.getAttribute("aria-expanded") === "true") return closeMenu();
@@ -1580,7 +1582,9 @@ export function menu(anchor, items, { up = false } = {}) {
         item.href ? "a" : "button",
         {
           class: "menu-item",
-          role: "menuitem",
+          role: item.current === undefined ? "menuitem" : "menuitemradio",
+          "aria-checked":
+            item.current === undefined ? null : String(item.current),
           type: item.href ? null : "button",
           href: item.href || null,
           target: item.href ? "_blank" : null,

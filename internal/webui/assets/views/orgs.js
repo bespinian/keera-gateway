@@ -20,6 +20,7 @@ import {
   controlID,
   when,
 } from "../ui.js";
+import { orgChoices, noteRecent, pickOrg } from "../orgpicker.js";
 
 export async function orgsView(ctx) {
   const list = await api.orgsWithStats();
@@ -416,53 +417,44 @@ export function chooseOrg(ctx, what) {
   }
 
   const open = async (id) => {
+    noteRecent(id);
     await ctx.setOrg(id);
     ctx.reload();
   };
 
-  // A few organisations get a row of buttons, more get a list.
-  let picker;
-  if (orgs.length <= 8) {
-    picker = h(
-      "div",
-      {
-        class: "wrap-chips",
-        style: { justifyContent: "center", marginTop: "14px" },
-      },
-      orgs.map((o) =>
-        h("button", { class: "btn", onClick: () => open(o.id) }, o.name),
-      ),
-    );
-  } else {
-    const select = h(
-      "select",
-      {
-        class: "select",
-        style: { width: "auto" },
-        "aria-label": "Organisation",
-      },
-      h("option", { value: "" }, "Choose an organisation"),
-      orgs.map((o) => h("option", { value: o.id }, o.name)),
-    );
-    picker = h(
-      "div",
-      {
-        class: "row",
-        style: { justifyContent: "center", marginTop: "14px" },
-      },
-      select,
-      h(
-        "button",
-        {
-          class: "btn btn-primary",
-          onClick: () => {
-            if (select.value) open(select.value);
+  // A few organisations get a row of buttons, more get the account menu's
+  // searchable list.
+  const picker =
+    orgs.length <= 8
+      ? h(
+          "div",
+          {
+            class: "wrap-chips",
+            style: { justifyContent: "center", marginTop: "14px" },
           },
-        },
-        "Open",
-      ),
-    );
-  }
+          orgs.map((o) =>
+            h("button", { class: "btn", onClick: () => open(o.id) }, o.name),
+          ),
+        )
+      : h(
+          "div",
+          {
+            class: "row",
+            style: { justifyContent: "center", marginTop: "14px" },
+          },
+          h(
+            "button",
+            {
+              class: "btn btn-primary",
+              onClick: () =>
+                pickOrg(
+                  orgChoices(ctx.state).filter((o) => !o.all),
+                  open,
+                ),
+            },
+            "Choose an organisation",
+          ),
+        );
 
   return h(
     "div",
@@ -471,8 +463,8 @@ export function chooseOrg(ctx, what) {
       "div",
       { class: "empty" },
       h("strong", {}, "Pick an organisation"),
-      `${what} belong to one organisation, but the switcher above shows all ` +
-        "of them.",
+      `${what} belong to one organisation, but you are viewing all of them. ` +
+        "You can also switch from your account menu.",
       picker,
     ),
   );

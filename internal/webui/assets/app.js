@@ -19,6 +19,7 @@ import {
   menu,
   docsURL,
   closeDialogs,
+  num,
 } from "./ui.js";
 import {
   signIn,
@@ -46,6 +47,14 @@ import { sessionsView, sessionDetailView } from "./views/sessions.js";
 import { peopleView } from "./views/people.js";
 import { orgsView, chooseOrg, orgNameOf } from "./views/orgs.js";
 import { billingView } from "./views/billing.js";
+import {
+  orgChoices,
+  menuOrgs,
+  orgCount,
+  recentOrgs,
+  noteRecent,
+  pickOrg,
+} from "./orgpicker.js";
 import {
   projectDetailView,
   keyDetailView,
@@ -596,8 +605,7 @@ function renderShell() {
   root.classList.remove("boot");
 }
 
-// Rebuilt on every route: creating the first organisation makes the switcher
-// appear without a reload.
+// Rebuilt on every route, so a screen starts with no actions of the last one.
 function renderTopbar() {
   replace(topbarHost, topbar());
 }
@@ -610,7 +618,7 @@ function topbar() {
   });
   applyDrawerButton(toggle);
 
-  const bar = h(
+  return h(
     "header",
     { class: "topbar" },
     toggle,
@@ -623,49 +631,6 @@ function topbar() {
     h("div", { class: "spacer" }),
     h("div", { class: "topbar-actions", id: "page-actions" }),
   );
-
-  // An operator sees any organisation from one session. Someone in several
-  // moves their session instead, as their role differs in each.
-  if (state.me.unrestricted && state.orgs.length > 0) {
-    const select = h(
-      "select",
-      {
-        class: "select",
-        style: { width: "auto" },
-        "aria-label": "Organisation",
-        onChange: async (e) => {
-          leaveDetail();
-          await setOrg(e.target.value);
-          renderRoute();
-        },
-      },
-      h("option", { value: "" }, "All organisations"),
-      state.orgs.map((o) =>
-        h("option", { value: o.id, selected: o.id === state.orgID }, o.name),
-      ),
-    );
-    bar.append(select);
-  } else if (state.me.orgs) {
-    bar.append(
-      h(
-        "select",
-        {
-          class: "select",
-          style: { width: "auto" },
-          "aria-label": "Organisation",
-          onChange: (e) => switchOrg(e.target),
-        },
-        state.me.orgs.map((o) =>
-          h(
-            "option",
-            { value: o.org_id, selected: o.org_id === state.me.org_id },
-            o.invited ? `${o.org_name} (invitation)` : o.org_name,
-          ),
-        ),
-      ),
-    );
-  }
-  return bar;
 }
 
 /** accountOrg names the organisation in view, under the reader's name. */
@@ -858,6 +823,7 @@ function accountMenu(anchor) {
           )
         : null,
       me.email ? { separator: true } : null,
+      ...orgItems(),
       me.passkey_account
         ? {
             label: "Your passkeys",
@@ -885,6 +851,35 @@ function accountMenu(anchor) {
     ],
     { up: true },
   );
+}
+
+/** orgItems is the account menu's organisation section. It is empty when
+ *  there is no other organisation to switch to. */
+function orgItems() {
+  const choices = orgChoices(state);
+  if (!choices.length) return [];
+  const { shown, more } = menuOrgs(choices, recentOrgs());
+  return [
+    h("div", { class: "menu-group" }, "Organisation"),
+    ...shown.map((o) => ({
+      label: o.name,
+      hint: o.invited ? "Invitation" : null,
+      icon: o.current ? icons.check : null,
+      current: o.current,
+      onClick: () => {
+        if (!o.current) changeOrg(o.id);
+      },
+    })),
+    more
+      ? {
+          label: "Search organisations",
+          hint: `${num(orgCount(choices))} in all`,
+          icon: icons.search,
+          onClick: () => pickOrg(choices, changeOrg),
+        }
+      : null,
+    { separator: true },
+  ];
 }
 
 async function signOut() {
@@ -980,20 +975,30 @@ async function loadSetup() {
   markHome();
 }
 
-/** switchOrg moves the session to another organisation. The role changes
- *  with it, so the whole panel starts again. */
-async function switchOrg(select) {
-  select.disabled = true;
+/** changeOrg shows another organisation. An operator only changes the view.
+ *  Someone in several moves their session, and as their role changes with
+ *  it, the whole panel starts again. */
+let changing = false;
+async function changeOrg(id) {
+  if (changing) return;
+  changing = true;
   try {
-    await api.switchOrg(select.value);
+    if (state.me.unrestricted) {
+      noteRecent(id);
+      leaveDetail();
+      await setOrg(id);
+      await renderRoute();
+    } else {
+      await api.switchOrg(id);
+      noteRecent(id);
+      leaveDetail();
+      await boot();
+    }
   } catch (err) {
-    select.value = state.me.org_id;
-    select.disabled = false;
     toast(err.message || "Could not switch the organisation.", "bad");
-    return;
+  } finally {
+    changing = false;
   }
-  leaveDetail();
-  await boot();
 }
 
 /** leaveDetail goes back to the list before the organisation changes, as the

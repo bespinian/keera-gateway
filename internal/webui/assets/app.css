@@ -305,7 +305,8 @@ code,
   gap: 4px;
 }
 
-.nav-label {
+.nav-label,
+.menu-group {
   padding: 14px 10px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -2370,6 +2371,47 @@ button.pill:hover {
 .modal-body > .stack > :last-child {
   margin-bottom: 0;
 }
+/* The organisation picker: the search box stays put, the list scrolls. */
+.org-picker {
+  display: grid;
+  gap: 10px;
+}
+.org-list {
+  max-height: calc(min(50vh, 420px) / var(--ui-scale));
+  overflow-y: auto;
+  margin: 0 -6px;
+}
+.org-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 9px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+.org-option.active {
+  background: color-mix(in srgb, var(--text) 7%, transparent);
+}
+.org-option-all {
+  color: var(--muted);
+}
+.org-option-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.org-option > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--accent);
+}
+.org-list-none {
+  padding: 14px 9px;
+  color: var(--muted);
+}
 /* modal()'s hidden submit button. Browsers submit on Enter only if it is
    rendered, so it is shrunk to nothing, not hidden. */
 .submit-proxy {
@@ -2479,6 +2521,9 @@ button.pill:hover {
   height: 1px;
   margin: 5px 4px;
   background: var(--border);
+}
+.menu-group {
+  padding: 7px 9px 3px;
 }
 .menu-who {
   display: grid;
