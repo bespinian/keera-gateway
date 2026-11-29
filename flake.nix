@@ -2,7 +2,7 @@
   description = "Keera Gateway - LLM gateway and control plane";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
   };
 
   outputs =
@@ -39,7 +39,9 @@
           "-s"
           "-w"
           "-X github.com/bespinian/keera-gateway/internal/version.release=${version}"
-          "-X github.com/bespinian/keera-gateway/internal/version.revision=${self.shortRev or self.dirtyShortRev or ""}"
+          "-X github.com/bespinian/keera-gateway/internal/version.revision=${
+            self.shortRev or self.dirtyShortRev or ""
+          }"
         ];
         meta.mainProgram = "keera";
         # Source-available: company production use needs a commercial
