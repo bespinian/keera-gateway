@@ -20,6 +20,7 @@ import {
   docsURL,
   closeDialogs,
   num,
+  signinPage,
 } from "./ui.js";
 import {
   signIn,
@@ -915,20 +916,12 @@ async function boot() {
     if (err instanceof ApiError && err.status === 401) {
       return signIn(root, boot);
     }
-    root.classList.remove("boot");
-    return replace(
+    signinPage(
       root,
-      h(
-        "div",
-        { class: "signin" },
-        h(
-          "div",
-          { class: "signin-card" },
-          banner("bad", err.message || "The control plane is unreachable."),
-          h("button", { class: "btn", onClick: boot }, "Try again"),
-        ),
-      ),
+      banner("bad", err.message || "The control plane is unreachable."),
+      h("button", { class: "btn", onClick: boot }, "Try again"),
     );
+    return;
   }
 
   state.me = me;
