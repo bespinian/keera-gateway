@@ -29,6 +29,7 @@ import {
   busyButton,
   locationName,
   when,
+  agentsPill,
 } from "../ui.js";
 import { openGuardrails, ceilingsFor, summarise } from "./guardrails.js";
 import { budgetText } from "./limits.js";
@@ -397,19 +398,6 @@ export function confirmRevoke(k, done, period) {
       done();
     },
   });
-}
-
-/** agentsPill marks a key Keera Agents issued. */
-export function agentsPill() {
-  return h(
-    "span",
-    {
-      title:
-        "Issued by Keera Agents for an agent, which holds the only copy. " +
-        "Revoke it to stop the agent.",
-    },
-    pill("Keera Agents"),
-  );
 }
 
 export function statePill(state) {

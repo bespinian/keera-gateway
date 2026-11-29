@@ -39,6 +39,7 @@ import {
   card,
   RANGES,
   agentsLink,
+  agentsPill,
   when,
   link,
 } from "../ui.js";
@@ -569,7 +570,7 @@ export async function sessionDetailView(ctx) {
           ]
         : null,
       res.key_issued_by === "agents"
-        ? ["Issued by", agentsLink(ctx, s.key_id) || pill("Keera Agents")]
+        ? ["Issued by", agentsLink(ctx, s.key_id) || agentsPill()]
         : null,
       ["Started", when(s.started_at)],
       [

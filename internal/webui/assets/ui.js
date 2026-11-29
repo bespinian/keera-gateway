@@ -854,8 +854,22 @@ export function emptyState(title, body, style) {
   return h("div", { class: "card", style }, empty(title, body));
 }
 
+/** agentsPill marks a key Keera Agents issued. */
+export function agentsPill() {
+  return h(
+    "span",
+    {
+      title:
+        "Issued by Keera Agents for an agent, which holds the only copy. " +
+        "Revoke it to stop the agent.",
+    },
+    pill("Keera Agents"),
+  );
+}
+
 /** agentsLink opens the agent that holds a key Keera Agents issued, or is
- *  null when the gateway does not know where Keera Agents is. */
+ *  null when the gateway does not know where Keera Agents is. Where it is
+ *  null, agentsPill marks the key instead. */
 export function agentsLink(ctx, keyID) {
   const base = ctx.state.me.agents_url;
   if (!base || !keyID) return null;

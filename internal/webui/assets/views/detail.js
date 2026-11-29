@@ -32,6 +32,8 @@ import {
   deleteButton,
   when,
   link,
+  agentsLink,
+  agentsPill,
 } from "../ui.js";
 import { areaChart, barList } from "../chart.js";
 import { requestLog } from "./requestlog.js";
@@ -65,7 +67,6 @@ import {
   openKey,
   prefixOf,
   statePill,
-  agentsPill,
   stateOf,
   keyGuardrails,
 } from "./keys.js";
@@ -266,7 +267,9 @@ export async function keyDetailView(ctx) {
               ? userFact(ctx, person.id, personName(person))
               : h("span", { class: "faint" }, NO_USER),
           ],
-          key.issued_by === "agents" ? ["Issued by", agentsPill()] : null,
+          key.issued_by === "agents"
+            ? ["Issued by", agentsLink(ctx, key.id) || agentsPill()]
+            : null,
           ["Issued", when(key.created_at, { cls: "muted" })],
           [
             "Expires",
