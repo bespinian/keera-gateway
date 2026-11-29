@@ -2,12 +2,14 @@ import { api } from "../api.js";
 import {
   h,
   go,
+  dotPill,
   currentRange,
   rangePicker,
   isAdmin,
   banner,
   rangeOf,
   card,
+  listHead,
 } from "../ui.js";
 import { barList } from "../chart.js";
 import { overviewTiles, trafficCard } from "./detail.js";
@@ -58,12 +60,7 @@ export async function dashboardView(ctx) {
 
   ctx.setSubtitle(rangeOf(since)?.long || "");
 
-  const header = h(
-    "div",
-    { class: "row", style: { marginBottom: "16px" } },
-    h("div", { class: "spacer" }),
-    rangePicker(ctx, since),
-  );
+  const header = listHead(null, [rangePicker(ctx, since)]);
 
   const panels = h(
     "div",
@@ -107,7 +104,7 @@ export async function dashboardView(ctx) {
     {},
     header,
     overviewTiles(o),
-    trafficCard(o, (text) => failureLink(ctx, text)),
+    trafficCard(o, { failure: (text) => failureLink(ctx, text) }),
     panels,
   );
 
@@ -133,22 +130,14 @@ export async function dashboardView(ctx) {
 // requests, so it would not match the count. A link, so it can open in a new
 // tab.
 function failureLink(ctx, text) {
-  const content = [h("span", { class: "dot" }), text];
-  if (!isAdmin(ctx)) {
-    return h("span", { class: "pill pill-bad" }, ...content);
-  }
-  return h(
-    "a",
-    {
-      class: "pill pill-bad pill-button",
-      href: "/requests",
-      title: "Show the failed requests",
-      onClick: (e) => {
-        e.preventDefault();
-        openFailed();
-        ctx.navigate("/requests");
-      },
+  if (!isAdmin(ctx)) return dotPill(text, "bad");
+  return dotPill(text, "bad", "a", {
+    href: "/requests",
+    title: "Show the failed requests",
+    onClick: (e) => {
+      e.preventDefault();
+      openFailed();
+      ctx.navigate("/requests");
     },
-    ...content,
-  );
+  });
 }

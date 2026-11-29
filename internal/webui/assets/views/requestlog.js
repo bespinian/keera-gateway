@@ -14,8 +14,6 @@ import {
   amount,
   ms,
   duration,
-  ago,
-  dateTime,
   tokens,
   liveControl,
   dash,
@@ -24,9 +22,13 @@ import {
   loadMore,
   banner,
   csvButton,
+  listHead,
+  sectionHead,
   followRequests,
   throttled,
+  when,
 } from "../ui.js";
+import { factLink, userFact } from "./detail.js";
 import { outcomeMeaning, oneLine } from "../status.js";
 import { flameChart } from "../flame.js";
 import {
@@ -63,7 +65,8 @@ const REFRESH_MS = 3000;
  *  `filters` shows the narrowing controls instead of the outcome buttons.
  *  `hide` drops columns that would repeat the scope. `title` is empty when
  *  the page title already says it. `trail` goes at the right end of the
- *  controls. `live` is opt-in because it holds a connection open.
+ *  controls. `live` is opt-in because it holds a connection open. `open`
+ *  is a request id to search for and show, on the Requests screen.
  *
  *  The counts come before the rows: two refusals in 400 and 300 in 400 can
  *  look the same on the first page. */
@@ -77,8 +80,10 @@ export async function requestLog(
     title = "Requests",
     trail = null,
     live = false,
+    open = null,
   },
 ) {
+  if (filters && open) remember(ID_KEY, open);
   const outcome = filters ? "" : currentOutcome();
   const narrowed = filters ? readNarrowing(ctx) : {};
   const searchedID = filters ? remembered(ID_KEY) || "" : "";
@@ -118,6 +123,13 @@ export async function requestLog(
   };
   const facets = res.filters || {};
   const names = namesFrom(res);
+  if (filters && open) {
+    const q = rows.find(
+      (r) => r.request_id === open || r.client_request_id === open,
+    );
+    // After the screen is drawn, so the details open over it.
+    if (q) setTimeout(() => showRequest(ctx, q, names));
+  }
   const anyNarrowed = Object.values(narrowed).some(Boolean) || !!searchedID;
 
   const wrap = h("div", { style: { marginTop: "24px" } });
@@ -140,20 +152,17 @@ export async function requestLog(
         },
       })
     : null;
-  wrap.append(
-    h(
-      "div",
-      { class: "section-head" },
-      title ? h("h2", {}, title) : null,
-      h("div", { class: "spacer" }),
-      seg ? seg.el : null,
-      watch ? watch.el : null,
-      trail,
-      csvButton("Download all matching requests as CSV", () =>
-        api.download("/v1/requests", params),
-      ),
+  const controls = [
+    seg ? seg.el : null,
+    watch ? watch.el : null,
+    trail,
+    csvButton("Download all matching requests as CSV", () =>
+      api.download("/v1/requests", params),
     ),
-  );
+  ];
+  // Without a title the log is the screen, so its controls are the screen's
+  // and sit beside the page title on a wide screen.
+  wrap.append(title ? sectionHead(title, controls) : listHead(null, controls));
 
   if (filters) {
     wrap.append(
@@ -297,6 +306,28 @@ export async function requestLog(
   }
 }
 
+/** statusCell is a log's status: the pill, its code beside it, and any
+ *  message cut to one line under it. */
+export function statusCell(badge, code, message) {
+  return h(
+    "div",
+    { class: "stack" },
+    h(
+      "div",
+      { class: "row-tight nowrap" },
+      badge,
+      h("span", { class: "mono faint", style: { fontSize: "11px" } }, code),
+    ),
+    message
+      ? h(
+          "span",
+          { class: "muted small", title: message },
+          oneLine(message, 90),
+        )
+      : null,
+  );
+}
+
 /** requestTable is a page of the log, also used by a session's screen.
  *  `opts` is merged into the table's options, such as the log's ranking. */
 export function requestTable(ctx, rows, names, hide, opts = {}) {
@@ -307,12 +338,7 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
       rank: "",
       sortKey: (q) => new Date(q.created_at).getTime(),
       sortDir: "desc",
-      cell: (q) =>
-        h(
-          "span",
-          { class: "muted nowrap", title: dateTime(q.created_at) },
-          ago(q.created_at),
-        ),
+      cell: (q) => when(q.created_at),
     },
     {
       // The message sits under the status: most rows have none, and an empty
@@ -321,29 +347,10 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
       sortKey: (q) => q.status,
       cell: (q) => {
         const [label, tone] = outcomeMeaning(q);
-        return h(
-          "div",
-          { class: "stack" },
-          h(
-            "div",
-            { class: "row-tight nowrap" },
-            pill(label, tone),
-            h(
-              "span",
-              { class: "mono faint", style: { fontSize: "11px" } },
-              String(q.status),
-            ),
-          ),
-          q.error || q.note
-            ? h(
-                "span",
-                {
-                  class: "muted small",
-                  title: q.error || q.note,
-                },
-                oneLine(q.error || q.note, 90),
-              )
-            : null,
+        return statusCell(
+          pill(label, tone),
+          String(q.status),
+          q.error || q.note,
         );
       },
     },
@@ -353,8 +360,7 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
           label: "Model",
           shrink: true,
           sortKey: (q) => q.alias,
-          cell: (q) =>
-            q.alias ? h("span", { class: "mono" }, q.alias) : dash(),
+          cell: (q) => (q.alias ? h("span", {}, q.alias) : dash()),
         },
     hide.key
       ? null
@@ -442,25 +448,13 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
               "-",
             ),
     },
-    {
-      label: "",
-      shrink: true,
-      cell: (q) =>
-        h(
-          "button",
-          {
-            class: "btn btn-sm",
-            title: "Request details",
-            onClick: () => showRequest(ctx, q, names),
-          },
-          "View",
-        ),
-    },
   ].filter(Boolean);
 
   return table(columns, rows, {
     emptyTitle: "Nothing here",
     rowClass: (q) => (q.fresh ? "row-new" : null),
+    pick: (q) => showRequest(ctx, q, names),
+    pickTitle: "Request details",
     ...opts,
   });
 }
@@ -492,20 +486,34 @@ function idSearch(ctx, value) {
 // session, since one call says little about the task.
 export function showRequest(ctx, q, names) {
   const [label, tone, why] = outcomeMeaning(q);
+  const link = (path, text) => factLink(ctx, path, text);
   const recorded = [
-    ["Model", q.alias || "-"],
     // With the outcome: a stream that stopped halfway was still sent a 200.
     ["Status", `${q.status} - ${label}`],
     [
       "Key",
-      q.key_id ? `${names.keys[q.key_id] || q.key_id} (${q.key_id})` : "No key",
+      q.key_id
+        ? link(
+            "/keys/" + encodeURIComponent(q.key_id),
+            names.keys[q.key_id] || q.key_id,
+          )
+        : "No key",
     ],
     [
       "Project",
-      q.project_id ? names.projects[q.project_id] || q.project_id : "-",
+      q.project_id
+        ? link(
+            "/projects/" + encodeURIComponent(q.project_id),
+            names.projects[q.project_id] || q.project_id,
+          )
+        : "-",
     ],
-    ["Who", q.user_id ? names.users[q.user_id] || q.user_id : "-"],
-    ["When", dateTime(q.created_at)],
+    [
+      "User",
+      q.user_id
+        ? userFact(ctx, q.user_id, names.users[q.user_id] || q.user_id)
+        : "-",
+    ],
     // Rows from before v0.7.0 have no id.
     ["Request id", q.request_id || "-"],
     // Most clients send no id of their own.
@@ -536,7 +544,7 @@ export function showRequest(ctx, q, names) {
       : null,
     ["Cost", money(q.cost_micros) + (q.estimated ? " (estimated)" : "")],
     ["First token", ms(q.ttft_ms)],
-    ["Took", ms(q.latency_ms)],
+    ["Duration", ms(q.latency_ms)],
     ["Streamed", q.stream ? "yes" : "no"],
     ["Client hung up", q.canceled ? "yes" : "no"],
   ].filter(Boolean);
@@ -548,10 +556,8 @@ export function showRequest(ctx, q, names) {
           {
             class: "btn",
             title: "All requests in the same session",
-            onClick: () => {
-              close();
-              ctx.navigate("/sessions/" + encodeURIComponent(q.id));
-            },
+            onClick: () =>
+              ctx.navigate("/sessions/" + encodeURIComponent(q.id)),
           },
           "View its session",
         )
@@ -563,7 +569,10 @@ export function showRequest(ctx, q, names) {
 
   modal({
     title: label,
-    subtitle: `${q.alias || "No model"} · ${dateTime(q.created_at)}`,
+    subtitle: [
+      `${q.alias || "No model"} · `,
+      when(q.created_at, { cls: null }),
+    ],
     actions,
     wide: true,
     body: h(

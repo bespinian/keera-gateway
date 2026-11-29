@@ -7,33 +7,30 @@ import {
   h,
   stat,
   pill,
+  dotPill,
   empty,
   go,
   compact,
   num,
-  listPrice,
   money,
   moneyStat,
   ms,
-  ago,
-  date,
-  dateTime,
   tokens,
   icon,
   icons,
+  chatLink,
   currentRange,
   rangePicker,
-  locationName,
-  releaseDay,
   gone,
   isAdmin,
-  plural,
   personName,
   pct,
-  detailHead,
+  listHead,
   busyButton,
   banner,
   card,
+  deleteButton,
+  when,
 } from "../ui.js";
 import { areaChart, barList } from "../chart.js";
 import { requestLog } from "./requestlog.js";
@@ -43,9 +40,15 @@ import { modelsCell, summarise } from "./guardrails.js";
 import {
   openModel,
   checkModel,
-  deleteModel,
+  deleteWarning,
   servedName,
   kindName,
+  capabilityCell,
+  priceCell,
+  providerCell,
+  locationCell,
+  releasedCell,
+  servesCell,
 } from "./models.js";
 import {
   activateButton,
@@ -62,6 +65,7 @@ import {
   prefixOf,
   statePill,
   stateOf,
+  keyGuardrails,
 } from "./keys.js";
 import { openProject, editProject, deleteProject } from "./projects.js";
 import { orgNameOf } from "./orgs.js";
@@ -88,9 +92,6 @@ export async function projectDetailView(ctx) {
 
   if (!project) {
     return gone(
-      ctx,
-      "/projects",
-      "Projects",
       "No such project",
       "It was deleted, or it belongs to another organisation. Its requests " +
         "stay in the usage report.",
@@ -100,22 +101,31 @@ export async function projectDetailView(ctx) {
   const orgID = project.org_id || ctx.orgID || ctx.state.me.org_id;
   const orgName = orgNameOf(ctx, orgID);
 
+  const about = card(
+    "This project",
+    facts([
+      ["Models", modelsCell(project.limits)],
+      ["Active keys", h("span", { class: "muted" }, num(project.active_keys))],
+      ["Budget", projectBudget(project)],
+      [
+        "Guardrails",
+        summarise(project.limits).length
+          ? h("span", { class: "muted" }, summarise(project.limits).join(" · "))
+          : h("span", { class: "faint" }, `Inherited from ${orgName}`),
+      ],
+      ["Created", when(project.created_at, { cls: "muted" })],
+    ]),
+  );
+
   return screen(ctx, {
-    back: { path: "/projects", label: "Projects" },
     title: project.name,
-    identity: project.id,
-    description: project.description,
+    identity: project.description,
     scope: { project_id: project.id },
     hide: { project: true },
-    meta: [
-      pill(
-        `${num(project.active_keys)} active ${plural(project.active_keys, "key")}`,
-      ),
-    ],
     actions: [
       busyButton(
         { title: "Guardrails for this project's keys" },
-        [icon(icons.shield), canEdit ? "Guardrails" : "View guardrails"],
+        [icon(icons.shield), "Guardrails"],
         () => openProject(ctx, project, models, orgID, orgName, canEdit),
       ),
       canEdit
@@ -142,25 +152,7 @@ export async function projectDetailView(ctx) {
           )
         : null,
     ],
-    panels: (o, names) => [modelsPanel(o), keysPanel(o, names)],
-    aside: card(
-      "What this project allows",
-      facts([
-        ["Models", modelsCell(project.limits)],
-        ["Budget", projectBudget(project)],
-        [
-          "Guardrails",
-          summarise(project.limits).length
-            ? h(
-                "span",
-                { class: "muted" },
-                summarise(project.limits).join(" · "),
-              )
-            : h("span", { class: "faint" }, `Inherited from ${orgName}`),
-        ],
-        ["Created", h("span", { class: "muted" }, date(project.created_at))],
-      ]),
-    ),
+    panels: (o, names) => [about, modelsPanel(o), keysPanel(o, names)],
     note:
       "This project's guardrails apply to every key in it. A project can only " +
       "narrow what the organisation allows.",
@@ -185,9 +177,6 @@ export async function keyDetailView(ctx) {
 
   if (!key) {
     return gone(
-      ctx,
-      "/keys",
-      "API keys",
       "No such key",
       "No key has this id. Revoked keys stay listed, so it was not revoked.",
     );
@@ -196,9 +185,9 @@ export async function keyDetailView(ctx) {
   const project = (projectsRes.data || []).find((t) => t.id === key.project_id);
   const person = (usersRes.data || []).find((u) => u.id === key.user_id);
   const state = stateOf(key);
+  const guardrails = keyGuardrails(key.limits);
 
   return screen(ctx, {
-    back: { path: "/keys", label: "API keys" },
     title: key.name,
     identity: prefixOf(key),
     scope: { key_id: key.id },
@@ -206,55 +195,11 @@ export async function keyDetailView(ctx) {
     sessions: true,
     // Both columns would repeat the key.
     hide: { key: true, project: true },
-    meta: [
-      statePill(state),
-      key.issued_by === "agents"
-        ? h(
-            "span",
-            {
-              title:
-                "Issued by Keera Agents for an agent, which holds the only " +
-                "copy. Revoke it to stop the agent.",
-            },
-            pill("Keera Agents"),
-          )
-        : null,
-      // Only a revoked key can have none: its project was deleted.
-      key.project_id
-        ? h(
-            "a",
-            {
-              class: "pill pill-button",
-              href: "/projects/" + encodeURIComponent(key.project_id),
-              title: "Open this key's project",
-              onClick: go(
-                ctx,
-                "/projects/" + encodeURIComponent(key.project_id),
-              ),
-            },
-            project ? project.name : key.project_id,
-          )
-        : pill("Deleted project"),
-      // Only an admin has the Users screen.
-      person && isAdmin(ctx)
-        ? h(
-            "a",
-            {
-              class: "pill pill-button",
-              href: "/users/" + encodeURIComponent(person.id),
-              title: "Open this key's user",
-              onClick: go(ctx, "/users/" + encodeURIComponent(person.id)),
-            },
-            personName(person),
-          )
-        : person
-          ? pill(personName(person))
-          : null,
-    ],
+    titleChip: state === "revoked" ? statePill(state) : null,
     actions: [
       busyButton(
         { title: "Guardrails for this key" },
-        [icon(icons.shield), canEdit ? "Guardrails" : "View guardrails"],
+        [icon(icons.shield), "Guardrails"],
         () => openKey(ctx, key, models, project ? project.name : "", canEdit),
       ),
       canRevoke(ctx, key)
@@ -304,38 +249,56 @@ export async function keyDetailView(ctx) {
         : null,
     ],
     panels: (o) => [
-      modelsPanel(o),
       card(
         "This key",
         facts([
-          ["Prefix", h("span", { class: "mono muted" }, key.prefix + "…")],
+          [
+            "Project",
+            key.project_id
+              ? factLink(
+                  ctx,
+                  "/projects/" + encodeURIComponent(key.project_id),
+                  project ? project.name : key.project_id,
+                )
+              : h("span", { class: "faint" }, "Deleted project"),
+          ],
           [
             "User",
             person
-              ? h("span", { class: "muted" }, personName(person))
+              ? userFact(ctx, person.id, personName(person))
               : h("span", { class: "faint" }, NO_USER),
           ],
-          ["Issued", h("span", { class: "muted" }, date(key.created_at))],
+          key.issued_by === "agents"
+            ? [
+                "Issued by",
+                h(
+                  "span",
+                  {
+                    title:
+                      "Issued by Keera Agents for an agent, which holds the " +
+                      "only copy. Revoke it to stop the agent.",
+                  },
+                  pill("Keera Agents"),
+                ),
+              ]
+            : null,
+          ["Issued", when(key.created_at, { cls: "muted" })],
           [
             "Expires",
             key.expires_at
-              ? h("span", { class: "muted" }, date(key.expires_at))
+              ? when(key.expires_at, { cls: "muted" })
               : h("span", { class: "faint" }, "Never"),
           ],
           [
             "Last used",
             key.last_used_at
-              ? h(
-                  "span",
-                  { class: "muted", title: dateTime(key.last_used_at) },
-                  ago(key.last_used_at),
-                )
+              ? when(key.last_used_at, { cls: "muted" })
               : h("span", { class: "faint" }, `Not ${inPeriod(since)}`),
           ],
           [
             "Guardrails",
-            summarise(key.limits || {}).length
-              ? h("span", { class: "muted" }, summarise(key.limits).join(" · "))
+            guardrails.length
+              ? h("span", { class: "muted" }, guardrails.join(" · "))
               : h(
                   "span",
                   { class: "faint" },
@@ -344,10 +307,8 @@ export async function keyDetailView(ctx) {
           ],
         ]),
       ),
+      modelsPanel(o),
     ],
-    note:
-      "Last used counts every request with this key, including ones a " +
-      "guardrail refused.",
   });
 }
 
@@ -356,28 +317,47 @@ export async function modelDetailView(ctx) {
   const model = models.find((m) => m.alias === ctx.param);
   const canEdit = model ? isAdmin(ctx) : false;
 
+  const about = model
+    ? card(
+        "This model",
+        facts([
+          ["Kind", kindName(model.kind)],
+          // Only chat models state capabilities.
+          (model.kind || "chat") === "chat"
+            ? ["Capabilities", capabilityCell(model)]
+            : null,
+          ["Serves", servesCell(model)],
+          // Only a hosted model has one; the list's dash would say nothing.
+          model.provider ? ["Provider", providerCell(model)] : null,
+          model.location ? ["Location", locationCell(model.location)] : null,
+          model.max_context_tokens
+            ? ["Context", `${compact(model.max_context_tokens)} tokens`]
+            : null,
+          model.release_date
+            ? ["Released", releasedCell(model.release_date)]
+            : null,
+          // Audio is priced per minute, and its value says so.
+          [
+            model.audio_micros_per_minute ? "Price (CHF)" : "Price CHF / MTok",
+            priceCell(model),
+          ],
+        ]),
+      )
+    : null;
+
   return screen(ctx, {
-    back: { path: "/models", label: "Models" },
     title: ctx.param,
     mono: true,
     identity: model
-      ? "serves " + servedName(model)
+      ? [servedName(model), model.description].filter(Boolean).join(" · ")
       : `not one of ${orgNameOf(ctx)}'s models`,
     scope: { alias: ctx.param },
     hide: { model: true },
-    meta: model
-      ? [
-          pill(kindName(model.kind)),
-          model.enabled ? pill("Enabled", "good") : pill("Disabled", "warn"),
-          model.max_context_tokens
-            ? pill(`${compact(model.max_context_tokens)} context`)
-            : null,
-          model.location ? pill(locationName(model.location)) : null,
-          model.release_date
-            ? pill(`Released ${releaseDay(model.release_date)}`)
-            : null,
-        ]
-      : [pill("Deleted", "warn")],
+    titleChip: !model
+      ? pill("Deleted", "bad")
+      : model.enabled
+        ? null
+        : pill("Disabled", "warn"),
     // A removed model still has traffic, which is usually why someone is
     // here, so the screen still opens.
     banner: model
@@ -386,6 +366,16 @@ export async function modelDetailView(ctx) {
         "refused with a 404. Its history is below.",
     actions: model
       ? [
+          // Chat falls back to another model if no key of the person's
+          // allows this one.
+          model.kind === "chat" && model.enabled
+            ? chatLink(
+                ctx,
+                "Chat",
+                `Start a chat with ${model.alias} in Keera Chat`,
+                model.alias,
+              )
+            : null,
           canEdit
             ? busyButton(
                 { title: "Send a test request to this model's backend" },
@@ -406,20 +396,17 @@ export async function modelDetailView(ctx) {
             canEdit ? "Edit" : "View model",
           ),
           canEdit
-            ? h(
-                "button",
-                {
-                  class: "btn btn-danger",
-                  title: "Delete this model",
-                  onClick: () =>
-                    deleteModel(ctx, model, () => ctx.navigate("/models")),
-                },
-                "Delete",
-              )
+            ? deleteButton(ctx, model.alias, "/models", {
+                title: "Delete this model",
+                body: () => deleteWarning(model),
+                confirmLabel: "Delete model",
+                remove: () => api.deleteModel(model.org_id, model.alias),
+              })
             : null,
         ]
       : [],
     panels: (o, names) => [
+      about,
       barPanel(
         "Projects by cost",
         o.top_projects,
@@ -430,67 +417,9 @@ export async function modelDetailView(ctx) {
       ),
       keysPanel(o, names),
     ],
-    aside: model
-      ? card(
-          "What it is configured to do",
-          facts([
-            [
-              "Serves",
-              model.display_name
-                ? h(
-                    "span",
-                    {},
-                    model.display_name,
-                    h(
-                      "span",
-                      { class: "mono muted" },
-                      ` - ${model.backend_model}`,
-                    ),
-                  )
-                : h("span", { class: "mono muted" }, model.backend_model),
-            ],
-            [
-              "Backends",
-              (model.backends || []).length
-                ? h(
-                    "div",
-                    { class: "stack" },
-                    (model.backends || []).map((b) =>
-                      h(
-                        "span",
-                        {
-                          class: "mono muted small",
-                        },
-                        b,
-                      ),
-                    ),
-                  )
-                : h(
-                    "span",
-                    { class: "faint" },
-                    // Backends are for admins, so an empty list does not
-                    // mean there are none.
-                    isAdmin(ctx) ? "None" : "Not shown to your role",
-                  ),
-            ],
-            [
-              "Price / MTok (CHF)",
-              model.input_micros_per_mtok || model.output_micros_per_mtok
-                ? h(
-                    "span",
-                    { class: "muted nowrap" },
-                    `${listPrice(model.input_micros_per_mtok)} in · ` +
-                      `${listPrice(model.output_micros_per_mtok)} out`,
-                  )
-                : h("span", { class: "faint" }, "Not billed"),
-            ],
-          ]),
-        )
-      : null,
     note:
       "A failure is a 5xx: the backend did not answer, or no backend, filter " +
-      "or router destination was available. Each failed row shows the " +
-      "message.",
+      "or router destination was available.",
   });
 }
 
@@ -503,9 +432,6 @@ export async function userDetailView(ctx) {
 
   if (!user) {
     return gone(
-      ctx,
-      "/users",
-      "Users",
       "No such user",
       "No user has this id, or they belong to another organisation.",
     );
@@ -519,8 +445,39 @@ export async function userDetailView(ctx) {
   const editable = user.id !== ctx.state.me.user_id && user.role !== "operator";
   const canAssign = !ctx.state.me.roles_from_directory;
 
+  const about = card(
+    "This user",
+    facts([
+      ["Role", pill(roleLabel(user.role), TONE[user.role] || "")],
+      ["Added", when(user.created_at, { cls: "muted" })],
+      [
+        "Last active",
+        user.last_active_at
+          ? when(user.last_active_at, {
+              cls: "muted",
+              note: "last sign-in or request through one of their keys",
+            })
+          : h("span", { class: "faint" }, "Never"),
+      ],
+      user.disabled_at
+        ? ["Disabled", when(user.disabled_at, { cls: "muted" })]
+        : null,
+      [
+        "Active keys",
+        keys.length
+          ? h(
+              "div",
+              { class: "stack" },
+              keys.map((k) =>
+                factLink(ctx, "/keys/" + encodeURIComponent(k.id), k.name),
+              ),
+            )
+          : h("span", { class: "faint" }, "None"),
+      ],
+    ]),
+  );
+
   return screen(ctx, {
-    back: { path: "/users", label: "Users" },
     title: personName(user),
     identity: user.name
       ? `${user.email}, ${signsInWith(user)}`
@@ -528,11 +485,7 @@ export async function userDetailView(ctx) {
     scope: { user_id: user.id },
     // A person's traffic reads best as the tasks they ran.
     sessions: true,
-    meta: [
-      pill(roleLabel(user.role), TONE[user.role] || ""),
-      user.disabled_at ? pill("Disabled", "bad") : null,
-      pill(`${num(keys.length)} active ${plural(keys.length, "key")}`),
-    ],
+    titleChip: user.disabled_at ? pill("Disabled", "bad") : null,
     actions: editable
       ? [
           canAssign && !user.disabled_at
@@ -562,64 +515,7 @@ export async function userDetailView(ctx) {
               ),
         ]
       : [],
-    panels: (o, names) => [modelsPanel(o), keysPanel(o, names)],
-    aside: card(
-      "This user",
-      facts([
-        [
-          "Added",
-          h(
-            "span",
-            { class: "muted", title: dateTime(user.created_at) },
-            date(user.created_at),
-          ),
-        ],
-        [
-          "Last active",
-          user.last_active_at
-            ? h(
-                "span",
-                {
-                  class: "muted",
-                  title:
-                    dateTime(user.last_active_at) +
-                    " - last sign-in or request through one of their keys",
-                },
-                ago(user.last_active_at),
-              )
-            : h("span", { class: "faint" }, "Never"),
-        ],
-        user.disabled_at
-          ? [
-              "Disabled",
-              h(
-                "span",
-                { class: "muted", title: dateTime(user.disabled_at) },
-                date(user.disabled_at),
-              ),
-            ]
-          : null,
-        [
-          "Active keys",
-          keys.length
-            ? h(
-                "div",
-                { class: "stack" },
-                keys.map((k) =>
-                  h(
-                    "a",
-                    {
-                      href: "/keys/" + encodeURIComponent(k.id),
-                      onClick: go(ctx, "/keys/" + encodeURIComponent(k.id)),
-                    },
-                    k.name,
-                  ),
-                ),
-              )
-            : h("span", { class: "faint" }, "None"),
-        ],
-      ]),
-    ),
+    panels: (o, names) => [about, modelsPanel(o), keysPanel(o, names)],
     note: "Counts the requests made with this user's keys.",
   });
 }
@@ -631,23 +527,11 @@ async function screen(ctx, spec) {
   const o = res.overview;
   const names = namesFrom(res);
 
-  ctx.setTitle(spec.title, spec.identity || "");
+  ctx.setTitle(spec.title, spec.identity || "", spec.titleChip);
 
-  const head = detailHead(ctx, [spec.back.path, spec.back.label], spec.meta, [
-    rangePicker(ctx, since),
-    spec.actions,
-  ]);
+  const head = listHead(null, [rangePicker(ctx, since), spec.actions]);
 
   const wrap = h("div", {}, head);
-  if (spec.description) {
-    wrap.append(
-      h(
-        "p",
-        { class: "muted", style: { margin: "0 0 16px" } },
-        spec.description,
-      ),
-    );
-  }
   if (spec.banner) {
     wrap.append(banner("warn", spec.banner));
   }
@@ -656,17 +540,13 @@ async function screen(ctx, spec) {
 
   // The chart's failure count narrows the log below in place.
   wrap.append(
-    trafficCard(
-      o,
-      (text) => failureJump(ctx, text, spec.sessions),
-      o.requests === 0
-        ? empty("Nothing recorded in this period", "Pick a longer period.")
-        : undefined,
-    ),
+    trafficCard(o, {
+      failure: (text) => failureJump(ctx, text, spec.sessions),
+      none: ["Nothing recorded in this period", "Pick a longer period."],
+    }),
   );
 
   const panels = spec.panels(o, names).filter(Boolean);
-  if (spec.aside) panels.push(spec.aside);
   if (panels.length) {
     wrap.append(
       h(
@@ -725,50 +605,36 @@ export function overviewTiles(o) {
 
 // trafficCard charts the requests, on the dashboard too. failure makes the
 // failed count into a pill, which differs by where the failures are listed.
+// none is the title and body shown instead of a chart with nothing in it.
 export function trafficCard(
   o,
-  failure,
-  body = areaChart(o.series, { bucket: o.bucket }),
+  { failure = (text) => dotPill(text, "bad"), chart, none } = {},
 ) {
+  const body =
+    !o.requests && none
+      ? empty(...none)
+      : chart || areaChart(o.series, { bucket: o.bucket });
   return card("Traffic", body, {
     style: { marginTop: "16px" },
     tools:
       o.failed > 0
         ? failure(`${num(o.failed)} failed (${pct(o.failed, o.requests)})`)
-        : h(
-            "span",
-            { class: "pill pill-good" },
-            h("span", { class: "dot" }),
-            "No failures",
-          ),
+        : dotPill("No failures", "good"),
   });
 }
 
 // Under a session log it shows the sessions holding a failed request.
 function failureJump(ctx, text, sessions) {
-  if (!isAdmin(ctx)) {
-    return h(
-      "span",
-      { class: "pill pill-bad" },
-      h("span", { class: "dot" }),
-      text,
-    );
-  }
-  return h(
-    "button",
-    {
-      class: "pill pill-bad pill-button",
-      title: sessions
-        ? "Show only the sessions with a failed request below"
-        : "Show only the failed requests below",
-      onClick: () => {
-        setOutcome("failed");
-        ctx.reload();
-      },
+  if (!isAdmin(ctx)) return dotPill(text, "bad");
+  return dotPill(text, "bad", "button", {
+    title: sessions
+      ? "Show only the sessions with a failed request below"
+      : "Show only the failed requests below",
+    onClick: () => {
+      setOutcome("failed");
+      ctx.reload();
     },
-    h("span", { class: "dot" }),
-    text,
-  );
+  });
 }
 
 const modelsPanel = (o) =>
@@ -811,20 +677,52 @@ export function facts(rows) {
   );
 }
 
+// guardrailLinks opens the screen each guardrail is changed on. The
+// organisation's opens from the Projects screen.
+export function guardrailLinks(ctx, refs) {
+  const path = (g) =>
+    ({
+      org: "/projects",
+      project: "/projects/" + encodeURIComponent(g.scope_id),
+      key: "/keys/" + encodeURIComponent(g.scope_id),
+    })[g.scope_type];
+  const kind = { org: "organisation", project: "project", key: "key" };
+  return pillLinks(ctx, refs, path, (g) => `${kind[g.scope_type]} ${g.name}`);
+}
+
 export function routerLinks(ctx, routers) {
   if (!routers.length) return h("span", { class: "muted" }, "None");
+  return pillLinks(
+    ctx,
+    routers,
+    (p) => "/routers/" + encodeURIComponent(p.alias),
+    (p) => p.alias,
+  );
+}
+
+function pillLinks(ctx, items, pathOf, labelOf) {
   return h(
     "div",
     { class: "wrap-chips" },
-    routers.map((p) => {
-      const path = "/routers/" + encodeURIComponent(p.alias);
-      return h(
+    items.map((it) =>
+      h(
         "a",
-        { class: "pill mono", href: path, onClick: go(ctx, path) },
-        p.alias,
-      );
-    }),
+        { class: "pill", href: pathOf(it), onClick: go(ctx, pathOf(it)) },
+        labelOf(it),
+      ),
+    ),
   );
+}
+
+export function factLink(ctx, path, text, title) {
+  return h("a", { href: path, title, onClick: go(ctx, path) }, text);
+}
+
+/** userFact names a user. Only an administrator has a user's page to open. */
+export function userFact(ctx, id, name) {
+  return isAdmin(ctx)
+    ? factLink(ctx, "/users/" + encodeURIComponent(id), name, "Open this user")
+    : h("span", { class: "muted" }, name);
 }
 
 // Without a budget the month's spend is still worth seeing.

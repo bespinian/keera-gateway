@@ -7,8 +7,6 @@ import {
   toast,
   confirm,
   pill,
-  ago,
-  dateTime,
   icon,
   icons,
   iconButton,
@@ -19,6 +17,7 @@ import {
   listHead,
   dash,
   formModal,
+  when,
 } from "../ui.js";
 import { orgNameOf } from "./orgs.js";
 import { managePasskeys, userPasskeys, showPasskeyLink } from "./passkeys.js";
@@ -172,16 +171,9 @@ export async function peopleView(ctx) {
         sortDir: "desc",
         cell: (u) =>
           u.last_active_at
-            ? h(
-                "span",
-                {
-                  class: "muted nowrap",
-                  title:
-                    dateTime(u.last_active_at) +
-                    " - last sign-in or request through one of their keys",
-                },
-                ago(u.last_active_at),
-              )
+            ? when(u.last_active_at, {
+                note: "last sign-in or request through one of their keys",
+              })
             : h("span", { class: "faint nowrap" }, "Never"),
       },
       {
@@ -190,12 +182,7 @@ export async function peopleView(ctx) {
         sortKey: (u) =>
           u.created_at ? new Date(u.created_at).getTime() : null,
         sortDir: "desc",
-        cell: (u) =>
-          h(
-            "span",
-            { class: "muted nowrap", title: dateTime(u.created_at) },
-            ago(u.created_at),
-          ),
+        cell: (u) => when(u.created_at),
       },
       {
         label: "",

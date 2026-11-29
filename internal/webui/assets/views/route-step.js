@@ -729,7 +729,7 @@ function routeProbe(probe, number) {
             ),
           ]
         : null,
-      probe.total_ms ? ["Took", ms(probe.total_ms)] : null,
+      probe.total_ms ? ["Duration", ms(probe.total_ms)] : null,
       probe.cost_micros
         ? [
             "Cost of these runs",
@@ -768,7 +768,7 @@ function routeProbe(probe, number) {
                     : pill(hop.status ? String(hop.status) : "No", "bad"),
               },
               {
-                label: "Took",
+                label: "Duration",
                 shrink: true,
                 cell: (hop) => (hop.ms ? ms(hop.ms) : dash()),
               },

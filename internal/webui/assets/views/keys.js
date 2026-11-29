@@ -8,9 +8,7 @@ import {
   confirm,
   toast,
   pill,
-  ago,
   date,
-  dateTime,
   money,
   num,
   icons,
@@ -30,6 +28,7 @@ import {
   rangeOf,
   busyButton,
   locationName,
+  when,
 } from "../ui.js";
 import { openGuardrails, ceilingsFor, summarise } from "./guardrails.js";
 import { budgetText } from "./limits.js";
@@ -145,7 +144,7 @@ export async function keysView(ctx) {
             label: "User",
             sortKey: (k) =>
               k.user_id ? userNames[k.user_id] || k.user_id : null,
-            cell: (k) => userCell(ctx, k, userNames),
+            cell: (k) => userCell(k, userNames),
           }
         : null,
       {
@@ -165,11 +164,7 @@ export async function keysView(ctx) {
         sortDir: "desc",
         cell: (k) =>
           k.last_used_at
-            ? h(
-                "span",
-                { class: "muted nowrap", title: dateTime(k.last_used_at) },
-                ago(k.last_used_at),
-              )
+            ? when(k.last_used_at)
             : h("span", { class: "faint nowrap" }, `Not ${inPeriod(since)}`),
       },
       {
@@ -209,22 +204,7 @@ export async function keysView(ctx) {
         label: "Guardrails",
         shrink: true,
         cell: (k) => {
-          const bits = summarise(k.limits || {});
-          for (const b of (k.limits && k.limits.budgets) || []) {
-            bits.push(budgetText(b));
-          }
-          if (k.limits && k.limits.allowed_locations) {
-            const locs = k.limits.allowed_locations;
-            bits.unshift(
-              locs.length
-                ? `models in ${locs.map(locationName).join(", ")}`
-                : "No location",
-            );
-          }
-          if (k.limits && k.limits.allowed_models) {
-            const n = k.limits.allowed_models.length;
-            bits.unshift(n ? `${n} ${plural(n, "model")}` : "No models");
-          }
+          const bits = keyGuardrails(k.limits);
           return bits.length
             ? h("span", { class: "muted nowrap small" }, bits.join(" · "))
             : h("span", { class: "faint" }, "Inherited");
@@ -237,7 +217,7 @@ export async function keysView(ctx) {
           k.expires_at ? new Date(k.expires_at).getTime() : null,
         cell: (k) =>
           k.expires_at
-            ? h("span", { class: "muted nowrap" }, date(k.expires_at))
+            ? when(k.expires_at)
             : h("span", { class: "faint" }, "Never"),
       },
       {
@@ -348,24 +328,37 @@ export async function keysView(ctx) {
   return h("div", {}, head, rows);
 }
 
-// Only an administrator has a user's page to open.
-function userCell(ctx, k, userNames) {
+function userCell(k, userNames) {
   if (!k.user_id) return h("span", { class: "faint" }, NO_USER);
-  const name = userNames[k.user_id] || k.user_id;
-  return isAdmin(ctx)
-    ? rowLink(
-        ctx,
-        "/users/" + encodeURIComponent(k.user_id),
-        name,
-        "This user's keys and usage",
-      )
-    : h("span", {}, name);
+  return h("span", {}, userNames[k.user_id] || k.user_id);
 }
 
 // The user filter's value for a key with no user. No user id looks like it.
 const NOBODY = "-";
 
 export const NO_USER = "No user";
+
+/** keyGuardrails is a key's own guardrails in short, on its row and its
+ *  screen. Unlike a project, a key has no columns of its own for models and
+ *  budgets, so they are named here too. */
+export function keyGuardrails(limits) {
+  const lim = limits || {};
+  const bits = summarise(lim);
+  for (const b of lim.budgets || []) bits.push(budgetText(b));
+  if (lim.allowed_locations) {
+    const locs = lim.allowed_locations;
+    bits.unshift(
+      locs.length
+        ? `models in ${locs.map(locationName).join(", ")}`
+        : "No location",
+    );
+  }
+  if (lim.allowed_models) {
+    const n = lim.allowed_models.length;
+    bits.unshift(n ? `${n} ${plural(n, "model")}` : "No models");
+  }
+  return bits;
+}
 
 // The period last_used_at covers for since, worded to follow "used" or "not".
 export function inPeriod(since) {

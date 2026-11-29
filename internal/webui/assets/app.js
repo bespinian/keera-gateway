@@ -18,6 +18,7 @@ import {
   initials,
   menu,
   docsURL,
+  closeDialogs,
 } from "./ui.js";
 import {
   signIn,
@@ -34,7 +35,7 @@ import { keysView } from "./views/keys.js";
 import { modelsView, catalogueView } from "./views/models.js";
 import { filtersView, filterDetailView } from "./views/filters.js";
 import { routersView, routerDetailView } from "./views/routers.js";
-import { mcpView } from "./views/mcp.js";
+import { mcpView, mcpDetailView } from "./views/mcp.js";
 import { playgroundView } from "./views/playground.js";
 import { accessView } from "./views/access.js";
 import { usageView } from "./views/usage.js";
@@ -151,12 +152,13 @@ const routes = [
   {
     path: "/mcp",
     group: "Organisation",
-    label: "MCP",
+    label: "MCPs",
     icon: "mcp",
     view: mcpView,
     perOrg: "MCP servers",
     advanced: "mcp_servers",
     about: "Tools for agents, behind the same keys and guardrails.",
+    detail: { label: "MCP server", view: mcpDetailView, perOrg: "MCP servers" },
   },
   {
     path: "/projects",
@@ -325,11 +327,15 @@ function decode(segment) {
 
 function navigate(path) {
   closeDrawer();
+  closeDialogs();
   if (location.pathname !== path) history.pushState({}, "", path);
   renderRoute();
 }
 
-window.addEventListener("popstate", () => renderRoute());
+window.addEventListener("popstate", () => {
+  closeDialogs();
+  renderRoute();
+});
 
 function currentTheme() {
   return remembered("keera.theme", { lasting: true }) || "system";
@@ -668,10 +674,17 @@ function accountOrg() {
   return orgNameOf({ state, orgID: state.orgID }, state.orgID, { start: true });
 }
 
-function setTitle(title, sub) {
+/** chip, if given, is a pill after the title, such as a model's state. */
+function setTitle(title, sub, chip) {
   const t = document.getElementById("page-title");
   const s = document.getElementById("page-sub");
-  if (t) t.textContent = title;
+  if (t) {
+    t.textContent = title;
+    if (chip) {
+      chip.classList.add("title-chip");
+      t.append(chip);
+    }
+  }
   if (s) s.textContent = sub || "";
 }
 
@@ -779,6 +792,7 @@ async function renderRoute() {
   );
 
   let title = route.label;
+  let chip = null;
   const ctx = {
     state,
     orgID: state.orgID,
@@ -798,13 +812,14 @@ async function renderRoute() {
     setOrg,
     /** param is a detail screen's path segment, such as a project id. */
     param,
-    setSubtitle: (s) => setTitle(title, s),
+    setSubtitle: (s) => setTitle(title, s, chip),
     onTeardown: (fn) => (gen === rendering ? teardowns.push(fn) : fn()),
     /** setTitle heads a screen with what it shows, such as a project's
-     *  name. */
-    setTitle: (t, s) => {
+     *  name, and a pill after it if one is given. */
+    setTitle: (t, s, c) => {
       title = t;
-      setTitle(t, s);
+      chip = c;
+      setTitle(t, s, c);
     },
   };
   // These screens belong to one organisation, so an operator picks one first.

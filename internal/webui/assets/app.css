@@ -178,6 +178,13 @@ h2 {
 h1 {
   font-size: 19px;
 }
+/* A pill after a page's title keeps the body font, not the heading's. */
+.title-chip {
+  margin-left: 10px;
+  vertical-align: 3px;
+  font-family: var(--sans);
+  letter-spacing: normal;
+}
 h2 {
   font-size: 15px;
 }
@@ -902,7 +909,8 @@ input[type="checkbox"]:disabled {
   gap: 16px;
 }
 /* .grid spaces by its gap, so no margin of its own. */
-.grid > .detail-head {
+.grid > .detail-head,
+.map-page > .detail-head {
   margin-bottom: 0;
 }
 .grid-2 {
@@ -965,24 +973,6 @@ input[type="checkbox"]:disabled {
 /* A list's head without an intro, once its buttons moved to the topbar. */
 .detail-head:empty {
   display: none;
-}
-
-/* The only thing on a detail screen that names its list. */
-.crumb {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
-  color: var(--muted);
-  width: fit-content;
-}
-.crumb:hover {
-  color: var(--text);
-  text-decoration: none;
-}
-.crumb svg {
-  width: 14px;
-  height: 14px;
 }
 
 /* A heading outside a card, above a table. */
@@ -1649,16 +1639,14 @@ th.num .th-sort {
   flex: none;
 }
 
-.pill-button {
+/* A pill that does something looks like one that links somewhere. */
+button.pill {
   border: 0;
   cursor: pointer;
   font-family: inherit;
 }
-.pill-button:hover {
-  filter: brightness(1.06);
-}
-a.pill-button:hover {
-  text-decoration: none;
+button.pill:hover {
+  text-decoration: underline;
 }
 
 .ceiling {
@@ -1674,16 +1662,6 @@ a.pill-button:hover {
   padding: 9px 11px;
   font-size: 12.5px;
   line-height: 1.5;
-}
-
-/* Two lines in a table cell, enough to tell filters apart. */
-.clamp-2 {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  font-size: 12px;
 }
 
 /* Waiting on something other than a chat token, such as a model check. */
@@ -2055,6 +2033,10 @@ a.pill-button:hover {
    often what someone looks for. */
 .turn[data-empty] {
   opacity: 0.5;
+}
+/* Level with the top of the bars, beside the one it describes. */
+.turn-tip {
+  top: 0;
 }
 
 /* The transcript scrolls, not the page, so the composer stays reachable:
@@ -2772,17 +2754,6 @@ a.pill-button:hover {
   gap: 16px;
 }
 
-.map-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.map-title {
-  display: grid;
-  gap: 3px;
-}
-
 /* Scrolls sideways instead of squeezing: a narrower map is unreadable. */
 .map-holder {
   position: relative;
@@ -2940,11 +2911,6 @@ a.pill-button:hover {
   }
   .toolbar-search {
     flex: 1 1 100%;
-  }
-  /* The map's controls move below its heading. */
-  .map-head {
-    flex-direction: column;
-    align-items: stretch;
   }
 }
 

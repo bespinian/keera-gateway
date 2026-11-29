@@ -6,7 +6,6 @@ import { api } from "../api.js";
 import {
   h,
   table,
-  num,
   compact,
   money,
   icon,
@@ -18,7 +17,6 @@ import {
   toast,
   field,
   sectionHead,
-  dateTime,
   remembered,
   remember,
   formModal,
@@ -26,6 +24,7 @@ import {
   csvButton,
   capitalise,
   loadMore,
+  when,
 } from "../ui.js";
 
 // Keera Agents' items, in the order its table shows them.
@@ -157,24 +156,13 @@ async function billSection(ctx) {
         sortKey: (r) => r.org_name || r.org_id,
       }
     : null;
-  const amountColumns = [
-    {
-      label: "Amount",
-      num: true,
-      cell: (r) => h("strong", {}, money(r.billed_micros)),
-      sortKey: (r) => r.billed_micros,
-      sortDir: "desc",
-    },
-    payments
-      ? {
-          label: "From credit",
-          num: true,
-          cell: (r) => money(r.credit_micros),
-          sortKey: (r) => r.credit_micros,
-          sortDir: "desc",
-        }
-      : null,
-  ];
+  const amountColumn = {
+    label: "Amount",
+    num: true,
+    cell: (r) => h("strong", {}, money(r.billed_micros)),
+    sortKey: (r) => r.billed_micros,
+    sortDir: "desc",
+  };
 
   const modelColumns = [
     orgColumn,
@@ -195,9 +183,9 @@ async function billSection(ctx) {
       sortKey: (r) => `${r.gateway_fee}/${r.provider}/${r.backend_model}`,
     },
     {
-      label: "Calls",
+      label: "Requests",
       num: true,
-      cell: (r) => num(r.calls),
+      cell: (r) => compact(r.calls),
       sortKey: (r) => r.calls,
       sortDir: "desc",
     },
@@ -230,7 +218,7 @@ async function billSection(ctx) {
       sortKey: (r) => r.output_tokens,
       sortDir: "desc",
     },
-    ...amountColumns,
+    amountColumn,
   ].filter(Boolean);
 
   const machineColumns = [
@@ -247,7 +235,7 @@ async function billSection(ctx) {
       sortKey: (r) => r.quantity_micros,
       sortDir: "desc",
     },
-    ...amountColumns,
+    amountColumn,
   ].filter(Boolean);
 
   const emptyTitle =
@@ -307,7 +295,7 @@ async function billSection(ctx) {
   return h(
     "div",
     {},
-    payments ? sectionHead("Usage", null, { marginTop: "28px" }) : null,
+    payments ? sectionHead("Usage", null, { marginTop: "24px" }) : null,
     controls,
     body,
     foot,
@@ -509,7 +497,7 @@ async function creditSection(ctx) {
     [
       {
         label: "When",
-        cell: (p) => h("span", { class: "nowrap" }, dateTime(p.created_at)),
+        cell: (p) => when(p.created_at, { cls: "nowrap" }),
         sortKey: (p) => p.created_at,
         sortDir: "desc",
       },
@@ -559,10 +547,10 @@ async function creditSection(ctx) {
         cell: (p) => (p.fee_micros ? money(p.fee_micros) : "-"),
       },
       {
-        label: "State",
+        label: "Status",
         cell: (p) => pill(capitalise(p.state), stateTones[p.state]),
       },
-      { label: "By", cell: (p) => h("span", { class: "muted" }, p.actor) },
+      { label: "User", cell: (p) => h("span", { class: "muted" }, p.actor) },
       {
         label: "",
         shrink: true,
@@ -671,7 +659,7 @@ function chargesTable(ctx, charges, a) {
         label: "Next",
         cell: (c) => h("span", { class: "nowrap" }, day(c.due_at)),
       },
-      { label: "State", cell: state },
+      { label: "Status", cell: state },
       {
         label: "",
         shrink: true,

@@ -1,13 +1,17 @@
-// The MCP page: the tools an agent calls, behind the same keys and guardrails
-// as the models. A server belongs to one organisation.
+// The MCP servers: the tools an agent calls, behind the same keys and
+// guardrails as the models. A server belongs to one organisation.
 
 import { api } from "../api.js";
+import { orgNameOf } from "./orgs.js";
 import {
   h,
+  stat,
+  compact,
   table,
   pill,
   num,
   ms,
+  pct,
   icons,
   iconButton,
   copyText,
@@ -20,41 +24,38 @@ import {
   plural,
   isAdmin,
   rowActions,
+  rowLink,
   listHead,
   sectionHead,
   dash,
   banner,
+  card,
+  empty,
+  deleteButton,
   formModal,
 } from "../ui.js";
+import { areaChart } from "../chart.js";
 import { toolCallTable } from "./tools.js";
+import { trafficCard } from "./detail.js";
 
-// mcpView lists the servers and each one's address. An admin also sees the
-// tool calls.
+const DELETE_WARNING =
+  "Clients lose access to its tools. Its call log is kept. " +
+  "To pause it instead, disable it.";
+
+// mcpView lists the servers and each one's address. A server's calls are on
+// its own screen.
 export async function mcpView(ctx) {
   const canEdit = isAdmin(ctx);
-  const since = currentRange();
-  const [servers, connect, summary, calls] = await Promise.all([
+  const [servers, connect] = await Promise.all([
     api.mcpServers(ctx.orgID).then((r) => r.data || []),
     api.connect().catch(() => null),
-    canEdit
-      ? api
-          .toolCalls({ org_id: ctx.orgID, since, summary: "1" })
-          .then((r) => r.data || [])
-          .catch(() => null)
-      : [],
-    canEdit
-      ? api
-          .toolCalls({ org_id: ctx.orgID, since, limit: 100 })
-          .then((r) => r.data || [])
-          .catch(() => null)
-      : [],
   ]);
-  const base = ((connect && connect.gateway_url) || "").replace(/\/$/, "");
+  const base = baseOf(connect);
   ctx.setSubtitle(`${servers.length} ${plural(servers.length, "server")}`);
 
   const head = listHead(
     null,
-    canEdit ? [rangePicker(ctx, since)] : [],
+    [],
     canEdit && {
       label: "Add MCP server",
       onClick: () => editServer(ctx, null),
@@ -69,7 +70,12 @@ export async function mcpView(ctx) {
         h(
           "div",
           { class: "stack" },
-          h("strong", { class: "mono" }, m.alias),
+          rowLink(
+            ctx,
+            "/mcp/" + encodeURIComponent(m.alias),
+            m.alias,
+            "This server's calls and tools",
+          ),
           m.description
             ? h("span", { class: "faint small" }, m.description)
             : null,
@@ -77,35 +83,15 @@ export async function mcpView(ctx) {
     },
     {
       label: "Address for clients",
+      cell: (m) => h("span", {}, urlOf(base, m.alias)),
+    },
+    {
+      label: "Status",
+      shrink: true,
       cell: (m) =>
-        h(
-          "span",
-          { class: "row-tight" },
-          h("span", { class: "mono" }, `${base}/mcp/${m.alias}`),
-          iconButton(icons.copy, "Copy", () =>
-            copyText(`${base}/mcp/${m.alias}`),
-          ),
-        ),
+        m.enabled ? pill("Enabled", "good") : pill("Disabled", "warn"),
     },
   ];
-  if (canEdit) {
-    columns.push({
-      label: "Calls",
-      num: true,
-      shrink: true,
-      sortKey: (m) => callsOf(summary, m.alias),
-      cell: (m) =>
-        summary
-          ? h("span", { class: "nowrap" }, num(callsOf(summary, m.alias)))
-          : dash(),
-    });
-  }
-  columns.push({
-    label: "Status",
-    shrink: true,
-    cell: (m) =>
-      m.enabled ? pill("Enabled", "good") : pill("Disabled", "warn"),
-  });
   if (canEdit) {
     columns.push({
       label: "",
@@ -115,25 +101,14 @@ export async function mcpView(ctx) {
           editTitle: "Edit this server",
           onEdit: () => editServer(ctx, m),
           deleteTitle: "Delete this server",
-          body:
-            "Clients lose access to its tools. Its call log is kept. " +
-            "To pause it instead, disable it.",
+          body: DELETE_WARNING,
           confirmLabel: "Delete server",
           remove: () => api.deleteMCPServer(m.org_id, m.alias),
         }),
     });
   }
 
-  const list = table(columns, servers, {
-    emptyTitle: "No MCP servers yet",
-    emptyBody: canEdit
-      ? "MCP servers hold tools your models and agents can use when " +
-        "fulfilling your tasks."
-      : "An administrator adds them.",
-  });
-
-  // A failed read says so, rather than showing partial data.
-  const wrap = h(
+  return h(
     "div",
     {},
     head,
@@ -143,29 +118,135 @@ export async function mcpView(ctx) {
           "warn",
           "Could not load the gateway's address, so only the path is shown.",
         ),
-    list,
+    table(columns, servers, {
+      emptyTitle: "No MCP servers yet",
+      emptyBody: canEdit
+        ? "MCP servers hold tools your models and agents can use when " +
+          "fulfilling your tasks."
+        : "An administrator adds them.",
+      ctx,
+      open: (m) => "/mcp/" + encodeURIComponent(m.alias),
+    }),
   );
-  if (!canEdit || !servers.length) return wrap;
-  if (!summary || !calls) {
+}
+
+// mcpDetailView is one server: its calls over time, each tool's calls, and
+// the latest calls. Only an admin may read the call log, so a member sees
+// the address alone.
+export async function mcpDetailView(ctx) {
+  const canEdit = isAdmin(ctx);
+  const since = currentRange();
+  const read = (params) =>
+    canEdit
+      ? api
+          .toolCalls({ org_id: ctx.orgID, since, server: ctx.param, ...params })
+          .catch(() => null)
+      : null;
+  const [servers, connect, series, summary, calls] = await Promise.all([
+    api.mcpServers(ctx.orgID).then((r) => r.data || []),
+    api.connect().catch(() => null),
+    read({ series: "1" }),
+    read({ summary: "1" }),
+    read({ limit: 100 }),
+  ]);
+  const m = servers.find((s) => s.alias === ctx.param) || null;
+
+  ctx.setTitle(
+    ctx.param,
+    m ? m.description || "" : `no longer in ${orgNameOf(ctx)}`,
+    !m ? pill("Deleted", "bad") : m.enabled ? null : pill("Disabled", "warn"),
+  );
+
+  const wrap = h(
+    "div",
+    {},
+    listHead(m ? address(baseOf(connect), m.alias) : null, [
+      canEdit ? rangePicker(ctx, since) : null,
+      m && canEdit
+        ? h(
+            "button",
+            {
+              class: "btn",
+              title: "Edit this server",
+              onClick: () => editServer(ctx, m),
+            },
+            "Edit",
+          )
+        : null,
+      m && canEdit
+        ? deleteButton(ctx, m.alias, "/mcp", {
+            title: "Delete this server",
+            body: DELETE_WARNING,
+            confirmLabel: "Delete server",
+            remove: () => api.deleteMCPServer(m.org_id, m.alias),
+          })
+        : null,
+    ]),
+  );
+
+  // A removed server still has calls, which is usually why someone is here.
+  if (!m) {
     wrap.append(
       banner(
-        "bad",
-        { style: { marginTop: "16px" } },
-        "Could not load the tool calls. Reload to try again.",
+        "warn",
+        `This alias is no longer one of ${orgNameOf(ctx)}'s MCP servers. ` +
+          "Its calls are below.",
+      ),
+    );
+  }
+  if (!canEdit) {
+    wrap.append(
+      card(
+        "Calls",
+        empty(
+          "Only administrators see the calls",
+          "Point a client at the address above, with a Keera key.",
+        ),
       ),
     );
     return wrap;
   }
+  if (!series || !summary || !calls) {
+    wrap.append(
+      banner("bad", "Could not load the tool calls. Reload to try again."),
+    );
+    return wrap;
+  }
 
-  const gap = { marginTop: "28px" };
+  const tools = summary.data || [];
+  wrap.append(figures(tools));
+  wrap.append(
+    trafficCard(
+      { requests: sumOf(tools, "calls"), failed: sumOf(tools, "failed") },
+      {
+        // Failures are rare and would vanish on the same scale.
+        chart: areaChart(series.data || [], {
+          bucket: series.bucket,
+          title: "Calls over time",
+          value: (p) => p.calls,
+          describe: (p) => [
+            `${num(p.calls)} ${plural(p.calls, "call")}` +
+              (p.failed ? ` · ${num(p.failed)} failed` : ""),
+          ],
+        }),
+        none: [
+          "No calls in this period",
+          "Pick a longer period, or point a client at this server's " +
+            "address with a Keera key.",
+        ],
+      },
+    ),
+  );
+
+  const gap = { marginTop: "24px" };
   wrap.append(
     sectionHead("Tools", "each tool's calls in this period", gap),
     table(
       [
         {
           label: "Tool",
-          sortKey: (t) => `${t.server}/${t.tool}`,
-          cell: (t) => h("span", { class: "mono" }, `${t.server}/${t.tool}`),
+          sortKey: (t) => t.tool,
+          cell: (t) => h("span", { class: "mono" }, t.tool),
         },
         {
           label: "Calls",
@@ -210,32 +291,86 @@ export async function mcpView(ctx) {
           cell: (t) => bytes(t.result_bytes),
         },
       ],
-      summary,
+      tools,
       {
         sortBy: "Calls",
         sortDir: "desc",
         emptyTitle: "No tool calls in this period",
-        emptyBody:
-          "Point a client at a server address above, with a Keera key.",
+        emptyBody: "Nothing has called this server's tools yet.",
       },
     ),
-    sectionHead("Latest calls", "newest first, at most 100", gap),
-    toolCallTable(calls, {
+    sectionHead("Requests", "newest first, at most 100", gap),
+    toolCallTable(calls.data || [], {
+      bareTool: true,
       emptyBody: "Nothing has called a tool in this period.",
     }),
   );
   return wrap;
 }
 
+function baseOf(connect) {
+  return ((connect && connect.gateway_url) || "").replace(/\/$/, "");
+}
+
+function urlOf(base, alias) {
+  return `${base}/mcp/${alias}`;
+}
+
+function address(base, alias) {
+  const url = urlOf(base, alias);
+  return h(
+    "span",
+    { class: "row-tight" },
+    h("span", { class: "mono" }, url),
+    iconButton(icons.copy, "Copy", () => copyText(url)),
+  );
+}
+
+// figures are the four numbers above the chart, as on every detail screen.
+// They add up the tools' rows: the server keeps no median across tools.
+const sumOf = (rows, key) => rows.reduce((n, r) => n + (r[key] || 0), 0);
+
+function figures(tools) {
+  const sum = (key) => sumOf(tools, key);
+  const calls = sum("calls");
+  const failed = sum("failed");
+  const denied = sum("denied");
+  const refused = sum("refused");
+  const sent = sum("arg_bytes");
+  const back = sum("result_bytes");
+  return h(
+    "div",
+    { class: "grid grid-4" },
+    stat(
+      "Calls",
+      compact(calls),
+      calls
+        ? `to ${num(tools.length)} ${plural(tools.length, "tool")}`
+        : "none in this period",
+    ),
+    stat(
+      "Failed",
+      pct(failed, calls),
+      failed ? `${num(failed)} ${plural(failed, "call")}` : "none failed",
+    ),
+    stat(
+      "Blocked",
+      pct(denied + refused, calls),
+      denied + refused
+        ? `${num(denied)} not allowed · ${num(refused)} refused`
+        : "none blocked",
+    ),
+    stat(
+      "Data",
+      bytes(sent + back),
+      `${bytes(sent)} sent · ${bytes(back)} back`,
+    ),
+  );
+}
+
 // countPill fades out a zero so any other count stands out.
 function countPill(n, tone) {
   return n ? pill(num(n), tone) : dash();
-}
-
-function callsOf(summary, alias) {
-  return (summary || [])
-    .filter((t) => t.server === alias)
-    .reduce((n, t) => n + t.calls, 0);
 }
 
 function editServer(ctx, existing) {
@@ -283,8 +418,8 @@ function editServer(ctx, existing) {
     "form",
     { onSubmit: (e) => e.preventDefault() },
     field("Alias", alias, "Used in the address clients connect to."),
-    field("Endpoint", url, "The server's Streamable HTTP address."),
     field("Description", description, "What the server is for, in a sentence."),
+    field("Endpoint", url, "The server's Streamable HTTP address."),
     field(
       "Credential",
       apiKey,
@@ -309,7 +444,7 @@ function editServer(ctx, existing) {
         "Authorization. A header named here, Authorization too, gets the value " +
         "as is.",
     ),
-    h("label", { class: "row-tight" }, enabled, "Serve this server"),
+    h("label", { class: "row-tight" }, enabled, "Enabled"),
   );
 
   formModal({

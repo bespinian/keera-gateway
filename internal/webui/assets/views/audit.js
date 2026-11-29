@@ -6,8 +6,6 @@ import {
   h,
   table,
   pill,
-  ago,
-  dateTime,
   modal,
   empty,
   num,
@@ -20,22 +18,36 @@ import {
   loadMore,
   banner,
   csvButton,
+  listHead,
+  when,
 } from "../ui.js";
 
+// The tone says what happened to the target, by the same rule as Keera
+// Agents' audit log: accent for new, good for turned on, warn for stopped
+// or overridden, bad for gone. Changes stay plain. It goes by the last word
+// of the action, so a new action of a known verb is toned without a change.
 const TONES = {
-  "key.create": "accent",
-  "key.revoke": "bad",
-  "key.rotate": "warn",
-  "guardrail.put": "warn",
-  "filter.put": "warn",
-  // From here on, requests that were redacted are not.
-  "filter.delete": "bad",
-  "filter.check": "",
-  "model.delete": "bad",
-  "model.check": "",
-  "auth.sign_in": "good",
-  "auth.directory_check": "warn",
+  create: "accent",
+  passkey_link: "accent",
+  sign_in: "good",
+  cli_token: "good",
+  enable: "good",
+  activate: "good",
+  grant: "good",
+  paid: "good",
+  directory_check: "warn",
+  sign_out_everywhere: "warn",
+  disable: "warn",
+  rotate: "warn",
+  delete: "bad",
+  revoke: "bad",
+  clear: "bad",
+  remove: "bad",
+  failed: "bad",
 };
+
+const toneOf = (action) =>
+  TONES[action.slice(action.lastIndexOf(".") + 1)] || "";
 
 // The wire keeps `noun.verb`, which filters and exports use. An action
 // missing here shows its wire id.
@@ -131,10 +143,7 @@ export async function auditView(ctx) {
     ctx.reload();
   };
 
-  const head = h(
-    "div",
-    { class: "section-head" },
-    h("div", { class: "spacer" }),
+  const head = listHead(null, [
     rangePicker(ctx, filter.since, {
       ranges: RANGES,
       key: "keera.audit.since",
@@ -142,13 +151,13 @@ export async function auditView(ctx) {
     csvButton("Download all matching entries as CSV", () =>
       api.download("/v1/audit", params),
     ),
-  );
+  ]);
 
   // On their own row under the head, as on Requests and Sessions.
   const active = filter.action || filter.actor;
   const filters = h(
     "div",
-    { class: "row", style: { margin: "12px 0", flexWrap: "wrap" } },
+    { class: "row", style: { margin: "0 0 12px", flexWrap: "wrap" } },
     choose(
       "User",
       "All users",
@@ -272,15 +281,10 @@ function auditTable(entries) {
       {
         label: "When",
         shrink: true,
-        cell: (e) =>
-          h(
-            "span",
-            { class: "muted nowrap", title: dateTime(e.created_at) },
-            ago(e.created_at),
-          ),
+        cell: (e) => when(e.created_at),
       },
       {
-        label: "Who",
+        label: "User",
         // The operator key has no identity. As a header it is logged as
         // "operator key"; in the panel it signs in as operator@localhost.
         cell: (e) =>
@@ -301,8 +305,7 @@ function auditTable(entries) {
       },
       {
         label: "Action",
-        shrink: true,
-        cell: (e) => pill(label(e.action), TONES[e.action] || ""),
+        cell: (e) => pill(label(e.action), toneOf(e.action)),
       },
       {
         label: "Target",
@@ -315,36 +318,26 @@ function auditTable(entries) {
               )
             : dash(),
       },
-      {
-        label: "",
-        shrink: true,
-        cell: (e) =>
-          e.detail
-            ? h(
-                "button",
-                {
-                  class: "btn btn-sm",
-                  title: "Show details",
-                  onClick: () =>
-                    modal({
-                      title: label(e.action),
-                      subtitle: `${e.actor} · ${dateTime(e.created_at)}`,
-                      body: h(
-                        "pre",
-                        {
-                          class: "key-value",
-                          style: { whiteSpace: "pre-wrap", userSelect: "text" },
-                        },
-                        JSON.stringify(e.detail, null, 2),
-                      ),
-                    }),
-                },
-                "View",
-              )
-            : null,
-      },
     ],
     entries,
-    { emptyTitle: "Nothing here" },
+    {
+      emptyTitle: "Nothing here",
+      // An entry without details has nothing more to show.
+      pickable: (e) => !!e.detail,
+      pick: (e) =>
+        modal({
+          title: label(e.action),
+          subtitle: [`${e.actor} · `, when(e.created_at, { cls: null })],
+          body: h(
+            "pre",
+            {
+              class: "key-value",
+              style: { whiteSpace: "pre-wrap", userSelect: "text" },
+            },
+            JSON.stringify(e.detail, null, 2),
+          ),
+        }),
+      pickTitle: "Show details",
+    },
   );
 }

@@ -24,7 +24,6 @@ import {
   releaseDay,
   readRow,
   go,
-  crumb,
   currentRange,
   rangePicker,
   isAdmin,
@@ -36,7 +35,6 @@ import {
   dash,
   formModal,
   banner,
-  confirm,
 } from "../ui.js";
 
 // usersOfModel names the filters and routers that use a model. Either blocks
@@ -69,7 +67,7 @@ async function usersOfModel(m) {
 }
 
 // deleteWarning gives the same warnings as `keera model delete`.
-async function deleteWarning(m) {
+export async function deleteWarning(m) {
   return (
     "Clients that still use this model will be refused, and " +
     "guardrails that allow only this model stop allowing anything." +
@@ -77,20 +75,6 @@ async function deleteWarning(m) {
     (m.has_api_key ? " Its stored credential is removed." : "") +
     " Usage history and the audit log are kept."
   );
-}
-
-export async function deleteModel(ctx, m, done = () => ctx.reload()) {
-  confirm({
-    title: `Delete ${m.alias}?`,
-    body: await deleteWarning(m),
-    confirmLabel: "Delete model",
-    danger: true,
-    onConfirm: async () => {
-      await api.deleteModel(m.org_id, m.alias);
-      toast(`${m.alias} deleted`, "good");
-      done();
-    },
-  });
 }
 
 function canAddModel(ctx) {
@@ -141,41 +125,22 @@ export async function modelsView(ctx) {
           h(
             "div",
             { class: "stack" },
-            h(
-              "span",
-              { class: "mono" },
-              rowLink(
-                ctx,
-                "/models/" + encodeURIComponent(m.alias),
-                m.alias,
-                "This model's traffic and latency",
-              ),
+            rowLink(
+              ctx,
+              "/models/" + encodeURIComponent(m.alias),
+              m.alias,
+              "This model's traffic and latency",
             ),
             h("span", { class: "faint small" }, "serves " + servedName(m)),
           ),
       },
       {
         // The provider, not the URL: it says whether a prompt leaves the
-        // cluster. Self-hosted gets a dash, as its address can point anywhere.
+        // cluster.
         label: "Provider",
         shrink: true,
         sortKey: (m) => providerName(m.provider),
-        cell: (m) =>
-          m.provider
-            ? h(
-                "span",
-                {
-                  title:
-                    "Hosted provider: prompts to this model leave your " +
-                    "infrastructure",
-                },
-                // The word stays, so a provider with no mark reads the same.
-                pill(
-                  [providerMark(m.provider), providerName(m.provider)],
-                  "warn",
-                ),
-              )
-            : dash(),
+        cell: providerCell,
       },
       {
         label: "Location",
@@ -315,27 +280,22 @@ export async function catalogueView(ctx) {
 
   // Self-hosted models are in no provider's table, so they are added here,
   // where every list has its add button.
-  const head = h(
-    "div",
-    {},
-    h("div", { class: "detail-head row" }, crumb(ctx, "/models", "Models")),
-    listHead(null, [
-      canEdit
-        ? h(
-            "button",
-            {
-              class: "btn",
-              title:
-                "A model on your own inference server, such as vLLM, " +
-                "Ollama or Keera Engine",
-              onClick: () => editModel(ctx, null, providers, null),
-            },
-            icon(icons.plus),
-            "Add self-hosted model",
-          )
-        : null,
-    ]),
-  );
+  const head = listHead(null, [
+    canEdit
+      ? h(
+          "button",
+          {
+            class: "btn",
+            title:
+              "A model on your own inference server, such as vLLM, " +
+              "Ollama or Keera Engine",
+            onClick: () => editModel(ctx, null, providers, null),
+          },
+          icon(icons.plus),
+          "Add self-hosted model",
+        )
+      : null,
+  ]);
 
   const list = table(
     [
@@ -629,7 +589,7 @@ function kindCell(m) {
 }
 
 // capabilityCell says what a chat model can do, or that it does neither.
-function capabilityCell(m) {
+export function capabilityCell(m) {
   const pills = (m.capabilities || []).map((c) => pill(capabilityName(c)));
   return pills.length
     ? h("span", { class: "wrap-chips" }, pills)
@@ -648,15 +608,11 @@ function chf(micros) {
 // aliasLinks links each alias a catalogue model is in use as.
 function aliasLinks(ctx, aliases) {
   return aliases.map((a) =>
-    h(
-      "span",
-      { class: "mono" },
-      rowLink(ctx, "/models/" + encodeURIComponent(a), a),
-    ),
+    rowLink(ctx, "/models/" + encodeURIComponent(a), a),
   );
 }
 
-function locationCell(loc) {
+export function locationCell(loc) {
   if (!loc) return dash();
   return h(
     "span",
@@ -668,8 +624,20 @@ function locationCell(loc) {
   );
 }
 
-function releasedCell(day) {
+export function releasedCell(day) {
   return day ? h("span", { class: "nowrap" }, releaseDay(day)) : dash();
+}
+
+/** servesCell is the model the backend runs, by its name where it has one. */
+export function servesCell(m) {
+  return m.display_name
+    ? h(
+        "span",
+        {},
+        m.display_name,
+        h("span", { class: "mono muted" }, ` - ${m.backend_model}`),
+      )
+    : h("span", { class: "mono" }, m.backend_model);
 }
 
 function ttftCell(st) {
@@ -712,18 +680,7 @@ function viewModel(ctx, m) {
           : h("span", { class: "muted" }, "Nothing written down"),
         "Listed on /api/v1/models and shown to routers choosing a model.",
       ),
-      readRow(
-        "Model it serves",
-        m.display_name
-          ? h(
-              "span",
-              {},
-              m.display_name,
-              h("span", { class: "mono muted" }, ` - ${m.backend_model}`),
-            )
-          : h("span", { class: "mono" }, m.backend_model),
-        "The model the backend runs.",
-      ),
+      readRow("Model it serves", servesCell(m), "The model the backend runs."),
       m.kind === "chat"
         ? readRow(
             "Capabilities",
@@ -953,17 +910,30 @@ function report(probe, kind) {
       h(
         "div",
         { class: "hint", style: { marginTop: "14px" } },
-        "A check goes straight to the backend with the gateway's own " +
-          "credentials. It is not rate-limited, budgeted or billed, but it " +
-          "does run one real request.",
+        "A check sends one real request straight to the backend, with the " +
+          "gateway's own credentials.",
       ),
     ),
   });
 }
 
+// providerCell names a hosted provider, as it says that prompts leave the
+// cluster. Self-hosted gets a dash, as its address can point anywhere.
+export function providerCell(m) {
+  if (!m.provider) return dash();
+  return h(
+    "span",
+    {
+      title: "Hosted provider: prompts to this model leave your infrastructure",
+    },
+    // The word stays, so a provider with no mark reads the same.
+    pill([providerMark(m.provider), providerName(m.provider)], "warn"),
+  );
+}
+
 // priceCell is a model's list price: per minute of audio, or per million
 // tokens.
-function priceCell(m) {
+export function priceCell(m) {
   if (m.audio_micros_per_minute)
     return h(
       "span",

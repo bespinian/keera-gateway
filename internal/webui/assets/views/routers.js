@@ -11,6 +11,7 @@ import {
   providerMark,
   pill,
   rowLink,
+  rowNote,
   compact,
   num,
   money,
@@ -19,7 +20,6 @@ import {
   moneyStat,
   table,
   listHead,
-  detailHead,
   rowActions,
   formModal,
   confirm,
@@ -39,6 +39,7 @@ import {
   gone,
   busyButton,
   card,
+  deleteButton,
 } from "../ui.js";
 import { barList } from "../chart.js";
 import { oneLine } from "../status.js";
@@ -50,8 +51,7 @@ import {
   budgetShort,
   rateFields,
   budgetFields,
-  budgetUse,
-  rateUse,
+  stepUse,
 } from "./limits.js";
 import {
   routeFields,
@@ -77,6 +77,7 @@ import {
   clean,
 } from "./router-tree.js";
 import { tryRouter } from "./try.js";
+import { trafficCard } from "./detail.js";
 
 const KIND_TILES = [
   {
@@ -148,12 +149,12 @@ export async function routersView(ctx) {
             rowLink(
               ctx,
               "/routers/" + encodeURIComponent(p.alias),
-              h("strong", { class: "mono" }, p.alias),
+              h("strong", {}, p.alias),
               canEdit ? "Open the editor" : "See its steps",
             ),
-            p.display_name
-              ? h("span", { class: "faint small" }, p.display_name)
-              : null,
+            rowNote(
+              [p.display_name, p.description].filter(Boolean).join(" · "),
+            ),
           ),
       },
       {
@@ -171,7 +172,7 @@ export async function routersView(ctx) {
       },
       // Allowing the router allows every one of these.
       {
-        label: "Reaches",
+        label: "Destinations",
         cell: (p) => {
           const to = reaches(p);
           if (!to.length) return dash();
@@ -189,14 +190,6 @@ export async function routersView(ctx) {
         sortKey: (p) => stats[p.alias]?.requests || null,
         sortDir: "desc",
         cell: (p) => trafficCell(stats[p.alias]),
-      },
-      {
-        label: "Description",
-        sortKey: (p) => p.description || null,
-        cell: (p) =>
-          p.description
-            ? h("span", { class: "muted clamp-2" }, p.description)
-            : dash(),
       },
       canEdit && {
         label: "",
@@ -252,13 +245,18 @@ function trafficCell(st) {
   );
 }
 
-// createRouter asks only for the alias. Nothing is saved until the editor
-// has steps.
+// unsaved holds the names a new router was given until its steps are saved
+// with them, so they survive a reload of the editor. Keyed by org and alias.
+const unsaved = new Map();
+
+// createRouter asks for the alias and the names. Nothing is saved until the
+// editor has steps.
 async function createRouter(ctx, routers) {
   const alias = h("input", {
     class: "input mono",
     placeholder: "private-first",
   });
+  const { displayName, description } = nameInputs({});
   formModal({
     title: "Create router",
     subtitle:
@@ -273,6 +271,7 @@ async function createRouter(ctx, routers) {
         "Lowercase letters, digits and hyphens. Clients use it as the model " +
           "name, so it cannot change later.",
       ),
+      nameFields(displayName, description),
     ),
     submitLabel: "Draw its steps",
     submit: async () => {
@@ -295,10 +294,79 @@ async function createRouter(ctx, routers) {
             "models in the same field, so pick another alias.",
         );
       }
+      unsaved.set(ctx.orgID + "/" + name, {
+        display_name: displayName.value.trim(),
+        description: description.value.trim(),
+      });
       ctx.navigate("/routers/" + encodeURIComponent(name));
     },
   });
   alias.focus();
+}
+
+// nameInputs and nameFields are the display name and description, which
+// clients see on /v1/models.
+function nameInputs(r) {
+  return {
+    displayName: h("input", {
+      class: "input",
+      placeholder: "Private first",
+      value: r.display_name || "",
+    }),
+    description: h("input", {
+      class: "input",
+      placeholder: "Keeps customer data inside, and the hosted spend capped",
+      value: r.description || "",
+    }),
+  };
+}
+
+function nameFields(displayName, description) {
+  return [
+    field(
+      "Display name",
+      displayName,
+      "Its name for people. Clients still use the alias.",
+    ),
+    field("Description", description),
+  ];
+}
+
+// editNames saves a router's names on their own, so steps changed but not
+// saved stay as they are. A new router keeps them until its steps are saved.
+function editNames(env, done) {
+  const { ctx, saved } = env;
+  const { displayName, description } = nameInputs(env.draft);
+  formModal({
+    title: `Edit ${ctx.param}`,
+    subtitle: saved ? "" : "They are saved with its steps.",
+    body: h("form", {}, nameFields(displayName, description)),
+    submitLabel: saved ? "Save" : "Done",
+    submit: async () => {
+      const names = {
+        display_name: displayName.value.trim(),
+        description: description.value.trim(),
+      };
+      if (saved) {
+        savedToast(
+          await api.putRouter(ctx.orgID, ctx.param, {
+            ...names,
+            start: clean(saved.start),
+          }),
+        );
+        Object.assign(saved, names);
+      } else {
+        unsaved.set(ctx.orgID + "/" + ctx.param, names);
+      }
+      Object.assign(env.draft, names);
+      done();
+    },
+  });
+  displayName.focus();
+}
+
+function subtitle(r) {
+  return [r.display_name, r.description].filter(Boolean).join(" · ");
 }
 
 export async function routerDetailView(ctx) {
@@ -316,9 +384,6 @@ export async function routerDetailView(ctx) {
 
   if (!saved && !canEdit) {
     return gone(
-      ctx,
-      "/routers",
-      "Routers",
       "No such router",
       `It was deleted, or ${orgNameOf(ctx)} never had one of this alias.`,
     );
@@ -326,19 +391,27 @@ export async function routerDetailView(ctx) {
   // A deleted router with traffic in the period opens as new: saving it
   // brings the alias back.
   const fresh = !saved;
-  ctx.setTitle(
-    alias,
-    fresh ? "New router, not saved yet" : saved.display_name || "",
-  );
+  const names = saved || unsaved.get(ctx.orgID + "/" + alias) || {};
+  const heading = () =>
+    ctx.setTitle(
+      alias,
+      fresh
+        ? ["New router, not saved yet", subtitle(env.draft)]
+            .filter(Boolean)
+            .join(" · ")
+        : subtitle(saved),
+    );
 
   const env = {
     ctx,
     canEdit,
+    saved,
     filters,
     models,
+    limits: res.limits || [],
     draft: {
-      display_name: saved ? saved.display_name || "" : "",
-      description: saved ? saved.description || "" : "",
+      display_name: names.display_name || "",
+      description: names.description || "",
       // A copy: the editor changes it in place, and "Unsaved changes"
       // compares against the saved one.
       start: saved
@@ -347,11 +420,11 @@ export async function routerDetailView(ctx) {
     },
   };
   env.original = JSON.stringify(clean(env.draft.start));
+  heading();
 
   const canvas = h("div", { class: "pl-canvas" });
   const notes = h("div", { class: "stack", style: { gap: "8px" } });
   const status = h("span", { class: "faint small" });
-  const dirtyPill = h("span", {});
   const saveButton = busyButton({ class: "btn btn-primary" }, "Save", () =>
     save(env),
   );
@@ -385,77 +458,60 @@ export async function routerDetailView(ctx) {
       : dirty
         ? "Ready to save."
         : "Saved.";
-    dirtyPill.replaceChildren(
-      !fresh && dirty ? pill("Unsaved changes", "warn") : "",
-    );
   };
 
   const savedSteps = saved ? steps(saved.start) : [];
   const wrap = h(
     "div",
     {},
-    detailHead(
-      ctx,
-      ["/routers", "Routers"],
-      [
-        fresh ? pill("Not saved yet", "warn") : null,
-        dirtyPill,
-        saved
-          ? pill(`${savedSteps.length} ${plural(savedSteps.length, "step")}`)
-          : null,
-      ],
-      [
-        fresh ? null : rangePicker(ctx, since),
-        // Checks the saved route steps, not the draft.
-        saved && canEdit && savedSteps.some((s) => s.kind === "route")
-          ? busyButton(
-              { title: "Test its route steps with sample prompts" },
-              "Check",
-              async () => checkReport(await api.checkRouter(ctx.orgID, alias)),
-            )
-          : null,
-        // Only an instruction step reads the prompt, so only it can be tried.
-        saved && canEdit && savedSteps.some(decides)
-          ? h(
-              "button",
-              {
-                class: "btn",
-                title:
-                  "Send your own prompts through its route steps and see why each went where it did",
-                onClick: () =>
-                  tryRouter(
-                    ctx,
-                    alias,
-                    drawnOrder(saved.start).filter(decides),
-                  ),
-              },
-              "Try",
-            )
-          : null,
-        saved && canEdit
-          ? h(
-              "button",
-              {
-                class: "btn btn-danger",
-                title: "Delete this router",
-                onClick: () =>
-                  confirm({
-                    title: `Delete ${alias}?`,
-                    body: DELETE_WARNING,
-                    confirmLabel: "Delete router",
-                    danger: true,
-                    onConfirm: async () => {
-                      await api.deleteRouter(ctx.orgID, alias);
-                      toast(`${alias} deleted`, "good");
-                      ctx.navigate("/routers");
-                    },
-                  }),
-              },
-              "Delete",
-            )
-          : null,
-      ],
-    ),
+    listHead(null, [
+      fresh ? null : rangePicker(ctx, since),
+      // Checks the saved route steps, not the draft.
+      saved && canEdit && savedSteps.some((s) => s.kind === "route")
+        ? busyButton(
+            { title: "Test its route steps with sample prompts" },
+            "Check",
+            async () => checkReport(await api.checkRouter(ctx.orgID, alias)),
+          )
+        : null,
+      // Only an instruction step reads the prompt, so only it can be tried.
+      saved && canEdit && savedSteps.some(decides)
+        ? h(
+            "button",
+            {
+              class: "btn",
+              title:
+                "Send your own prompts through its route steps and see why each went where it did",
+              onClick: () =>
+                tryRouter(ctx, alias, drawnOrder(saved.start).filter(decides)),
+            },
+            "Try",
+          )
+        : null,
+      canEdit
+        ? h(
+            "button",
+            {
+              class: "btn",
+              title: "Edit its display name and description",
+              onClick: () =>
+                editNames(env, () => {
+                  heading();
+                  env.render();
+                }),
+            },
+            "Edit",
+          )
+        : null,
+      saved && canEdit
+        ? deleteButton(ctx, alias, "/routers", {
+            title: "Delete this router",
+            body: DELETE_WARNING,
+            confirmLabel: "Delete router",
+            remove: () => api.deleteRouter(ctx.orgID, alias),
+          })
+        : null,
+    ]),
   );
 
   const placed = (rep.chose || 0) + (rep.fell_back || 0) + (rep.errored || 0);
@@ -499,10 +555,9 @@ export async function routerDetailView(ctx) {
   }
 
   wrap.append(
-    settingsCard(env),
     h(
       "div",
-      { class: "card", style: { marginTop: "16px" } },
+      { class: "card" },
       h(
         "div",
         { class: "card-head" },
@@ -530,66 +585,25 @@ export async function routerDetailView(ctx) {
     ),
   );
 
-  // They share a row like a key's models and facts. Either alone takes it all.
-  const panels = fresh
-    ? []
-    : [
-        (rep.destinations || []).length ? answeredCard(rep.destinations) : null,
-        (res.limits || []).length ? limitsCard(res.limits, savedSteps) : null,
-      ].filter(Boolean);
-  if (panels.length) {
+  if (!fresh) {
     wrap.append(
-      h(
-        "div",
+      trafficCard(
+        { ...total, series: rep.series, bucket: rep.bucket },
         {
-          class: panels.length === 2 ? "grid grid-2" : "grid",
-          style: { marginTop: "16px" },
+          none: [
+            "Nothing named this router in this period",
+            "Pick a longer period.",
+          ],
         },
-        ...panels,
       ),
     );
+    if ((rep.destinations || []).length) {
+      wrap.append(answeredCard(rep.destinations));
+    }
   }
 
   env.render();
   return wrap;
-}
-
-// settingsCard: clients see the display name and description on /v1/models.
-function settingsCard(env) {
-  const displayName = h("input", {
-    class: "input",
-    placeholder: "Private first",
-    value: env.draft.display_name,
-    disabled: !env.canEdit,
-    onInput: (e) => {
-      env.draft.display_name = e.target.value.trim();
-      env.render();
-    },
-  });
-  const description = h("input", {
-    class: "input",
-    placeholder: "Keeps customer data inside, and the hosted spend capped",
-    value: env.draft.description,
-    disabled: !env.canEdit,
-    onInput: (e) => {
-      env.draft.description = e.target.value.trim();
-      env.render();
-    },
-  });
-  return h(
-    "div",
-    { class: "card" },
-    h(
-      "div",
-      { class: "card-body field-row" },
-      field(
-        "Display name",
-        displayName,
-        "Its name for people. Clients still use the alias.",
-      ),
-      field("Description", description),
-    ),
-  );
 }
 
 async function save(env) {
@@ -599,6 +613,12 @@ async function save(env) {
     description: env.draft.description,
     start: clean(env.draft.start),
   });
+  savedToast(saved);
+  unsaved.delete(ctx.orgID + "/" + ctx.param);
+  ctx.reload();
+}
+
+function savedToast(saved) {
   if (saved && saved.warning) {
     toast(
       "Router saved, but " +
@@ -609,7 +629,6 @@ async function save(env) {
   } else {
     toast("Router saved", "good");
   }
-  ctx.reload();
 }
 
 // A slot is a place in the tree for a step: the start, a step's next or
@@ -844,13 +863,28 @@ function nodeMeta(env, step) {
       ];
     }
   } else if (limits(step.kind)) {
-    bits = [
-      step.exceeded
-        ? pill("Reroutes when over")
-        : pill("Refuses when over", "warn"),
-    ];
+    const use = limitUse(env, step);
+    return use ? stepUse(use) : null;
   }
   return bits.length ? h("div", { class: "wrap-chips" }, bits) : null;
+}
+
+// limitUse is what the saved step has used. A per-minute rate limit has none,
+// and a step changed since it was saved would show what it no longer allows.
+function limitUse(env, step) {
+  const l = env.limits.find((x) => x.step === step.id);
+  if (!l) return null;
+  if (l.budget) {
+    const same =
+      l.budget.budget_micros === step.budget_micros &&
+      l.budget.period === (step.period || "month");
+    return same ? l : null;
+  }
+  const same =
+    (l.rate.requests || 0) === (step.requests || 0) &&
+    (l.rate.tokens || 0) === (step.tokens || 0) &&
+    l.rate.period === (step.period || "minute");
+  return same ? l : null;
 }
 
 /** addStep puts a new step in a slot. A step that passes the request on goes
@@ -1102,37 +1136,12 @@ function fieldsFor(env, kind, step, preset) {
 
 function answeredCard(destinations) {
   return card(
-    "Answered by",
+    "Destinations",
     barList(destinations, {
       label: (d) => d.alias || "refused before a model",
       value: (d) => d.requests,
     }),
-  );
-}
-
-// limitsCard shows how much of each budget, and each rate limit per day or
-// month, is used. Each counts in its own window, not the period picked above.
-// A limit is named by its kind alone, since step ids are never shown and the
-// line below it already says how much it allows.
-function limitsCard(limits, saved) {
-  const rows = limits.map((l) => {
-    const step = saved.find((s) => s.id === l.step);
-    const kind = l.budget ? "budget" : "rate_limit";
-    const full = step?.exceeded
-      ? "used up, so requests take its exceeded branch until it resets"
-      : "used up, so requests are refused until it resets";
-    return h(
-      "div",
-      { class: "stack", style: { gap: "6px" } },
-      h("strong", {}, KINDS[kind]),
-      l.budget ? budgetUse(l.budget, full) : rateUse(l.rate, full),
-    );
-  });
-  return h(
-    "div",
-    { class: "card" },
-    h("div", { class: "card-head" }, h("h2", {}, "Limits")),
-    h("div", { class: "card-body stack", style: { gap: "16px" } }, ...rows),
+    { style: { marginTop: "16px" } },
   );
 }
 

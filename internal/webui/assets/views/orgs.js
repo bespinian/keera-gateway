@@ -6,7 +6,6 @@ import {
   h,
   table,
   modal,
-  date,
   num,
   compact,
   icons,
@@ -19,6 +18,7 @@ import {
   formModal,
   banner,
   controlID,
+  when,
 } from "../ui.js";
 
 export async function orgsView(ctx) {
@@ -89,7 +89,7 @@ export async function orgsView(ctx) {
         sortKey: (o) =>
           o.created_at ? new Date(o.created_at).getTime() : null,
         sortDir: "desc",
-        cell: (o) => h("span", { class: "muted nowrap" }, date(o.created_at)),
+        cell: (o) => when(o.created_at),
       },
       {
         label: "",

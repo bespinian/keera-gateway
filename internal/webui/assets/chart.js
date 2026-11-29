@@ -12,15 +12,35 @@ const MIN_W = 280;
 
 /**
  * areaChart draws requests over time with failures as a baseline bar.
- * points: [{ at, requests, tokens, cost_micros, failed }]
+ * points: [{ at, requests, tokens, cost_micros, failed }]. For something
+ * other than requests, value reads a point's count, describe gives its lines
+ * in the tip and title names the chart.
  */
-export function areaChart(points, { height = 190, bucket = "day" } = {}) {
+export function areaChart(
+  points,
+  {
+    height = 190,
+    bucket = "day",
+    value = (p) => p.requests,
+    describe = describeRequests,
+    title = "Requests over time",
+  } = {},
+) {
   if (!points || points.length === 0) {
     return noRequests();
   }
   // A single point has no line, so it becomes a flat pair.
   const data = points.length === 1 ? [points[0], { ...points[0] }] : points;
-  return responsive((w, tip) => paintArea(data, w, height, { bucket, tip }));
+  return responsive((w, tip) =>
+    paintArea(data, w, height, { bucket, tip, value, describe, title }),
+  );
+}
+
+function describeRequests(p) {
+  return [
+    `${num(p.requests)} requests · ${compact(p.tokens)} tokens`,
+    money(p.cost_micros) + (p.failed ? ` · ${num(p.failed)} failed` : ""),
+  ];
 }
 
 /**
@@ -160,12 +180,7 @@ function frame(times, maxY, W, H, { bucket, tip, describe }) {
           h("div", { class: "t" }, bucketLabel(at, bucket, true)),
           ...describe(i),
         );
-        // The tip sits right of the cursor, or left of it where it would not
-        // fit, measured as its width follows the labels.
-        const tw = tip.offsetWidth;
-        let left = x(i) + 12;
-        if (left + tw > W) left = Math.max(0, x(i) - 12 - tw);
-        tip.style.left = `${left.toFixed(1)}px`;
+        placeTip(tip, x(i), x(i), 12, W);
         tip.style.top = "6px";
       },
       onMouseleave: () => {
@@ -218,35 +233,35 @@ function frame(times, maxY, W, H, { bucket, tip, describe }) {
   return { x, y, path, innerW, innerH, chart };
 }
 
-function paintArea(data, W, H, { bucket, tip }) {
+/**
+ * placeTip shows a tip right of what spans from..to, or left of it where it
+ * would not fit in width. It is measured once filled, as its width follows
+ * the labels.
+ */
+export function placeTip(tip, from, to, gap, width) {
+  tip.style.display = "";
+  const tw = tip.offsetWidth;
+  let left = to + gap;
+  if (left + tw > width) left = Math.max(0, from - gap - tw);
+  tip.style.left = `${left.toFixed(1)}px`;
+}
+
+function paintArea(data, W, H, { bucket, tip, value, describe, title }) {
+  const counts = data.map(value);
   const f = frame(
     data.map((p) => p.at),
-    Math.max(...data.map((p) => p.requests)),
+    Math.max(...counts),
     W,
     H,
     {
       bucket,
       tip,
-      describe: (i) => {
-        const p = data[i];
-        return [
-          h(
-            "div",
-            { class: "muted" },
-            `${num(p.requests)} requests · ${compact(p.tokens)} tokens`,
-          ),
-          h(
-            "div",
-            { class: "muted" },
-            money(p.cost_micros) +
-              (p.failed ? ` · ${num(p.failed)} failed` : ""),
-          ),
-        ];
-      },
+      describe: (i) =>
+        describe(data[i]).map((line) => h("div", { class: "muted" }, line)),
     },
   );
   const { x, innerW, innerH } = f;
-  const line = f.path(data.map((p) => p.requests));
+  const line = f.path(counts);
   const base = (PAD.top + innerH).toFixed(1);
   const area =
     `${line} L${x(data.length - 1).toFixed(1)},${base} ` +
@@ -270,7 +285,7 @@ function paintArea(data, W, H, { bucket, tip }) {
   });
 
   return f.chart(
-    "Requests over time",
+    title,
     svg("path", { class: "area", d: area }),
     svg("path", { class: "line", d: line }),
     errBars,

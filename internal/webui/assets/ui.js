@@ -1,5 +1,7 @@
 // Small DOM helpers that keep the views declarative, without a framework.
 
+import { oneLine } from "./status.js";
+
 /** h builds an element. Children may be nodes, strings, arrays, or null. */
 export function h(tag, props, ...children) {
   const el = document.createElement(tag);
@@ -186,22 +188,35 @@ export function locationName(loc) {
   return names[loc] || loc.toUpperCase();
 }
 
-/** ago is a relative time for tables, such as "5m ago". */
-export function ago(iso) {
+/** ago is a relative time, such as "5m ago", or "in 3d" for one still to
+ *  come, such as an expiry. */
+export function ago(iso, now = Date.now()) {
   if (!iso) return "-";
-  const secs = (Date.now() - new Date(iso).getTime()) / 1000;
+  const secs = (now - new Date(iso).getTime()) / 1000;
+  const n = Math.abs(secs);
+  if (n < 45) return "just now";
   const steps = [
-    [60, "s"],
+    [60, "s", 1],
     [3600, "m", 60],
     [86400, "h", 3600],
     [2592000, "d", 86400],
-    [Infinity, "mo", 2592000],
+    [31536000, "mo", 2592000],
+    [Infinity, "y", 31536000],
   ];
-  if (secs < 45) return "just now";
-  for (const [limit, unit, div] of steps) {
-    if (secs < limit) return Math.round(secs / (div || 1)) + unit + " ago";
-  }
-  return date(iso);
+  const [, unit, div] = steps.find(([limit]) => n < limit);
+  const text = Math.round(n / div) + unit;
+  return secs < 0 ? "in " + text : text + " ago";
+}
+
+/** when is how every screen shows a moment: relative, with the full date and
+ *  time on hover. note adds to the hover what the moment is. */
+export function when(iso, { cls = "muted nowrap", note } = {}) {
+  if (!iso) return dash();
+  return h(
+    "span",
+    { class: cls, title: dateTime(iso) + (note ? " - " + note : "") },
+    ago(iso),
+  );
 }
 
 /** brandMark uses the favicon file, so the two cannot drift apart. */
@@ -265,8 +280,6 @@ export const icons = {
     "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M9 13h6M9 17h4",
   orgs: "M3 21h18M5 21V7l7-4 7 4v14M9 9h.01M9 13h.01M9 17h.01M15 9h.01M15 13h.01M15 17h.01",
   docs: "M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2zM22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z",
-  external:
-    "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3",
   signout: "M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9",
   plus: "M12 5v14M5 12h14",
   passkey:
@@ -766,6 +779,24 @@ export function pill(text, tone) {
   return h("span", { class: "pill" + (tone ? " pill-" + tone : "") }, text);
 }
 
+/** dotPill is a pill led by a dot, as a chart's failure count is. tag and
+ *  props make it a link or a button. */
+export function dotPill(text, tone, tag = "span", props = {}) {
+  return h(
+    tag,
+    { ...props, class: "pill" + (tone ? " pill-" + tone : "") },
+    h("span", { class: "dot" }),
+    text,
+  );
+}
+
+/** rowNote is the line under a row's name, such as its description. It is
+ *  cut short so every row keeps its height; the title holds all of it. */
+export function rowNote(text) {
+  if (!text) return null;
+  return h("span", { class: "muted small", title: text }, oneLine(text, 80));
+}
+
 /** rowLink is a row's name as a link to its screen. A table with `open` also
  *  opens the row on any click in it; the link stays for the keyboard and for
  *  new tabs. */
@@ -797,39 +828,45 @@ export function isAdmin(ctx) {
   return !!ctx.state.me.can_admin_org;
 }
 
-export function crumb(ctx, path, label) {
+/** gone is the detail screen for something that is not there. */
+export function gone(title, body) {
+  return h("div", { class: "card" }, empty(title, body));
+}
+
+/** agentsLink opens the agent that holds a key Keera Agents issued, or is
+ *  null when the gateway does not know where Keera Agents is. */
+export function agentsLink(ctx, keyID) {
+  const base = ctx.state.me.agents_url;
+  if (!base || !keyID) return null;
   return h(
     "a",
-    { class: "crumb", href: path, onClick: go(ctx, path) },
-    icon(icons.back),
+    {
+      class: "pill",
+      href: `${base}/keys/${encodeURIComponent(keyID)}`,
+      target: "_blank",
+      rel: "noopener",
+      title: "Open the agent that holds this key in Keera Agents",
+    },
+    "Keera Agents",
+  );
+}
+
+/** chatLink opens Keera Chat, with the model picked if one is given, or is
+ *  null when the gateway has no Keera Chat connected. */
+export function chatLink(ctx, label, title, model) {
+  const url = ctx.state.me.chat_url;
+  if (!url) return null;
+  return h(
+    "a",
+    {
+      class: "btn",
+      href: model ? `${url}/?model=${encodeURIComponent(model)}` : url,
+      target: "_blank",
+      rel: "noopener",
+      title,
+    },
+    icon(icons.chat),
     label,
-  );
-}
-
-/** gone is the detail screen for something that is not there. */
-export function gone(ctx, path, label, title, body) {
-  return h(
-    "div",
-    {},
-    h("div", { class: "detail-head" }, crumb(ctx, path, label)),
-    h("div", { class: "card" }, empty(title, body)),
-  );
-}
-
-/** detailHead is the top strip of a detail screen: back link, chips, then
- *  controls. */
-export function detailHead(ctx, [path, label], chips, controls) {
-  return h(
-    "div",
-    { class: "detail-head" },
-    crumb(ctx, path, label),
-    h(
-      "div",
-      { class: "row", style: { flexWrap: "wrap" } },
-      h("div", { class: "wrap-chips" }, chips),
-      h("div", { class: "spacer" }),
-      controls,
-    ),
   );
 }
 
@@ -1077,6 +1114,7 @@ function toggleBox(t, checked, onChange) {
  *    pick         (row) => void - what a click or Enter on the row does when
  *                 it has no screen of its own.
  *    pickTitle    what pick does, for the tooltip
+ *    pickable     (row) => bool - false leaves that row without pick
  *    emptyTitle / emptyBody
  *    tile         (row) => node - the row as a tile. Passing it adds a switch
  *                 between the table and a grid of tiles. Tiles show until
@@ -1195,7 +1233,8 @@ export function table(columns, rows, opts = {}) {
   function clickable(el, row) {
     const path = opts.open ? opts.open(row) : null;
     if (path) openRow(el, opts.ctx, path);
-    else if (opts.pick) pickRow(el, () => opts.pick(row), opts.pickTitle);
+    else if (opts.pick && (!opts.pickable || opts.pickable(row)))
+      pickRow(el, () => opts.pick(row), opts.pickTitle);
     return el;
   }
 
@@ -1604,6 +1643,16 @@ function place(el, anchor, up) {
   el.style.left = left / zoom + "px";
 }
 
+// Every open dialog's close function. A dialog belongs to the screen it was
+// opened on, so going to another closes it, and a link in it needs nothing
+// of its own.
+const dialogs = new Set();
+
+/** closeDialogs closes every open dialog. */
+export function closeDialogs() {
+  for (const close of [...dialogs]) close();
+}
+
 /** modal opens a dialog and returns a close function. */
 export function modal({ title, subtitle, body, actions, wide }) {
   const overlay = h("div", { class: "overlay" });
@@ -1613,6 +1662,7 @@ export function modal({ title, subtitle, body, actions, wide }) {
   const close = () => {
     if (!open) return;
     open = false;
+    dialogs.delete(close);
     overlay.remove();
     document.removeEventListener("keydown", onKey, true);
     if (opener && opener.isConnected) opener.focus();
@@ -1625,6 +1675,7 @@ export function modal({ title, subtitle, body, actions, wide }) {
   overlay.addEventListener("mousedown", (e) => {
     if (e.target === overlay) close();
   });
+  dialogs.add(close);
 
   const titleID = "modal-title-" + Math.random().toString(36).slice(2, 8);
   const card = h(
@@ -1816,21 +1867,55 @@ export function rowActions(
     iconButton(
       icons.trash,
       deleteTitle,
-      async () =>
-        confirm({
-          title: `Delete ${name}?`,
-          body: typeof body === "function" ? await body() : body,
+      () =>
+        confirmDelete(name, {
+          body,
           confirmLabel,
-          danger: true,
-          onConfirm: async () => {
-            await remove();
-            toast(`${name} deleted`, "good");
-            ctx.reload();
-          },
+          remove,
+          done: () => ctx.reload(),
         }),
       { danger: true, label: `Delete ${name}` },
     ),
   );
+}
+
+/** deleteButton is a detail screen's Delete. Once it is done, the screen
+ *  goes back to the list at back. */
+export function deleteButton(
+  ctx,
+  name,
+  back,
+  { title, body, confirmLabel, remove },
+) {
+  return h(
+    "button",
+    {
+      class: "btn btn-danger",
+      title,
+      onClick: () =>
+        confirmDelete(name, {
+          body,
+          confirmLabel,
+          remove,
+          done: () => ctx.navigate(back),
+        }),
+    },
+    "Delete",
+  );
+}
+
+async function confirmDelete(name, { body, confirmLabel, remove, done }) {
+  confirm({
+    title: `Delete ${name}?`,
+    body: typeof body === "function" ? await body() : body,
+    confirmLabel,
+    danger: true,
+    onConfirm: async () => {
+      await remove();
+      toast(`${name} deleted`, "good");
+      done();
+    },
+  });
 }
 
 let toastHost;

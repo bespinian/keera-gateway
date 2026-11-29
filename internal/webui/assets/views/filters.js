@@ -12,13 +12,13 @@ import {
   meter,
   empty,
   rowLink,
+  rowNote,
   compact,
   num,
   money,
   amount,
   moneyStat,
   ms,
-  dateTime,
   icons,
   aliasProblem,
   takenProblem,
@@ -35,17 +35,16 @@ import {
   dash,
   trafficSummary,
   formModal,
-  detailHead,
   busyButton,
   banner,
   go,
-  confirm,
-  toast,
+  deleteButton,
   card,
+  when,
 } from "../ui.js";
-import { areaChart, barList } from "../chart.js";
+import { areaChart } from "../chart.js";
 import { orgNameOf } from "./orgs.js";
-import { facts, routerLinks } from "./detail.js";
+import { facts, factLink, guardrailLinks, routerLinks } from "./detail.js";
 import { usedBy } from "./router-tree.js";
 import { tryFilter } from "./try.js";
 import { canDecide, deciderHint, readerSelect } from "./route-step.js";
@@ -84,11 +83,16 @@ export async function filtersView(ctx) {
         label: "Alias",
         sortKey: (f) => f.alias,
         cell: (f) =>
-          rowLink(
-            ctx,
-            "/filters/" + encodeURIComponent(f.alias),
-            h("strong", { class: "mono" }, f.alias),
-            "What this filter did to real requests",
+          h(
+            "div",
+            { class: "stack" },
+            rowLink(
+              ctx,
+              "/filters/" + encodeURIComponent(f.alias),
+              h("strong", {}, f.alias),
+              "What this filter did to real requests",
+            ),
+            rowNote(f.description),
           ),
       },
       {
@@ -112,11 +116,11 @@ export async function filtersView(ctx) {
             );
           }
           return known.has(f.model)
-            ? h("span", { class: "mono muted" }, f.model)
+            ? h("span", { class: "muted" }, f.model)
             : h(
                 "div",
                 { class: "row-tight" },
-                h("span", { class: "mono muted" }, f.model),
+                h("span", { class: "muted" }, f.model),
                 pill("Missing", "bad"),
               );
         },
@@ -127,14 +131,6 @@ export async function filtersView(ctx) {
         sortKey: (f) => stats[f.alias]?.runs || null,
         sortDir: "desc",
         cell: (f) => trafficCell(stats[f.alias]),
-      },
-      {
-        label: "Description",
-        sortKey: (f) => f.description || null,
-        cell: (f) =>
-          f.description
-            ? h("span", { class: "muted clamp-2" }, f.description)
-            : dash(),
       },
       canEdit && {
         label: "",
@@ -425,82 +421,67 @@ export async function filterDetailView(ctx) {
   const projectNames = res.project_names || {};
   const canEdit = isAdmin(ctx);
 
-  ctx.setTitle(ctx.param, f ? identity(f) : `no longer in ${orgNameOf(ctx)}`);
+  ctx.setTitle(
+    ctx.param,
+    f ? f.description || "" : `no longer in ${orgNameOf(ctx)}`,
+    f ? null : pill("Deleted", "bad"),
+  );
 
   const wrap = h(
     "div",
     {},
-    detailHead(
-      ctx,
-      ["/filters", "Filters"],
-      [f ? modePills(f) : pill(`Deleted from ${orgNameOf(ctx)}`, "warn")],
-      [
-        rangePicker(ctx, since),
-        f && canEdit
-          ? busyButton(
-              { title: "Run this filter on a sample" },
-              "Check",
-              async () => report(await api.checkFilter(ctx.orgID, f.alias)),
-            )
-          : null,
-        f && canEdit
-          ? h(
-              "button",
-              {
-                class: "btn",
-                title:
-                  "Send your own prompts through this filter and see why it decided",
-                onClick: () =>
-                  tryFilter(ctx, f, {
-                    label: usesModel(f) ? "Instruction" : "Rules",
-                    text: usesModel(f) ? f.prompt : formatRules(f.rules),
-                  }),
-              },
-              "Try",
-            )
-          : null,
-        f && canEdit
-          ? busyButton({ title: "Edit this filter" }, "Edit", async () => {
-              const r = await api.models(ctx.orgID);
-              editFilter(ctx, f, (r.data || []).filter(canDecide));
-            })
-          : null,
-        f && canEdit
-          ? h(
-              "button",
-              {
-                class: "btn btn-danger",
-                title: "Delete this filter",
-                onClick: () =>
-                  confirm({
-                    title: `Delete ${f.alias}?`,
-                    body: DELETE_WARNING,
-                    confirmLabel: "Delete filter",
-                    danger: true,
-                    onConfirm: async () => {
-                      await api.deleteFilter(ctx.orgID, f.alias);
-                      toast(`${f.alias} deleted`, "good");
-                      ctx.navigate("/filters");
-                    },
-                  }),
-              },
-              "Delete",
-            )
-          : null,
-      ],
-    ),
+    listHead(null, [
+      rangePicker(ctx, since),
+      f && canEdit
+        ? busyButton(
+            { title: "Run this filter on a sample" },
+            "Check",
+            async () => report(await api.checkFilter(ctx.orgID, f.alias)),
+          )
+        : null,
+      f && canEdit
+        ? h(
+            "button",
+            {
+              class: "btn",
+              title:
+                "Send your own prompts through this filter and see why it decided",
+              onClick: () =>
+                tryFilter(ctx, f, {
+                  label: usesModel(f) ? "Instruction" : "Rules",
+                  text: usesModel(f) ? f.prompt : formatRules(f.rules),
+                }),
+            },
+            "Try",
+          )
+        : null,
+      f && canEdit
+        ? busyButton({ title: "Edit this filter" }, "Edit", async () => {
+            const r = await api.models(ctx.orgID);
+            editFilter(ctx, f, (r.data || []).filter(canDecide));
+          })
+        : null,
+      f && canEdit
+        ? deleteButton(ctx, f.alias, "/filters", {
+            title: "Delete this filter",
+            body: DELETE_WARNING,
+            confirmLabel: "Delete filter",
+            remove: () => api.deleteFilter(ctx.orgID, f.alias),
+          })
+        : null,
+    ]),
   );
 
   for (const banner of detailBanners(rep, f)) wrap.append(banner);
 
-  // "Fired" leads, as the rest means nothing without it: 100% refused over
+  // Runs lead, as the rest means nothing without them: 100% refused over
   // four runs is a filter nobody has used yet.
   wrap.append(
     h(
       "div",
       { class: "grid grid-4" },
       stat(
-        "Fired",
+        "Runs",
         compact(rep.runs || 0),
         rep.requests
           ? `${pct(rep.runs, rep.requests)} of ${compact(rep.requests)} requests`
@@ -530,130 +511,66 @@ export async function filterDetailView(ctx) {
   );
 
   wrap.append(
-    h(
-      "div",
-      { class: "grid grid-2", style: { marginTop: "16px" } },
-      card(
-        "When it fired",
-        rep.runs
-          ? // Refusals are rare and would vanish on the same scale.
-            areaChart(
-              (rep.series || []).map((p) => ({
-                at: p.at,
-                requests: p.runs,
-                failed: p.refused + p.errored,
-                tokens: 0,
-                cost_micros: p.cost_micros,
-              })),
-              { bucket: rep.bucket },
-            )
-          : empty(
-              "Nothing ran in this period",
-              f
-                ? "No guardrail or router uses this filter, or nothing it " +
-                    "covers was called. Widen the period or check the " +
-                    "project's guardrails."
-                : "This filter no longer exists.",
-            ),
-        {
-          tools: rep.runs
-            ? pill(`${compact(rep.runs)} ${plural(rep.runs, "run")}`)
-            : null,
-        },
-      ),
-      card(
-        "What it did",
-        rep.runs
-          ? h(
-              "div",
-              {},
-              barList(outcomeRows(rep), {
-                label: (r) => r.label,
-                value: (r) => r.value,
-                color: (r) => r.color,
-              }),
-              // Shows whether an instruction is too eager.
-              rep.segments
-                ? h(
-                    "div",
-                    { class: "hint", style: { marginTop: "12px" } },
-                    `It was shown ${num(rep.segments)} ` +
-                      `${plural(rep.segments, "segment")} of text and changed ` +
-                      `${num(rep.changed)} of them (${pct(rep.changed, rep.segments)}). `,
-                  )
-                : null,
-            )
-          : empty(
-              "Nothing to show",
-              "No run of this filter is in this period.",
-            ),
-      ),
+    card(
+      "Traffic",
+      rep.runs
+        ? // Refusals are rare and would vanish on the same scale.
+          areaChart(
+            (rep.series || []).map((p) => ({
+              ...p,
+              failed: p.refused + p.errored,
+            })),
+            {
+              bucket: rep.bucket,
+              title: "Runs over time",
+              value: (p) => p.runs,
+              // Rules run in the gateway and cost nothing.
+              describe: (p) =>
+                [
+                  `${num(p.runs)} ${plural(p.runs, "run")}` +
+                    (p.failed ? ` · ${num(p.failed)} refused or failed` : ""),
+                  p.cost_micros ? money(p.cost_micros) : null,
+                ].filter(Boolean),
+            },
+          )
+        : empty(
+            "Nothing ran in this period",
+            f
+              ? "No guardrail or router uses this filter, or nothing it " +
+                  "covers was called. Widen the period or check the " +
+                  "project's guardrails."
+              : "This filter no longer exists.",
+          ),
+      { style: { marginTop: "16px" } },
     ),
   );
 
-  // 4% across an organisation can be a whole project's working day.
-  if ((rep.projects || []).length > 0) {
-    wrap.append(
-      h(
-        "div",
-        { style: { marginTop: "20px" } },
-        sectionHead(
-          "Who it happened to",
-          h("span", { class: "faint small" }, "refusals by project"),
-        ),
-        projectTable(ctx, rep.projects, projectNames),
-      ),
-    );
-  }
-
   if (f) {
+    const inRouters = usedBy(routers, f.alias);
+    const inGuardrails = res.guardrails || [];
     wrap.append(
       h(
         "div",
         { class: "grid grid-2", style: { marginTop: "16px" } },
         card(
-          "What this filter is",
+          "This filter",
           facts([
             ["Mode", h("div", { class: "row-tight" }, modePills(f))],
-            [
+            usesModel(f) && [
               "Deciding model",
-              usesModel(f)
-                ? h("span", { class: "mono muted" }, f.model)
-                : h(
-                    "span",
-                    { class: "muted" },
-                    "nothing - the rules run in the gateway and cost nothing",
-                  ),
+              factLink(
+                ctx,
+                "/models/" + encodeURIComponent(f.model),
+                f.model,
+                "Open this model",
+              ),
             ],
-            [
-              "Enforcing",
-              f.shadow
-                ? h(
-                    "span",
-                    { class: "muted" },
-                    "no - it runs, but the request goes on as sent",
-                  )
-                : h(
-                    "span",
-                    { class: "muted" },
-                    {
-                      gate: "yes - a refusal drops the request",
-                      pattern:
-                        "yes - the model gets the replaced text, and a REFUSE rule drops the request",
-                    }[mode(f)] || "yes - the model gets the rewrite",
-                  ),
+            inGuardrails.length > 0 && [
+              "In guardrails",
+              guardrailLinks(ctx, inGuardrails),
             ],
-            ["In routers", routerLinks(ctx, usedBy(routers, f.alias))],
-            [
-              "Description",
-              f.description
-                ? h("span", { class: "muted" }, f.description)
-                : dash(),
-            ],
-            [
-              "Last changed",
-              h("span", { class: "muted" }, dateTime(f.updated_at)),
-            ],
+            inRouters.length > 0 && ["In routers", routerLinks(ctx, inRouters)],
+            ["Last changed", when(f.updated_at, { cls: "muted" })],
           ]),
         ),
         card(
@@ -668,14 +585,21 @@ export async function filterDetailView(ctx) {
     );
   }
 
-  wrap.append(
-    h(
-      "div",
-      { class: "hint", style: { marginTop: "16px" } },
-      "No request text is stored. These are counts only: segments seen, " +
-        "segments changed, and the outcome.",
-    ),
-  );
+  // 4% across an organisation can be a whole project's working day.
+  if ((rep.projects || []).length > 0) {
+    wrap.append(
+      h(
+        "div",
+        { style: { marginTop: "24px" } },
+        sectionHead(
+          "Decisions",
+          h("span", { class: "faint small" }, "refusals by project"),
+        ),
+        projectTable(ctx, rep.projects, projectNames),
+      ),
+    );
+  }
+
   return wrap;
 }
 
@@ -745,21 +669,6 @@ function detailBanners(rep, f) {
   return out;
 }
 
-// Each outcome has a fixed colour, so a pass is always neutral and an error
-// always red.
-function outcomeRows(rep) {
-  return [
-    {
-      label: "Passed through untouched",
-      value: rep.passed || 0,
-      color: "var(--muted)",
-    },
-    { label: "Rewritten", value: rep.rewrote || 0, color: "var(--s1)" },
-    { label: "Refused", value: rep.refused || 0, color: "var(--warn)" },
-    { label: "Could not run", value: rep.errored || 0, color: "var(--bad)" },
-  ].filter((r) => r.value > 0);
-}
-
 function projectTable(ctx, projects, names) {
   return table(
     [
@@ -825,11 +734,6 @@ function projectTable(ctx, projects, names) {
         t.project_id ? "/projects/" + encodeURIComponent(t.project_id) : null,
     },
   );
-}
-
-function identity(f) {
-  const what = usesModel(f) ? `${mode(f)} on ${f.model}` : mode(f);
-  return f.shadow ? `${what}, in shadow` : what;
 }
 
 const MODES = [

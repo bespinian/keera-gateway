@@ -4,10 +4,11 @@
 // No call content is kept. Tool, outcome, time and bytes are enough to spot
 // an agent looping on one tool.
 
-import { h, table, pill, ms, bytes, dateTime, ago, capitalise } from "../ui.js";
+import { h, table, pill, ms, bytes, capitalise, when } from "../ui.js";
+import { statusCell } from "./requestlog.js";
 
 const OUTCOMES = {
-  ok: ["Answered", "good"],
+  ok: ["Success", "good"],
   tool_error: ["Tool failed", "warn"],
   error: ["No result", "bad"],
   denied: ["Not allowed", "warn"],
@@ -24,37 +25,33 @@ function toolOutcome(outcome) {
   return pill(label, tone);
 }
 
+// bareTool leaves out the server, on a screen that is already about one.
+function toolName(t, opts) {
+  return opts.bareTool ? t.tool : `${t.server}/${t.tool}`;
+}
+
 export function toolCallTable(rows, opts = {}) {
   return table(
     [
       {
         label: "When",
         sortKey: (t) => t.created_at,
-        cell: (t) =>
-          h(
-            "span",
-            { class: "muted nowrap", title: dateTime(t.created_at) },
-            ago(t.created_at),
-          ),
+        cell: (t) => when(t.created_at),
+      },
+      {
+        // Drawn as the request log's status, with the outcome in place of
+        // the HTTP status.
+        label: "Status",
+        sortKey: (t) => t.outcome,
+        cell: (t) => statusCell(toolOutcome(t.outcome), t.outcome, t.error),
       },
       {
         label: "Tool",
-        sortKey: (t) => `${t.server}/${t.tool}`,
-        cell: (t) => h("span", { class: "mono" }, `${t.server}/${t.tool}`),
+        sortKey: (t) => toolName(t, opts),
+        cell: (t) => h("span", { class: "mono" }, toolName(t, opts)),
       },
       {
-        label: "Outcome",
-        sortKey: (t) => t.outcome,
-        cell: (t) =>
-          h(
-            "div",
-            { class: "stack" },
-            toolOutcome(t.outcome),
-            t.error ? h("span", { class: "faint small" }, t.error) : null,
-          ),
-      },
-      {
-        label: "Took",
+        label: "Duration",
         num: true,
         shrink: true,
         sortKey: (t) => t.latency_ms,

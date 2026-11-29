@@ -15,7 +15,6 @@ import {
   stat,
   pill,
   empty,
-  go,
   num,
   compact,
   money,
@@ -23,25 +22,26 @@ import {
   moneyStat,
   ms,
   duration,
-  ago,
-  dateTime,
   tokens,
   currentRange,
   rangePicker,
   gone,
   sectionHead,
-  isAdmin,
   liveControl,
   dash,
   loadMore,
-  detailHead,
   banner,
   csvButton,
+  listHead,
   rangeOf,
   followRequests,
   throttled,
   card,
+  RANGES,
+  agentsLink,
+  when,
 } from "../ui.js";
+import { placeTip } from "../chart.js";
 import { outcomeMeaning, outcomeOf, oneLine } from "../status.js";
 import { requestTable, showRequest } from "./requestlog.js";
 import {
@@ -55,6 +55,7 @@ import {
   addNames,
 } from "./logfilters.js";
 import { toolCallTable } from "./tools.js";
+import { facts, factLink, userFact } from "./detail.js";
 
 const PAGE = 100;
 
@@ -71,6 +72,9 @@ const SORT_KEY = "keera.sessions.sort";
 const NO_COUNTS = { total: 0, ok: 0, failed: 0, refused: 0, interrupted: 0 };
 
 export async function sessionsView(ctx) {
+  const named = namedSession();
+  if (named) return namedSessionView(ctx, named);
+
   const since = currentRange();
   const narrowed = readNarrowing(ctx);
   const rank = ranking(ctx, SORT_KEY);
@@ -105,14 +109,7 @@ export async function sessionsView(ctx) {
   const wrap = h("div", {});
 
   wrap.append(
-    h(
-      "div",
-      { class: "section-head" },
-      h("div", { class: "spacer" }),
-      watch.el,
-      rangePicker(ctx, since),
-      sessionsCSV(params),
-    ),
+    listHead(null, [watch.el, rangePicker(ctx, since), sessionsCSV(params)]),
     narrowRow(ctx, narrowed, res.filters || {}, names),
   );
 
@@ -162,6 +159,73 @@ export async function sessionsView(ctx) {
     );
   });
   return wrap;
+}
+
+// namedSession reads a link to the session a client named, such as a task's
+// link in Keera Agents: /sessions?key_id=…&session=<task id>.
+function namedSession() {
+  const q = new URLSearchParams(location.search);
+  const session = q.get("session");
+  const key = q.get("key_id");
+  return session && key ? { session, key_id: key } : null;
+}
+
+// namedSessionView opens the session a link names. A task that paused longer
+// than the gap is several sessions, so those are listed.
+async function namedSessionView(ctx, named) {
+  const rank = ranking(ctx, SORT_KEY);
+  // The longest period the panel offers, as the link may be old.
+  const longest = RANGES[RANGES.length - 1];
+  const res = await api.sessions({
+    org_id: ctx.orgID,
+    since: longest.since,
+    limit: PAGE,
+    sort: rank.by,
+    ...named,
+  });
+  const rows = res.data || [];
+  if (rows.length === 1) {
+    history.replaceState({}, "", "/sessions/" + encodeURIComponent(rows[0].id));
+    ctx.reload();
+    return h("div");
+  }
+
+  const all = h(
+    "button",
+    {
+      class: "btn btn-sm",
+      onClick: () => {
+        history.replaceState({}, "", "/sessions");
+        ctx.reload();
+      },
+    },
+    "All sessions",
+  );
+  if (!rows.length) {
+    return h(
+      "div",
+      { class: "card", style: { marginTop: "16px" } },
+      empty("No requests from this task", [
+        `None in the ${longest.long.toLowerCase()}. It made none yet, ` +
+          "or its requests used another key.",
+        h("div", { style: { marginTop: "12px" } }, all),
+      ]),
+    );
+  }
+  return h(
+    "div",
+    {},
+    listHead(
+      `This task ran as ${num(rows.length)} sessions: it paused for longer ` +
+        `than ${duration((res.gap_seconds || 0) * 1000)} between requests.`,
+      all,
+    ),
+    h(
+      "div",
+      { style: { marginTop: "16px" } },
+      sessionTable(ctx, rows, namesFrom(res), { key: true }, rank),
+    ),
+  );
 }
 
 // follow runs update whenever a request could change this screen. Sessions
@@ -294,12 +358,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
       rank: "",
       sortKey: (a) => new Date(a.started_at).getTime(),
       sortDir: "desc",
-      cell: (a) =>
-        h(
-          "span",
-          { class: "muted nowrap", title: dateTime(a.started_at) },
-          ago(a.started_at),
-        ),
+      cell: (a) => when(a.started_at),
     },
     {
       // In the list, so nobody opens thirty sessions to find the one that
@@ -313,9 +372,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
       shrink: true,
       sortKey: (a) => (a.models || []).join(", ") || null,
       cell: (a) =>
-        (a.models || []).length
-          ? h("span", { class: "mono" }, a.models.join(", "))
-          : dash(),
+        (a.models || []).length ? h("span", {}, a.models.join(", ")) : dash(),
     },
     !hide.key && {
       label: "Key",
@@ -392,21 +449,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
           duration(new Date(a.ended_at) - new Date(a.started_at)),
         ),
     },
-    {
-      label: "",
-      shrink: true,
-      cell: (a) =>
-        h(
-          "button",
-          {
-            class: "btn btn-sm",
-            title: "All requests in this session, in order",
-            onClick: () =>
-              ctx.navigate("/sessions/" + encodeURIComponent(a.id)),
-          },
-          "View",
-        ),
-    },
   ];
 
   return table(columns.filter(Boolean), rows, {
@@ -465,9 +507,6 @@ export async function sessionDetailView(ctx) {
     if (err instanceof ApiError && err.status === 404) {
       ctx.setTitle("Session", "");
       return gone(
-        ctx,
-        "/sessions",
-        "Sessions",
         "No session has this id",
         "Nothing was recorded under this id, the request has no " +
           "conversation (such as an embedding), or retention has deleted it.",
@@ -487,53 +526,67 @@ export async function sessionDetailView(ctx) {
 
   ctx.setTitle("Session", s.session_key);
 
-  const link = (path, text, title) =>
-    h(
-      "a",
-      { class: "pill pill-button", href: path, title, onClick: go(ctx, path) },
-      text,
-    );
-  const head = detailHead(
-    ctx,
-    ["/sessions", "Sessions"],
-    [
-      pill(label, tone),
-      s.key_id
-        ? link(
-            "/keys/" + encodeURIComponent(s.key_id),
-            names.keys[s.key_id] || s.key_id,
-            "Open this key",
-          )
-        : pill("No key"),
+  const user = names.users[s.user_id] || s.user_id;
+  const about = card(
+    "This session",
+    facts([
+      ["Outcome", pill(label, tone)],
+      [
+        "Key",
+        s.key_id
+          ? factLink(
+              ctx,
+              "/keys/" + encodeURIComponent(s.key_id),
+              names.keys[s.key_id] || s.key_id,
+              "Open this key",
+            )
+          : h("span", { class: "faint" }, "No key"),
+      ],
       s.project_id
-        ? link(
-            "/projects/" + encodeURIComponent(s.project_id),
-            names.projects[s.project_id] || s.project_id,
-            "Open this project",
-          )
+        ? [
+            "Project",
+            factLink(
+              ctx,
+              "/projects/" + encodeURIComponent(s.project_id),
+              names.projects[s.project_id] || s.project_id,
+              "Open this project",
+            ),
+          ]
         : null,
-      s.user_id && isAdmin(ctx)
-        ? link(
-            "/users/" + encodeURIComponent(s.user_id),
-            names.users[s.user_id] || s.user_id,
-            "Open this user",
-          )
-        : s.user_id
-          ? pill(names.users[s.user_id] || s.user_id)
-          : null,
-      (s.models || []).map((m) => link("/models/" + encodeURIComponent(m), m)),
-      pill(
-        s.stated ? "Named by the client" : "Inferred from the opening prompt",
-      ),
-    ],
-    h(
-      "span",
-      { class: "muted nowrap", title: dateTime(s.started_at) },
-      dateTime(s.started_at),
-    ),
+      s.user_id ? ["User", userFact(ctx, s.user_id, user)] : null,
+      (s.models || []).length
+        ? [
+            "Models",
+            h(
+              "div",
+              { class: "stack" },
+              s.models.map((m) =>
+                factLink(
+                  ctx,
+                  "/models/" + encodeURIComponent(m),
+                  m,
+                  "Open this model",
+                ),
+              ),
+            ),
+          ]
+        : null,
+      res.key_issued_by === "agents"
+        ? ["Issued by", agentsLink(ctx, s.key_id) || pill("Keera Agents")]
+        : null,
+      ["Started", when(s.started_at)],
+      [
+        "Grouped",
+        h(
+          "span",
+          { class: "muted" },
+          s.stated ? "Named by the client" : "Inferred from the opening prompt",
+        ),
+      ],
+    ]),
   );
 
-  const wrap = h("div", {}, head);
+  const wrap = h("div", {});
 
   wrap.append(
     h(
@@ -567,18 +620,15 @@ export async function sessionDetailView(ctx) {
   wrap.append(
     h(
       "div",
-      { style: { marginTop: "16px" } },
+      { class: "grid grid-2", style: { marginTop: "16px" } },
+      about,
       card(
-        "Turns",
+        "Cost",
         requests.length
           ? turnStrip(ctx, requests, names)
           : empty("Nothing recorded", "Its requests are no longer stored."),
         {
-          tools: h(
-            "span",
-            { class: "faint small" },
-            "each bar is one request, by what it cost",
-          ),
+          tools: h("span", { class: "faint small" }, "each bar is one request"),
         },
       ),
     ),
@@ -595,28 +645,35 @@ export async function sessionDetailView(ctx) {
     );
   }
 
+  // A session is loaded whole, so its counts and the filter are worked out
+  // here. The outcome is the one every entity's screen shares.
+  const counts = { ...NO_COUNTS, total: requests.length };
+  for (const q of requests) counts[outcomeOf(q)]++;
+  const shown = (outcome) =>
+    requestTable(
+      ctx,
+      outcome ? requests.filter((q) => outcomeOf(q) === outcome) : requests,
+      names,
+      { key: true, project: true },
+      {
+        sortBy: "When",
+        sortDir: "desc",
+        emptyTitle: "No requests match this filter",
+        emptyBody: "Pick a different outcome above.",
+      },
+    );
+  const outcome = currentOutcome();
+  const list = h("div", { style: { marginTop: "12px" } }, shown(outcome));
+  const seg = outcomeSeg(ctx, outcome, counts, (next) =>
+    list.replaceChildren(shown(next)),
+  );
+
   wrap.append(
     h(
       "div",
       { style: { marginTop: "24px" } },
-      sectionHead("Requests"),
-      h(
-        "div",
-        { style: { marginTop: "12px" } },
-        requestTable(
-          ctx,
-          requests,
-          names,
-          { key: true, project: true },
-          {
-            sortBy: "When",
-            sortDir: "desc",
-            // A session is loaded whole, so searching here sees every request.
-            search: (q) => `${q.alias} ${q.status} ${q.error || ""}`,
-            searchLabel: "these requests",
-          },
-        ),
-      ),
+      sectionHead("Requests", seg.el),
+      list,
     ),
   );
 
@@ -651,25 +708,54 @@ export async function sessionDetailView(ctx) {
 // as a refused call has no latency worth drawing.
 function turnStrip(ctx, requests, names) {
   const max = Math.max(...requests.map((q) => q.cost_micros || 0), 1);
-  return h(
-    "div",
-    { class: "turns" },
-    requests.map((q, i) => {
+  // The tip sits outside the strip, which scrolls and would clip it. It
+  // stays as short as the strip, as the card clips what overflows it.
+  const tip = h("div", {
+    class: "chart-tip turn-tip",
+    style: { display: "none" },
+  });
+  const strip = h("div", { class: "turns" });
+  const show = (bar, q, i) => {
+    const [label] = outcomeMeaning(q);
+    tip.replaceChildren(
+      h("div", { class: "t" }, money(q.cost_micros)),
+      h(
+        "div",
+        {},
+        `Request ${i + 1} of ${requests.length} · ${q.alias || "No model"}`,
+      ),
+      h(
+        "div",
+        { class: "muted" },
+        q.ttft_ms ? `${label} · ${ms(q.ttft_ms)} to the first token` : label,
+      ),
+    );
+    const left = bar.offsetLeft - strip.scrollLeft;
+    placeTip(tip, left, left + bar.offsetWidth, 8, strip.clientWidth);
+  };
+  const hide = () => {
+    tip.style.display = "none";
+  };
+  strip.append(
+    ...requests.map((q, i) => {
       const [label, tone] = outcomeMeaning(q);
       const share = (q.cost_micros || 0) / max;
-      return h("button", {
+      const bar = h("button", {
         class: "turn",
         dataset: { tone: tone || "", ...(q.cost_micros ? {} : { empty: "1" }) },
         style: { height: Math.max(6, Math.round(share * 60)) + "px" },
-        title:
-          `Request ${i + 1} of ${requests.length} · ${q.alias || "No model"} · ` +
-          `${label} · ${money(q.cost_micros)}` +
-          (q.ttft_ms ? ` · ${ms(q.ttft_ms)} to the first token` : ""),
-        "aria-label": `Request ${i + 1}, ${outcomeOf(q)}`,
+        "aria-label": `Request ${i + 1}, ${label}, ${money(q.cost_micros)}`,
         onClick: () => showRequest(ctx, q, names),
+        onMouseenter: () => show(bar, q, i),
+        onMouseleave: hide,
+        onFocus: () => show(bar, q, i),
+        onBlur: hide,
       });
+      return bar;
     }),
   );
+  strip.addEventListener("scroll", hide);
+  return h("div", { class: "chart-holder" }, strip, tip);
 }
 
 // hint explains how sessions are inferred, and so what they cannot promise.

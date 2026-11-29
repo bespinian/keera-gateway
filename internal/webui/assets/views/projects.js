@@ -14,12 +14,12 @@ import {
   icons,
   iconButton,
   rowLink,
+  rowNote,
   isAdmin,
   plural,
   field,
   listHead,
   pct,
-  dash,
   formModal,
   busyButton,
 } from "../ui.js";
@@ -84,17 +84,13 @@ export async function projectsView(ctx) {
               t.name,
               "This project's traffic, cost and requests",
             ),
+            rowNote(t.description),
             h(
               "span",
               { class: "faint mono", style: { fontSize: "11px" } },
               t.id,
             ),
           ),
-      },
-      {
-        label: "Description",
-        cell: (t) =>
-          t.description ? h("span", { class: "muted" }, t.description) : dash(),
       },
       { label: "Models", cell: (t) => modelsCell(t.limits) },
       {

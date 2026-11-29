@@ -12,6 +12,7 @@ import {
   ms,
   bytes,
   duration,
+  ago,
   pct,
   plural,
   docsURL,
@@ -60,6 +61,17 @@ test("time and size read in their unit", () => {
   assert.equal(duration(59_000), "59 s");
   assert.equal(duration(61_000), "1 min 1 s");
   assert.equal(duration(2 * 3600_000), "2 h");
+});
+
+test("a moment reads relative, past or still to come", () => {
+  const now = Date.parse("2026-11-29T12:00:00Z");
+  const at = (secs) => new Date(now + secs * 1000).toISOString();
+  assert.equal(ago(null), "-");
+  assert.equal(ago(at(-10), now), "just now");
+  assert.equal(ago(at(-300), now), "5m ago");
+  assert.equal(ago(at(-3 * 86400), now), "3d ago");
+  assert.equal(ago(at(3 * 86400), now), "in 3d");
+  assert.equal(ago(at(-400 * 86400), now), "1y ago");
 });
 
 test("a share too small for one decimal keeps three", () => {

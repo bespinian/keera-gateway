@@ -13,6 +13,7 @@ import {
   remember,
   RANGES as SHARED_RANGES,
   csvButton,
+  listHead,
   card,
 } from "../ui.js";
 import { lineChart } from "../chart.js";
@@ -65,6 +66,19 @@ export async function usageView(ctx) {
     `${compact(requests)} served ${plural(requests, "request")} · ${money(total)}`,
   );
 
+  const head = listHead(null, [
+    rangePicker(ctx, since, { ranges: RANGES, key: "keera.usage.range" }),
+    csvButton("Download this report as CSV", () =>
+      api.download("/v1/usage", {
+        org_id: ctx.orgID,
+        group_by: groupBy,
+        since,
+      }),
+    ),
+  ]);
+
+  // The grouping changes the report, not the screen, so it stays above the
+  // chart, as the filters do on Requests.
   const controls = h(
     "div",
     { class: "row", style: { marginBottom: "16px" } },
@@ -84,15 +98,6 @@ export async function usageView(ctx) {
           g.label,
         ),
       ),
-    ),
-    h("div", { class: "spacer" }),
-    rangePicker(ctx, since, { ranges: RANGES, key: "keera.usage.range" }),
-    csvButton("Download this report as CSV", () =>
-      api.download("/v1/usage", {
-        org_id: ctx.orgID,
-        group_by: groupBy,
-        since,
-      }),
     ),
   );
 
@@ -140,7 +145,7 @@ export async function usageView(ctx) {
       return h(
         "div",
         { class: "stack" },
-        h("span", { class: "mono" }, r.group),
+        h("span", {}, r.group),
         h(
           "span",
           { class: "faint", style: { fontSize: "11px" } },
@@ -160,9 +165,8 @@ export async function usageView(ctx) {
         ),
       );
     }
-    if (groupBy === "model" || groupBy === "day") {
-      return h("span", { class: "mono" }, r.group);
-    }
+    if (groupBy === "model") return h("span", {}, r.group);
+    if (groupBy === "day") return h("span", { class: "mono" }, r.group);
     const named = nameOf(r.group);
     if (!named) {
       // An id with no name is gone, such as a deleted user.
@@ -283,5 +287,5 @@ export async function usageView(ctx) {
       "estimate, and the log marks them.",
   );
 
-  return h("div", {}, controls, chart, body, foot, note);
+  return h("div", {}, head, controls, chart, body, foot, note);
 }

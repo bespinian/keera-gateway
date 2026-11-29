@@ -175,10 +175,18 @@ export function currentOutcome() {
 }
 
 /** outcomeSeg is the row of lenses with their counts. `retally` takes fresh
- *  counts from the stream, not a running total, so they cannot drift. */
-export function outcomeSeg(ctx, outcome, counts) {
+ *  counts from the stream, not a running total, so they cannot drift. A
+ *  screen that holds every row filters them itself through onPick, rather
+ *  than loading them again. */
+export function outcomeSeg(ctx, outcome, counts, onPick = null) {
   const shown = { ...counts };
   const tallies = new Map();
+  const mark = () => {
+    for (const [oc, { button }] of tallies) {
+      button.setAttribute("aria-pressed", String(oc.key === outcome));
+      button.disabled = oc.key !== outcome && oc.of(shown) === 0;
+    }
+  };
   const el = h(
     "div",
     { class: "seg" },
@@ -191,7 +199,10 @@ export function outcomeSeg(ctx, outcome, counts) {
           disabled: oc.key !== outcome && oc.of(counts) === 0,
           onClick: () => {
             setOutcome(oc.key);
-            ctx.reload();
+            if (!onPick) return ctx.reload();
+            outcome = oc.key;
+            mark();
+            onPick(outcome);
           },
         },
         oc.label,
@@ -204,10 +215,9 @@ export function outcomeSeg(ctx, outcome, counts) {
   );
   const retally = (next) => {
     Object.assign(shown, next);
-    for (const [oc, { button, tally }] of tallies) {
+    for (const [oc, { tally }] of tallies)
       tally.textContent = num(oc.of(shown));
-      button.disabled = oc.key !== outcome && oc.of(shown) === 0;
-    }
+    mark();
   };
   return { el, retally };
 }
@@ -218,7 +228,7 @@ export function narrowRow(ctx, narrowed, facets, names, lead = null) {
   const list = narrowings(ctx);
   return h(
     "div",
-    { class: "row", style: { margin: "12px 0", flexWrap: "wrap" } },
+    { class: "row", style: { margin: "0 0 12px", flexWrap: "wrap" } },
     lead,
     list.map((n) =>
       narrowSelect(ctx, n, narrowed[n.param], facets[n.facet] || [], names),

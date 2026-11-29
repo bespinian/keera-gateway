@@ -10,6 +10,9 @@ import { requestLog } from "./requestlog.js";
 import { readNarrowing } from "./logfilters.js";
 
 export async function requestsView(ctx) {
+  // A link such as Keera Chat's, /requests?request_id=<id>, opens one request.
+  const asked = new URLSearchParams(location.search).get("request_id");
+  if (asked) history.replaceState({}, "", location.pathname);
   const since = currentRange();
   ctx.setSubtitle(rangeOf(since)?.long || "");
 
@@ -20,6 +23,7 @@ export async function requestsView(ctx) {
     live: true,
     title: "",
     trail: rangePicker(ctx, since),
+    open: asked,
   });
   // The section is made to sit under a chart. Here it is the screen.
   log.style.marginTop = "0";

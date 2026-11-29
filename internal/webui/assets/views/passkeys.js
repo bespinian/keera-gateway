@@ -12,7 +12,6 @@ import {
   modal,
   toast,
   confirm,
-  ago,
   icon,
   icons,
   showError,
@@ -20,6 +19,7 @@ import {
   dateTime,
   secretField,
   field,
+  when,
 } from "../ui.js";
 
 /** passkeySetupView is the page a set-up link opens. It adds a passkey and
@@ -312,10 +312,11 @@ function passkeyRows(keys, action) {
           h(
             "span",
             { class: "faint", style: { fontSize: "11px" } },
-            `added ${ago(k.created_at)}` +
-              (k.last_used_at
-                ? `, last used ${ago(k.last_used_at)}`
-                : ", never used"),
+            "added ",
+            when(k.created_at, { cls: null }),
+            k.last_used_at
+              ? [", last used ", when(k.last_used_at, { cls: null })]
+              : ", never used",
           ),
         ),
         action(k),

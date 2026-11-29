@@ -27,6 +27,7 @@ import {
   dash,
   rangeOf,
   followRequests,
+  listHead,
 } from "../ui.js";
 
 // Fixed sizes rather than measured, so the map does not jump when a model is
@@ -90,24 +91,7 @@ export async function mapView(ctx) {
     },
     words: { paused: "Paused", stopped: "Reconnect" },
   });
-  const head = h(
-    "div",
-    { class: "map-head" },
-    h(
-      "div",
-      { class: "map-title" },
-      h("h2", {}, "What this gateway is connected to"),
-      h(
-        "div",
-        { class: "hint" },
-        "Boxes show who called in this period and where requests can go. " +
-          "Packets are live requests.",
-      ),
-    ),
-    h("div", { class: "spacer" }),
-    live.el,
-    rangePicker(ctx, since),
-  );
+  const head = listHead(null, [live.el, rangePicker(ctx, since)]);
 
   const painter = paint(ctx, canvas, tip, scene);
   ctx.onTeardown(painter.stop);
@@ -1163,7 +1147,7 @@ function modelReport(ctx, scene) {
     return h(
       "div",
       {},
-      sectionHead("Every model, and where it runs"),
+      sectionHead("Models"),
       h(
         "div",
         { class: "card" },
@@ -1177,7 +1161,7 @@ function modelReport(ctx, scene) {
   return h(
     "div",
     {},
-    sectionHead("Every model, and where it runs"),
+    sectionHead("Models"),
     table(
       [
         {
@@ -1258,7 +1242,7 @@ function clientReport(scene) {
     return h(
       "div",
       {},
-      sectionHead("Every client that called"),
+      sectionHead("Clients"),
       h(
         "div",
         { class: "card" },
@@ -1273,7 +1257,7 @@ function clientReport(scene) {
   return h(
     "div",
     {},
-    sectionHead("Every client that called"),
+    sectionHead("Clients"),
     table(
       [
         { label: "Client", sortKey: (c) => c.label, cell: (c) => c.label },

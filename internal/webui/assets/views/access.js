@@ -7,9 +7,6 @@ import {
   h,
   replace,
   table,
-  ago,
-  date,
-  dateTime,
   money,
   num,
   empty,
@@ -18,6 +15,8 @@ import {
   dash,
   banner,
   listHead,
+  chatLink,
+  when,
 } from "../ui.js";
 import { oneLine, statusMeaning } from "../status.js";
 import {
@@ -56,10 +55,16 @@ export async function accessView(ctx) {
   const wrap = h("div", {});
   if (usableKeys(a).length) {
     wrap.append(
-      listHead(null, null, {
-        label: "Connect client",
-        onClick: (e) => openConnectClient(ctx, e.currentTarget),
-      }),
+      // Keera Chat sends with these keys, for people who want a chat in the
+      // browser rather than a client to set up.
+      listHead(
+        null,
+        chatLink(ctx, "Open Chat", "Chat in your browser with your own key"),
+        {
+          label: "Connect client",
+          onClick: (e) => openConnectClient(ctx, e.currentTarget),
+        },
+      ),
     );
   }
 
@@ -163,13 +168,13 @@ function keyCard(k, ctx) {
     fact(
       "Last used",
       k.last_used_at
-        ? h("span", { title: dateTime(k.last_used_at) }, ago(k.last_used_at))
+        ? when(k.last_used_at, { cls: null })
         : h("span", { class: "faint" }, "Not this month"),
     ),
     fact(
       "Expires",
       k.expires_at
-        ? h("span", {}, date(k.expires_at))
+        ? when(k.expires_at, { cls: null })
         : h("span", { class: "faint" }, "Never"),
     ),
     fact(
@@ -403,12 +408,7 @@ function refusalsCard(refusals, keys) {
       {
         label: "When",
         shrink: true,
-        cell: (f) =>
-          h(
-            "span",
-            { class: "muted nowrap", title: dateTime(f.created_at) },
-            ago(f.created_at),
-          ),
+        cell: (f) => when(f.created_at),
       },
       {
         label: "Reason",
@@ -433,7 +433,7 @@ function refusalsCard(refusals, keys) {
       {
         label: "Model",
         shrink: true,
-        cell: (f) => (f.alias ? h("span", { class: "mono" }, f.alias) : dash()),
+        cell: (f) => (f.alias ? h("span", {}, f.alias) : dash()),
       },
       {
         label: "Key",

@@ -1,6 +1,6 @@
 // Rate limits and budgets, for the guardrails dialog and a router's steps.
 
-import { h, num, compact, money, date, meter, field } from "../ui.js";
+import { h, num, compact, money, meter, field, when } from "../ui.js";
 
 // As in 60 req/min.
 const PER = { minute: "min", day: "day", month: "month" };
@@ -25,53 +25,65 @@ export function budgetText(b) {
 }
 
 /** budgetUse is a meter that warns from 80%, the amounts, and when it
- *  resets. full says what happens once it is spent. */
-export function budgetUse(
-  b,
-  full = "used up, so requests are refused until it resets",
-) {
-  return use(
-    b.spend_micros / b.budget_micros,
-    `${money(b.spend_micros)} of ${budgetText(b)}`,
-    b.resets_at ? ` · resets ${date(b.resets_at)}` : "",
-    full,
-  );
-}
-
-/** rateUse is a rate limit per day or month, shown as budgetUse shows a
- *  budget. */
-export function rateUse(r, full) {
-  const parts = [];
-  let frac = 0;
-  for (const [limit, used, unit] of [
-    [r.requests, r.requests_used || 0, "requests"],
-    [r.tokens, r.tokens_used || 0, "tokens"],
-  ]) {
-    if (!(limit > 0)) continue;
-    parts.push(`${num(used)} of ${num(limit)} ${unit}`);
-    frac = Math.max(frac, used / limit);
-  }
-  return use(frac, `${parts.join(", ")} per ${r.period}`, "", full);
-}
-
-function use(frac, text, resets, full) {
-  const tone = frac >= 1 ? "bad" : frac >= 0.8 ? "warn" : "";
+ *  resets. */
+export function budgetUse(b) {
+  const frac = b.spend_micros / b.budget_micros;
   return h(
     "div",
     { class: "stack", style: { gap: "6px" } },
-    h(
-      "div",
-      { class: "row-tight" },
-      meter(frac, tone),
-      h("span", { class: "muted nowrap small" }, `${Math.round(frac * 100)}%`),
-    ),
+    meterRow(frac),
     h(
       "span",
       { class: "muted small" },
-      text,
-      resets,
-      frac >= 1 ? ` · ${full}` : "",
+      `${money(b.spend_micros)} of ${budgetText(b)}`,
+      b.resets_at ? resetsAt(b.resets_at) : "",
+      frac >= 1 ? " · used up, so requests are refused until it resets" : "",
     ),
+  );
+}
+
+/** stepUse is how much of a router step's budget, or rate limit per day or
+ *  month, is used, small enough for the step's card. The card already says
+ *  how much the step allows. */
+export function stepUse(l) {
+  let frac = 0;
+  let text;
+  let resets = "";
+  if (l.budget) {
+    frac = l.budget.spend_micros / l.budget.budget_micros;
+    text = `${money(l.budget.spend_micros)} spent`;
+    if (l.budget.resets_at) resets = resetsAt(l.budget.resets_at);
+  } else {
+    const parts = [];
+    for (const [limit, used, show] of [
+      [l.rate.requests, l.rate.requests_used || 0, (n) => `${num(n)} req`],
+      [l.rate.tokens, l.rate.tokens_used || 0, (n) => `${compact(n)} tok`],
+    ]) {
+      if (!(limit > 0)) continue;
+      parts.push(show(used));
+      frac = Math.max(frac, used / limit);
+    }
+    text = `${parts.join(" · ")} used`;
+  }
+  return h(
+    "div",
+    { class: "stack", style: { gap: "4px" } },
+    meterRow(frac),
+    h("span", { class: "muted small" }, frac >= 1 ? "Used up" : text, resets),
+  );
+}
+
+function resetsAt(iso) {
+  return [" · resets ", when(iso, { cls: null })];
+}
+
+function meterRow(frac) {
+  const tone = frac >= 1 ? "bad" : frac >= 0.8 ? "warn" : "";
+  return h(
+    "div",
+    { class: "row-tight" },
+    meter(frac, tone),
+    h("span", { class: "muted nowrap small" }, `${Math.round(frac * 100)}%`),
   );
 }
 
