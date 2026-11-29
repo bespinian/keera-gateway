@@ -537,7 +537,7 @@ func (s *Step) headerProblem() string {
 	switch {
 	case s.Header == "":
 		return "needs a 'header': the request header whose value chooses the destination"
-	case !validHeaderName(s.Header):
+	case !ValidHeaderName(s.Header):
 		return "reads the header '" + s.Header + "', which is not a usable header name; " +
 			"use up to 64 letters, digits and inner hyphens"
 	case credentialHeaders[strings.ToLower(s.Header)]:
@@ -588,8 +588,8 @@ var credentialHeaders = map[string]bool{
 	"x-api-key": true, "x-keera-key": true,
 }
 
-// validHeaderName allows the part of the HTTP token grammar people use.
-func validHeaderName(s string) bool {
+// ValidHeaderName allows the part of the HTTP token grammar people use.
+func ValidHeaderName(s string) bool {
 	if s == "" || len(s) > 64 || s[0] == '-' || s[len(s)-1] == '-' {
 		return false
 	}

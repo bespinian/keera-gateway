@@ -117,24 +117,11 @@ func normalizeMCPServer(m *policy.MCPServer) string {
 	m.Description = strings.TrimSpace(m.Description)
 	if m.AuthHeader = strings.TrimSpace(m.AuthHeader); m.AuthHeader != "" {
 		m.AuthHeader = http.CanonicalHeaderKey(m.AuthHeader)
-		if !validHeaderName(m.AuthHeader) {
+		if !policy.ValidHeaderName(m.AuthHeader) {
 			return "'auth_header' " + strconv.Quote(m.AuthHeader) + " is not a header name"
 		}
 	}
 	return ""
-}
-
-// validHeaderName reports whether s is a header name: letters, digits and
-// hyphens, which is every header anybody sends a credential in.
-func validHeaderName(s string) bool {
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-':
-		default:
-			return false
-		}
-	}
-	return s != ""
 }
 
 // deleteMCPServer keeps a server that is still in use: a guardrail naming a
