@@ -7,7 +7,7 @@ import {
   icons,
   empty,
   emptyState,
-  go,
+  link,
   compact,
   isAdmin,
   toast,
@@ -271,7 +271,7 @@ export function noKey(ctx, a) {
           "span",
           {},
           "Issue one on ",
-          h("a", { href: "/keys", onClick: go(ctx, "/keys") }, "API keys"),
+          link(ctx, "/keys", "API keys"),
           ". " + unlinked,
         )
       : "Ask an administrator for a key in your name. " + unlinked,
@@ -295,7 +295,7 @@ function instructions(ctx, state, block, placeholder) {
   const rotate = [
     "It was shown only once, when it was activated. If you no longer have it, " +
       "rotate it under ",
-    h("a", { href: "/keys", onClick: go(ctx, "/keys") }, "API keys"),
+    link(ctx, "/keys", "API keys"),
     ".",
   ];
 

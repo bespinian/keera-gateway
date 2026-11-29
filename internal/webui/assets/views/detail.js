@@ -31,6 +31,7 @@ import {
   card,
   deleteButton,
   when,
+  link,
 } from "../ui.js";
 import { areaChart, barList } from "../chart.js";
 import { requestLog } from "./requestlog.js";
@@ -255,7 +256,7 @@ export async function keyDetailView(ctx) {
           [
             "Project",
             key.project_id
-              ? factLink(
+              ? link(
                   ctx,
                   "/projects/" + encodeURIComponent(key.project_id),
                   project ? project.name : key.project_id,
@@ -469,7 +470,7 @@ export async function userDetailView(ctx) {
               "div",
               { class: "stack" },
               keys.map((k) =>
-                factLink(ctx, "/keys/" + encodeURIComponent(k.id), k.name),
+                link(ctx, "/keys/" + encodeURIComponent(k.id), k.name),
               ),
             )
           : h("span", { class: "faint" }, "None"),
@@ -714,14 +715,10 @@ function pillLinks(ctx, items, pathOf, labelOf) {
   );
 }
 
-export function factLink(ctx, path, text, title) {
-  return h("a", { href: path, title, onClick: go(ctx, path) }, text);
-}
-
 /** userFact names a user. Only an administrator has a user's page to open. */
 export function userFact(ctx, id, name) {
   return isAdmin(ctx)
-    ? factLink(ctx, "/users/" + encodeURIComponent(id), name, "Open this user")
+    ? link(ctx, "/users/" + encodeURIComponent(id), name, "Open this user")
     : h("span", { class: "muted" }, name);
 }
 

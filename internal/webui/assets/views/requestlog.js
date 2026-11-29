@@ -27,8 +27,9 @@ import {
   followRequests,
   throttled,
   when,
+  link,
 } from "../ui.js";
-import { factLink, userFact } from "./detail.js";
+import { userFact } from "./detail.js";
 import { outcomeMeaning, oneLine } from "../status.js";
 import { flameChart } from "../flame.js";
 import {
@@ -478,7 +479,6 @@ function idSearch(ctx, value) {
 // session, since one call says little about the task.
 export function showRequest(ctx, q, names) {
   const [label, tone, why] = outcomeMeaning(q);
-  const link = (path, text) => factLink(ctx, path, text);
   const recorded = [
     // With the outcome: a stream that stopped halfway was still sent a 200.
     ["Status", `${q.status} - ${label}`],
@@ -486,6 +486,7 @@ export function showRequest(ctx, q, names) {
       "Key",
       q.key_id
         ? link(
+            ctx,
             "/keys/" + encodeURIComponent(q.key_id),
             names.keys[q.key_id] || q.key_id,
           )
@@ -495,6 +496,7 @@ export function showRequest(ctx, q, names) {
       "Project",
       q.project_id
         ? link(
+            ctx,
             "/projects/" + encodeURIComponent(q.project_id),
             names.projects[q.project_id] || q.project_id,
           )

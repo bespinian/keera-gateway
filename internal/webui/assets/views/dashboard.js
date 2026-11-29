@@ -1,7 +1,7 @@
 import { api } from "../api.js";
 import {
   h,
-  go,
+  link,
   dotPill,
   currentRange,
   rangePicker,
@@ -73,11 +73,7 @@ export async function dashboardView(ctx) {
         cost: true,
       }),
       {
-        tools: h(
-          "a",
-          { href: "/projects", onClick: go(ctx, "/projects") },
-          "All projects",
-        ),
+        tools: link(ctx, "/projects", "All projects"),
       },
     ),
     card(
@@ -90,11 +86,7 @@ export async function dashboardView(ctx) {
         colorIndex: 1,
       }),
       {
-        tools: h(
-          "a",
-          { href: "/usage", onClick: go(ctx, "/usage") },
-          "Usage report",
-        ),
+        tools: link(ctx, "/usage", "Usage report"),
       },
     ),
   );
@@ -115,7 +107,7 @@ export async function dashboardView(ctx) {
         isAdmin(ctx)
           ? [
               "No traffic in this period yet. Issue a key under ",
-              h("a", { href: "/keys", onClick: go(ctx, "/keys") }, "API keys"),
+              link(ctx, "/keys", "API keys"),
               " and point a client at the gateway to see it here.",
             ]
           : "No traffic in this period yet. Point a client at the gateway " +

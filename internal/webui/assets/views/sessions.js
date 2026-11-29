@@ -40,6 +40,7 @@ import {
   RANGES,
   agentsLink,
   when,
+  link,
 } from "../ui.js";
 import { placeTip } from "../chart.js";
 import { outcomeMeaning, outcomeOf, oneLine } from "../status.js";
@@ -55,7 +56,7 @@ import {
   addNames,
 } from "./logfilters.js";
 import { toolCallTable } from "./tools.js";
-import { facts, factLink, userFact } from "./detail.js";
+import { facts, userFact } from "./detail.js";
 
 const PAGE = 100;
 
@@ -530,7 +531,7 @@ export async function sessionDetailView(ctx) {
       [
         "Key",
         s.key_id
-          ? factLink(
+          ? link(
               ctx,
               "/keys/" + encodeURIComponent(s.key_id),
               names.keys[s.key_id] || s.key_id,
@@ -541,7 +542,7 @@ export async function sessionDetailView(ctx) {
       s.project_id
         ? [
             "Project",
-            factLink(
+            link(
               ctx,
               "/projects/" + encodeURIComponent(s.project_id),
               names.projects[s.project_id] || s.project_id,
@@ -557,7 +558,7 @@ export async function sessionDetailView(ctx) {
               "div",
               { class: "stack" },
               s.models.map((m) =>
-                factLink(
+                link(
                   ctx,
                   "/models/" + encodeURIComponent(m),
                   m,

@@ -814,6 +814,11 @@ export function rowLink(ctx, path, text, title) {
   );
 }
 
+/** link is a plain link to a screen of the panel. */
+export function link(ctx, path, text, title) {
+  return h("a", { href: path, title, onClick: go(ctx, path) }, text);
+}
+
 /** go routes inside the panel instead of reloading it. The href stays the
  *  real path, so the link still opens in a new tab. */
 export function go(ctx, path) {

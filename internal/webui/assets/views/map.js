@@ -21,7 +21,7 @@ import {
   RANGES,
   currentRange,
   rangePicker,
-  go,
+  rowLink,
   liveControl,
   sectionHead,
   dash,
@@ -1164,15 +1164,7 @@ function modelReport(ctx, scene) {
           label: "Model",
           sortKey: (m) => m.label,
           cell: (m) =>
-            h(
-              "a",
-              {
-                class: "row-link",
-                href: "/models/" + encodeURIComponent(m.key),
-                onClick: go(ctx, "/models/" + encodeURIComponent(m.key)),
-              },
-              m.label,
-            ),
+            rowLink(ctx, "/models/" + encodeURIComponent(m.key), m.label),
         },
         {
           label: "Prompts",

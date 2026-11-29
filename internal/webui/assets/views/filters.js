@@ -37,14 +37,14 @@ import {
   formModal,
   busyButton,
   banner,
-  go,
+  link,
   deleteButton,
   card,
   when,
 } from "../ui.js";
 import { areaChart } from "../chart.js";
 import { orgNameOf } from "./orgs.js";
-import { facts, factLink, guardrailLinks, routerLinks } from "./detail.js";
+import { facts, guardrailLinks, routerLinks } from "./detail.js";
 import { usedBy } from "./router-tree.js";
 import { tryFilter } from "./try.js";
 import { canDecide, deciderHint, readerSelect } from "./route-step.js";
@@ -158,15 +158,13 @@ export async function filtersView(ctx) {
   );
 
   // A filter alone changes nothing, so the list says where one is used.
-  const link = (path, text) =>
-    h("a", { href: path, onClick: go(ctx, path) }, text);
   const note = h(
     "div",
     { class: "hint", style: { marginTop: "14px" } },
     "Filters are used inside ",
-    link("/projects", "Guardrails"),
+    link(ctx, "/projects", "Guardrails"),
     " and ",
-    link("/routers", "Routers"),
+    link(ctx, "/routers", "Routers"),
     ".",
   );
 
@@ -558,7 +556,7 @@ export async function filterDetailView(ctx) {
             ["Mode", h("div", { class: "row-tight" }, modePills(f))],
             usesModel(f) && [
               "Deciding model",
-              factLink(
+              link(
                 ctx,
                 "/models/" + encodeURIComponent(f.model),
                 f.model,
