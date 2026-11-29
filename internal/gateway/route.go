@@ -85,8 +85,8 @@ type routeDecision struct {
 }
 
 // route chooses the model that answers a request, reading the body as the
-// client sent it. It only refuses when it cannot place the request and has no
-// fallback.
+// router's earlier steps left it. It only refuses when it cannot place the
+// request and has no fallback.
 func (s *Server) route(ctx context.Context, rt policy.Route, b *body, kind policy.Kind,
 	h http.Header,
 ) (routeDecision, *refusal) {

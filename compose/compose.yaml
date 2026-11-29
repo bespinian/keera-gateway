@@ -34,7 +34,7 @@ services:
       KEERA_SECRET_KEY: ${KEERA_SECRET_KEY:?set KEERA_SECRET_KEY in .env - see .env.example}
       KEERA_MODELS_FILE: /etc/keera/models.yaml
       # `make dev` reads the same .env, so this overrides it: the port is the
-      # one published below.
+      # one published above.
       KEERA_ADDR: ":8080"
     healthcheck:
       # A scratch image has no shell or curl, so the binary checks /readyz.

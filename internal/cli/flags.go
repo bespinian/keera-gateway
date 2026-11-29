@@ -41,9 +41,9 @@ func newCmdRun(cmd string, args []string) *cmdRun {
 		r.verb, r.rest = split(args)
 	}
 	r.fs = flag.NewFlagSet(cmd, flag.ContinueOnError)
-	r.fs.StringVar(&r.orgFlag, "org", "", orgUsage)
-	r.fs.BoolVar(&r.yes, "yes", false, yesUsage)
-	r.fs.BoolVar(&r.asJSON, "json", false, jsonUsage)
+	r.fs.StringVar(&r.orgFlag, "org", "", "organisation, by name or id")
+	r.fs.BoolVar(&r.yes, "yes", false, "do not ask for confirmation")
+	r.fs.BoolVar(&r.asJSON, "json", false, "print raw JSON")
 	return r
 }
 

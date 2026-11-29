@@ -20,10 +20,6 @@ import (
 
 // Flag descriptions several commands share.
 const (
-	orgUsage  = "organisation, by name or id"
-	jsonUsage = "print raw JSON"
-	yesUsage  = "do not ask for confirmation"
-
 	sinceUsage = "how far back to look"
 	limitUsage = "how many to print"
 	modelUsage = "restrict to one model"

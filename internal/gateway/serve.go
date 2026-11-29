@@ -221,8 +221,9 @@ func (s *Server) receive(c *call) ([]byte, bool) {
 const bodyReadTimeout = 2 * time.Minute
 
 // readBody reads a body of at most limit bytes, compressed or not. A body
-// too large or in an unknown encoding is answered by refuse, in the caller's
-// shape. Any other error means the client left mid-upload and needs no answer.
+// too large, in an unknown encoding, or that will not decompress is answered
+// by refuse, in the caller's shape. Any other error means the client left
+// mid-upload and needs no answer.
 func readBody(w http.ResponseWriter, r *http.Request, limit int64,
 	refuse func(status int, code, msg string),
 ) ([]byte, bool) {
