@@ -48,6 +48,9 @@ func agentCmd(ctx context.Context, args []string) error {
 	if done, err := r.parse(); done {
 		return err
 	}
+	if err := waitOrJSON(r.wait, r.asJSON); err != nil {
+		return err
+	}
 	a, err := connectAgents(ctx, r.c)
 	if err != nil {
 		return err
@@ -351,9 +354,6 @@ func (r *agentRun) lifecycle(ctx context.Context, a *agents) error {
 
 // ask gives an agent a task, as the panel's "Give a task" does.
 func (r *agentRun) ask(ctx context.Context, a *agents) error {
-	if r.wait && r.asJSON {
-		return errors.New("--wait prints as the agent works; leave out --json")
-	}
 	e, err := findAgent(ctx, a, r.fs.Arg(0))
 	if err != nil {
 		return err
@@ -362,18 +362,8 @@ func (r *agentRun) ask(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	var t taskEntry
-	if err := a.do(ctx, "POST", agentPath(e.ID)+"/tasks", map[string]string{"prompt": prompt}, &t); err != nil {
-		return err
-	}
-	if r.asJSON {
-		return out(true, t, nil)
-	}
-	if r.wait {
-		return followTask(ctx, a, t, os.Stdout)
-	}
-	fmt.Printf("Gave %s the task %s. Follow it with:\n\n  keera task show %s --follow\n", e.Name, t.ID, t.ID)
-	return nil
+	return giveTask(ctx, a, agentPath(e.ID)+"/tasks", map[string]string{"prompt": prompt},
+		e.Name, r.asJSON, r.wait)
 }
 
 func (r *agentRun) logs(ctx context.Context, a *agents) error {

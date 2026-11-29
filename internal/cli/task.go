@@ -207,6 +207,30 @@ func printTaskEnd(w io.Writer, t taskEntry) {
 }
 
 // followTask prints a task's steps from its first until it ends.
+// waitOrJSON refuses --wait with --json, before anything is sent.
+func waitOrJSON(wait, asJSON bool) error {
+	if wait && asJSON {
+		return errors.New("--wait prints as the agent works; leave out --json")
+	}
+	return nil
+}
+
+// giveTask posts a task, then prints it as JSON, follows it with --wait, or
+// says how to follow it.
+func giveTask(ctx context.Context, a *agents, path string, body any, agentName string, asJSON, wait bool) error {
+	t, raw, err := doRaw[taskEntry](ctx, a, "POST", path, body)
+	switch {
+	case err != nil:
+		return err
+	case asJSON:
+		return out(true, raw, nil)
+	case wait:
+		return followTask(ctx, a, t, os.Stdout)
+	}
+	fmt.Printf("Gave %s the task %s. Follow it with:\n\n  keera task show %s --follow\n", agentName, t.ID, t.ID)
+	return nil
+}
+
 func followTask(ctx context.Context, a *agents, t taskEntry, w io.Writer) error {
 	if err := printTaskHead(w, t); err != nil {
 		return err

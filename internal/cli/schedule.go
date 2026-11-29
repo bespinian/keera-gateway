@@ -2,10 +2,8 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
-	"os"
 	"time"
 )
 
@@ -34,8 +32,8 @@ func scheduleCmd(ctx context.Context, args []string) error {
 	if done, err := r.parse(); done {
 		return err
 	}
-	if r.wait && r.asJSON {
-		return errors.New("--wait prints as the agent works; leave out --json")
+	if err := waitOrJSON(r.wait, r.asJSON); err != nil {
+		return err
 	}
 	a, err := connectAgents(ctx, r.c)
 	if err != nil {
@@ -203,18 +201,7 @@ func (r *scheduleRun) run(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	var t taskEntry
-	if err := a.do(ctx, "POST", schedulePath(s.ID)+"/run", struct{}{}, &t); err != nil {
-		return err
-	}
-	if r.asJSON {
-		return out(true, t, nil)
-	}
-	if r.wait {
-		return followTask(ctx, a, t, os.Stdout)
-	}
-	fmt.Printf("Gave %s the task %s. Follow it with:\n\n  keera task show %s --follow\n", s.AgentName, t.ID, t.ID)
-	return nil
+	return giveTask(ctx, a, schedulePath(s.ID)+"/run", struct{}{}, s.AgentName, r.asJSON, r.wait)
 }
 
 func (r *scheduleRun) delete(ctx context.Context, a *agents) error {
