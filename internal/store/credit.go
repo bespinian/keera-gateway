@@ -234,6 +234,12 @@ type Payment struct {
 	PeriodEnd   *time.Time `json:"period_end,omitempty"`
 }
 
+// OnSavedCard reports whether the payment charges a saved card, with nobody
+// on the payment page. PendingPayments tells them apart the same way.
+func (p Payment) OnSavedCard() bool {
+	return p.Kind == PaymentAuto || p.Kind == PaymentCharge && !p.SaveCard
+}
+
 const paymentColumns = `id, org_id, ts, kind, micros, vat_micros, fee_micros, state, save_card,
 	transaction_id, actor, note, settled_at, charge_id, item, period_start, period_end`
 

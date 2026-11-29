@@ -36,6 +36,8 @@ type fakePostFinance struct {
 	// chargeStatus, when set, is how PostFinance answers a charge on a saved
 	// card instead of carrying it out.
 	chargeStatus int
+	// charges counts the charges asked for on saved cards.
+	charges int
 }
 
 func newFakePostFinance(t *testing.T) *fakePostFinance {
@@ -77,6 +79,7 @@ func newFakePostFinance(t *testing.T) *fakePostFinance {
 	mux.HandleFunc("POST "+base+"/transactions/{id}/process-without-interaction",
 		func(w http.ResponseWriter, r *http.Request) {
 			f.mu.Lock()
+			f.charges++
 			if f.chargeStatus != 0 {
 				f.mu.Unlock()
 				w.WriteHeader(f.chargeStatus)
@@ -631,6 +634,42 @@ func TestTheFeeIsEighteenCentimesPlusAPercentageOfAtLeastTwentyCentimes(t *testi
 		if got := feeOn(micros); got != want {
 			t.Errorf("feeOn(%d) = %d, want %d", micros, got, want)
 		}
+	}
+}
+
+// A charge of a saved card that never reached PostFinance is sent again by
+// the next round, rather than given up on a day later. A payment on the
+// payment page is never charged.
+func TestAChargeThatNeverReachedPostFinanceIsSentAgain(t *testing.T) {
+	st, ctx := routerStore(t)
+	pf := newFakePostFinance(t)
+	s, _ := paymentServer(ctx, t, st, pf)
+	topUp(t, s, pf)
+	if w := invoke(s.updateCreditAccount, admin("org_1"), http.MethodPatch, "/v1/billing/account",
+		`{"topup_below_micros":200000000,"topup_micros":200000000}`); w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body)
+	}
+	pf.mu.Lock()
+	pf.chargeStatus = http.StatusBadGateway
+	pf.mu.Unlock()
+	s.topUpDue(ctx)
+	if a, _ := st.CreditAccount(ctx, "org_1"); a.BalanceMicros != 100_000_000 {
+		t.Fatalf("balance = %d, want the top-up still pending", a.BalanceMicros)
+	}
+
+	pf.mu.Lock()
+	pf.chargeStatus = 0
+	pf.mu.Unlock()
+	invoke(s.createTopUp, admin("org_1"), http.MethodPost, "/v1/billing/topups",
+		`{"amount_micros":20000000}`)
+	s.settlePending(ctx, time.Now().Add(2*time.Minute))
+	if a, _ := st.CreditAccount(ctx, "org_1"); a.TopUpError != "" || a.BalanceMicros != 300_000_000 {
+		t.Errorf("account = %+v, want CHF 300.00 and no error", a)
+	}
+	pf.mu.Lock()
+	defer pf.mu.Unlock()
+	if pf.charges != 2 {
+		t.Errorf("charges = %d, want the top-up charged twice and nothing else", pf.charges)
 	}
 }
 

@@ -681,7 +681,13 @@ func (s *Server) chargeCard(ctx context.Context, pm store.Payment, token int64) 
 		_ = s.settleFailed(ctx, pm, "PostFinance Checkout could not be reached", true)
 		return
 	}
-	charged, err := pay.Client.Charge(ctx, tx.ID)
+	s.charge(ctx, pm, tx.ID)
+}
+
+// charge asks PostFinance to charge a saved card on a payment's transaction,
+// and settles the payment by the answer.
+func (s *Server) charge(ctx context.Context, pm store.Payment, txID int64) {
+	charged, err := s.opts.Payments.Client.Charge(ctx, txID)
 	if refused, ok := errors.AsType[*payment.Error](err); ok && refused.TurnedAway() {
 		// Not the card's fault, such as a rate limit or a wrong credential:
 		// nothing was charged, and the next round tries again.
@@ -704,7 +710,7 @@ func (s *Server) chargeCard(ctx context.Context, pm store.Payment, token int64) 
 	}
 	if err != nil {
 		// The charge may have gone through all the same: the transaction is
-		// read again until it ends.
+		// read again until it ends, and charged again if it never started.
 		s.log.Warn("a charge of a saved card has no answer yet", "org_id", pm.OrgID,
 			"kind", pm.Kind, "error", err)
 		return
@@ -744,6 +750,12 @@ func (s *Server) settlePending(ctx context.Context, now time.Time) {
 		tx, err := s.opts.Payments.Client.Get(ctx, pm.TransactionID)
 		if err != nil {
 			s.log.Warn("reading a payment from PostFinance failed", "payment", pm.ID, "error", err)
+			continue
+		}
+		if pm.OnSavedCard() && tx.Unprocessed() && age <= lookUpFor {
+			// The charge never reached PostFinance, say for a network error
+			// or a restart. Waiting would only end it as failed a day later.
+			s.charge(ctx, pm, tx.ID)
 			continue
 		}
 		if !tx.Paid() && !tx.Failed() && age > lookUpFor {

@@ -115,6 +115,12 @@ func (t Transaction) Failed() bool {
 	return t.State == "FAILED" || t.State == "DECLINE" || t.State == "VOIDED"
 }
 
+// Unprocessed reports whether nobody has started to pay the transaction yet.
+// Charging a saved card on it is safe: one transaction is paid at most once.
+func (t Transaction) Unprocessed() bool {
+	return t.State == "CREATE" || t.State == "PENDING"
+}
+
 // TokenID is the saved card the transaction made or used, or zero.
 func (t Transaction) TokenID() int64 {
 	if t.Token == nil {
