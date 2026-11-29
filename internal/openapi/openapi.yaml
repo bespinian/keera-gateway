@@ -8248,11 +8248,13 @@ components:
       type: array
       items:
         type: string
-        enum: [tools, vision]
+        enum: [reasoning, tools, vision]
       description: |
         What a chat model can do beyond text. `tools`: it calls tools, which
         coding agents need. `vision`: it reads images, and a gate on it is
-        shown the request's images too. See
+        shown the request's images too. `reasoning`: it takes
+        `reasoning_effort` (`low`, `medium` or `high`), and Keera Chat offers
+        the choice. See
         https://docs.keera.ch/manage/models/#capabilities.
     PriceTier:
       type: object

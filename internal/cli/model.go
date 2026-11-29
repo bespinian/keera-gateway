@@ -71,7 +71,8 @@ func registerModelFlags(fs *flag.FlagSet) *modelFlags {
 		"the day the model came out, as YYYY-MM-DD (a --provider model starts with that provider's own)")
 	fs.StringVar(&f.capabilityList, "capabilities", "",
 		"what a chat model can do beyond text, comma-separated: tools, for one that calls "+
-			"tools, and vision, for one that reads images (a --provider model starts with "+
+			"tools, vision, for one that reads images, and reasoning, for one that takes a "+
+			"reasoning effort (a --provider model starts with "+
 			"that provider's own)")
 	fs.StringVar(&f.location, "location", "",
 		"where the model runs, such as ch, usa or onprem (default: the provider's; "+

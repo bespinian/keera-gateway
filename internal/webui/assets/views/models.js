@@ -586,6 +586,12 @@ const CAPABILITIES = {
       "A gate on this model is shown the request's images too. Turn it on " +
       "only if the backend takes images, or the gate fails.",
   },
+  reasoning: {
+    name: "Reasoning effort",
+    hint:
+      "Keera Chat lets people choose low, medium or high effort. Turn it on " +
+      "only if the backend takes reasoning_effort.",
+  },
 };
 
 function capabilityName(c) {
@@ -723,7 +729,8 @@ function viewModel(ctx, m) {
             "Capabilities",
             capabilityCell(m),
             "Tool calling: coding agents can use it. Vision: it reads images, and a gate on " +
-              "it is shown the request's images too.",
+              "it is shown the request's images too. Reasoning effort: Keera Chat lets " +
+              "people choose how hard it thinks.",
           )
         : null,
       h(

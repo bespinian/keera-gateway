@@ -88,6 +88,14 @@ var (
 	callsTools  = []policy.Capability{policy.CapabilityTools}
 	// Sorted, as CheckCapabilities leaves a list.
 	readsImagesCallsTools = []policy.Capability{policy.CapabilityTools, policy.CapabilityVision}
+	// Reasoning means the provider's OpenAI-compatible API takes
+	// reasoning_effort low, medium and high for the model, and it changes how
+	// long the model thinks. One that ignores it is not marked.
+	reasons                      = []policy.Capability{policy.CapabilityReasoning}
+	reasonsCallsTools            = []policy.Capability{policy.CapabilityReasoning, policy.CapabilityTools}
+	reasonsReadsImagesCallsTools = []policy.Capability{
+		policy.CapabilityReasoning, policy.CapabilityTools, policy.CapabilityVision,
+	}
 )
 
 // providers is the built-in table.
@@ -98,10 +106,11 @@ var (
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
 // 2026-11-24.
 //
-// Capabilities come from each provider's own pages, checked on 2026-11-24. A
-// model is marked only where its provider says so for that model: a wrong
-// vision mark makes a gate fail, and a model that does more than it says is
-// only missing from a filter.
+// Capabilities come from each provider's own pages, checked on 2026-11-24, and
+// reasoning on 2026-11-28. A model is marked only where its provider says so
+// for that model: a wrong vision mark makes a gate fail, a wrong reasoning
+// mark fails each chat message that sets an effort, and a model that does
+// more than it says is only missing from a filter.
 //
 // Release dates come from each maker's announcement. An FP8 build takes the
 // date of its base model. Retired models are dropped before they retire.
@@ -118,7 +127,8 @@ var providers = []Provider{{
 	Endpoint:    "https://api.anthropic.com/v1",
 	CachedInput: true,
 	Location:    "usa",
-	// Every chat model of Anthropic reads images and calls tools.
+	// Every chat model of Anthropic reads images and calls tools. None is
+	// marked as reasoning: the OpenAI-compatible API ignores reasoning_effort.
 	ChatCapabilities: readsImagesCallsTools,
 	Models: []ProviderModel{{
 		ID: "claude-opus-5-5", DisplayName: "Claude Opus 5.5",
@@ -201,8 +211,9 @@ var providers = []Provider{{
 	// input and 1.5 times for output. From gpt-5.6 on, a cache write costs a
 	// quarter more than input; before, the same. GPT-5.6 Sol's price is a
 	// promotion until 2026-11-30; OpenAI has not published the price after it.
-	// Every chat model of OpenAI reads images and calls tools.
-	ChatCapabilities: readsImagesCallsTools,
+	// Every chat model of OpenAI reads images, calls tools and takes a
+	// reasoning effort. GPT-6.2's pages say only that it refuses none.
+	ChatCapabilities: reasonsReadsImagesCallsTools,
 	Models: []ProviderModel{{
 		ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra",
 		MaxContext: 1_050_000, ReleaseDate: "2026-11-17",
@@ -386,7 +397,9 @@ var providers = []Provider{{
 	Endpoint:    "https://generativelanguage.googleapis.com/v1beta/openai",
 	CachedInput: true,
 	Location:    "usa",
-	// Every chat model of Google reads images and calls tools.
+	// Every chat model of Google reads images and calls tools. Only Gemini 4
+	// is marked as reasoning: the OpenAI-compatible page maps reasoning_effort
+	// for it and not for the Gemini 3 models here.
 	ChatCapabilities: readsImagesCallsTools,
 	Models: []ProviderModel{{
 		ID: "gemini-4-neon", DisplayName: "Gemini 4 Neon",
@@ -394,24 +407,28 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 2_880_000, OutputMicrosPerMTok: 14_400_000,
 		CachedInputMicrosPerMTok: 144_000,
 		Description:              "frontier-level and fast - complex software engineering, knowledge work and science",
+		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
 		ID: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen",
 		MaxContext: 1_048_576, ReleaseDate: "2026-11-12",
 		InputMicrosPerMTok: 1_440_000, OutputMicrosPerMTok: 7_200_000,
 		CachedInputMicrosPerMTok: 72_000,
 		Description:              "large and fast - everyday coding and quick agent steps",
+		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
 		ID: "gemini-4-carbon", DisplayName: "Gemini 4 Carbon",
 		MaxContext: 1_048_576, ReleaseDate: "2026-11-10",
 		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
 		CachedInputMicrosPerMTok: 192_000,
 		Description:              "flagship, thinks longest - the hardest coding, agent and science work",
+		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
 		ID: "gemini-4-argon", DisplayName: "Gemini 4 Argon",
 		MaxContext: 1_048_576, ReleaseDate: "2026-10-13",
 		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
 		CachedInputMicrosPerMTok: 192_000,
 		Description:              "large and efficient - most coding, agent and knowledge work",
+		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
 		ID: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash",
 		MaxContext: 1_048_576, ReleaseDate: "2026-09-02",
@@ -459,8 +476,9 @@ var providers = []Provider{{
 	Endpoint:    "https://api.deepseek.com",
 	CachedInput: true,
 	Location:    "cn",
-	// Every chat model of DeepSeek calls tools, as its model pages say.
-	ChatCapabilities: callsTools,
+	// Every chat model of DeepSeek calls tools and takes a reasoning effort,
+	// as its pages say. It runs medium as high.
+	ChatCapabilities: reasonsCallsTools,
 	Models: []ProviderModel{{
 		ID: "deepseek-v4-pro", DisplayName: "DeepSeek V4 Pro",
 		MaxContext: 1_000_000, ReleaseDate: "2026-08-13",
@@ -473,7 +491,7 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 288_000, OutputMicrosPerMTok: 1_152_000,
 		CachedInputMicrosPerMTok: 5_760,
 		Description:              "large and quick, reads images - coding, agent work and long documents",
-		Capabilities:             readsImagesCallsTools,
+		Capabilities:             reasonsReadsImagesCallsTools,
 	}},
 }, {
 	Name:    "mistral",
@@ -493,7 +511,8 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 672_000, OutputMicrosPerMTok: 2_016_000,
 		CachedInputMicrosPerMTok: 67_200,
 		Description:              "very large - hard coding, agent and reasoning work, with images",
-		Capabilities:             readsImagesCallsTools,
+		// The only Mistral model whose effort takes low, medium and high.
+		Capabilities: reasonsReadsImagesCallsTools,
 	}, {
 		ID: "mistral-small-2603", DisplayName: "Mistral Small 4",
 		MaxContext: 262_144, ReleaseDate: "2026-03-16",
@@ -592,6 +611,8 @@ var providers = []Provider{{
 		MaxContext: 131_000, ReleaseDate: "2025-08-05",
 		InputMicrosPerMTok: 20_000_000, OutputMicrosPerMTok: 60_000_000,
 		Description: "mid-size, reasons before it answers - everyday work and tool use",
+		// PeakPrivacy applies the effort only here. Elsewhere it drops it.
+		Capabilities: reasons,
 	}, {
 		ID: "mistral-small-swiss", DisplayName: "Mistral Small Swiss",
 		MaxContext:         30_000,

@@ -365,8 +365,10 @@ var commands = []command{
 			"--description says what a model is for. Clients see it, and a router's " +
 			"instruction step reads it to choose between models.\n\n" +
 			"--capabilities says what a chat model can do beyond text: tools, if it calls " +
-			"tools, as coding agents need, and vision, if it reads images. A gate on a model " +
-			"that reads images is shown them too. 'keera model check' tests tool calls. " +
+			"tools, as coding agents need, vision, if it reads images, and reasoning, if it " +
+			"takes a reasoning effort. A gate on a model that reads images is shown them " +
+			"too, and Keera Chat offers an effort only for a model that takes one. " +
+			"'keera model check' tests tool calls. " +
 			"See https://docs.keera.ch/manage/models/.",
 		subs: []subcommand{
 			{name: "list", summary: "the models you can use", flags: []string{"json"}},

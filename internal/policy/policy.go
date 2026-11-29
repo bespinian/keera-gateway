@@ -92,11 +92,14 @@ const (
 	// CapabilityTools says a chat model calls tools, which coding agents
 	// need. `keera model check` tests it.
 	CapabilityTools Capability = "tools"
+	// CapabilityReasoning says a chat model takes `reasoning_effort` (low,
+	// medium or high). Keera Chat offers the choice only for such a model.
+	CapabilityReasoning Capability = "reasoning"
 )
 
 // Capabilities lists every capability a model can state, sorted as
 // CheckCapabilities sorts a model's.
-var Capabilities = []Capability{CapabilityTools, CapabilityVision}
+var Capabilities = []Capability{CapabilityReasoning, CapabilityTools, CapabilityVision}
 
 // Valid reports whether c is a capability this build knows.
 func (c Capability) Valid() bool { return slices.Contains(Capabilities, c) }

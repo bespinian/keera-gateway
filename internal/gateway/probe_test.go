@@ -330,14 +330,14 @@ func TestSampleNeverCutsACharacterInHalf(t *testing.T) {
 	}
 }
 
-// visionBackend makes a tool call, and answers a request with an image with
-// status and body.
-func visionBackend(status int, body string) http.HandlerFunc {
+// checkBackend makes a tool call, and answers a request holding marker, such
+// as an image, with status and body.
+func checkBackend(marker string, status int, body string) http.HandlerFunc {
 	tools := sseBackend(`{"model":"keera-code","choices":[{"delta":{"tool_calls":[` +
 		`{"index":0,"function":{"name":"get_build_status","arguments":"{}"}}]}}]}`)
 	return func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
-		if !strings.Contains(string(raw), "image_url") {
+		if !strings.Contains(string(raw), marker) {
 			tools(w, r)
 			return
 		}
@@ -351,6 +351,38 @@ func visionAlias(url string) policy.Model {
 	m := chatAlias(url)
 	m.Capabilities = []policy.Capability{policy.CapabilityTools, policy.CapabilityVision}
 	return m
+}
+
+// Keera Chat sends an effort to a model that states reasoning, so the check
+// makes sure the backend takes one.
+func TestCheckModelAsksAModelThatReasonsWithAnEffort(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		want   string
+	}{
+		{"takes it", http.StatusOK, ""},
+		{"refuses it", http.StatusBadRequest, "Take reasoning out"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			upstream := httptest.NewServer(checkBackend(`"reasoning_effort":"low"`, tc.status,
+				`{"choices":[{"message":{"content":"Hello."}}],"error":{"message":"unsupported"}}`))
+			defer upstream.Close()
+
+			m := chatAlias(upstream.URL)
+			m.Capabilities = []policy.Capability{policy.CapabilityReasoning, policy.CapabilityTools}
+			p := probeServer(t).CheckModel(t.Context(), m)
+			if !p.OK {
+				t.Fatalf("the check failed: %s", p.Error)
+			}
+			switch {
+			case tc.want == "" && len(p.Warnings) != 0:
+				t.Errorf("unexpected warnings: %v", p.Warnings)
+			case tc.want != "" && !anyContains(p.Warnings, tc.want):
+				t.Errorf("warnings = %v, want one saying %q", p.Warnings, tc.want)
+			}
+		})
+	}
 }
 
 // A gate on a model that states vision is shown images, so the check makes
@@ -370,7 +402,7 @@ func TestCheckModelShowsAModelThatReadsImagesOne(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			upstream := httptest.NewServer(visionBackend(tc.status, tc.body))
+			upstream := httptest.NewServer(checkBackend("image_url", tc.status, tc.body))
 			defer upstream.Close()
 
 			p := probeServer(t).CheckModel(t.Context(), visionAlias(upstream.URL))

@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/bespinian/keera-gateway/internal/httpx"
@@ -177,11 +178,37 @@ func (s *Server) checkChat(ctx context.Context, m policy.Model, p Probe) Probe {
 	default:
 		p.OK = true
 	}
-	p.Warnings = chatWarnings(p, m)
+	// Each check is a full completion, and a route check waits for every
+	// destination's, so they run together.
+	var vision, reasoning []string
+	var wg sync.WaitGroup
 	if m.Can(policy.CapabilityVision) {
-		p.Warnings = append(p.Warnings, s.checkVision(ctx, m)...)
+		wg.Go(func() { vision = s.checkVision(ctx, m) })
 	}
+	if m.Can(policy.CapabilityReasoning) {
+		wg.Go(func() { reasoning = s.checkReasoning(ctx, m) })
+	}
+	wg.Wait()
+	p.Warnings = slices.Concat(chatWarnings(p, m), vision, reasoning)
 	return p
+}
+
+// checkReasoning asks a model that states reasoning with a low effort. Keera
+// Chat sends the effort to such a model, so a backend that refuses the field
+// fails every message that sets it.
+func (s *Server) checkReasoning(ctx context.Context, m policy.Model) []string {
+	var p Probe
+	if _, ok := s.probeAnswer(ctx, m, "/chat/completions", map[string]any{
+		"model":            m.BackendModel,
+		"messages":         []map[string]string{{"role": "user", "content": "Say hello in one word."}},
+		"stream":           false,
+		"max_tokens":       512,
+		"reasoning_effort": "low",
+	}, &p); !ok {
+		return []string{"its capabilities say it takes a reasoning effort, but asked with " +
+			"one, " + p.Error + ". Take reasoning out of its capabilities."}
+	}
+	return nil
 }
 
 // checkVision shows a model that states vision a red square. A gate on it is
