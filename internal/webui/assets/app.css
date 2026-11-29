@@ -2498,8 +2498,7 @@ button.pill:hover {
   outline: none;
   text-decoration: none;
 }
-.menu-item > svg,
-.menu-check svg {
+.menu-item > svg {
   flex: none;
   width: 16px;
   height: 16px;
@@ -2520,6 +2519,8 @@ button.pill:hover {
 }
 .menu-check svg {
   display: block;
+  width: 16px;
+  height: 16px;
   color: var(--accent);
 }
 .menu-sep {
