@@ -41,10 +41,11 @@ func (s *Server) listFilters(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	})
 }
 
-// filterReport is one filter's own screen: how often it fires, what it does,
-// its latency and cost, and which projects it refuses.
+// filterReport is one filter's own screen: how often it runs, what it does,
+// its latency and cost, which projects it refuses, and which guardrails use it.
 //
-// Every member may read it: members already see these counts on the Dashboard.
+// Every member may read it: members already see these counts on the Dashboard,
+// and may read every guardrail.
 func (s *Server) filterReport(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	out, orgID, ok := hookReport(s, w, r, p, "filter", s.st.FilterReportFor, s.st.Filter)
 	if !ok {
@@ -56,6 +57,12 @@ func (s *Server) filterReport(w http.ResponseWriter, r *http.Request, p *authn.P
 		return
 	}
 	out["project_names"] = names
+	users, err := s.st.FilterUsers(r.Context(), orgID, r.PathValue("alias"))
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	out["guardrails"] = users
 	httpx.WriteJSON(w, http.StatusOK, out)
 }
 
