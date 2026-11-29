@@ -418,22 +418,32 @@ func (r *billingRun) endCharge(ctx context.Context) error {
 }
 
 func (r *billingRun) payCharge(ctx context.Context) error {
-	var res struct {
+	return r.checkout(ctx, "/v1/billing/charges/"+url.PathEscape(r.fs.Arg(0))+"/pay", nil,
+		paymentNote, "The card is saved for the periods after")
+}
+
+// checkout starts a card payment. what names what is paid for, and after says
+// what happens once it is paid.
+func (r *billingRun) checkout(ctx context.Context, path string, body any,
+	what func(store.Payment) string, after string,
+) error {
+	type started struct {
 		Payment store.Payment `json:"payment"`
 		URL     string        `json:"url"`
 	}
-	if err := r.c.do(ctx, "POST", "/v1/billing/charges/"+url.PathEscape(r.fs.Arg(0))+"/pay",
-		nil, &res); err != nil {
+	res, raw, err := doRaw[started](ctx, r.c, "POST", path, body)
+	if err != nil {
 		return err
 	}
 	if r.asJSON {
-		return out(true, res, nil)
+		return out(true, raw, nil)
 	}
+	// The address alone on stdout, so it can go straight to a browser.
 	pm := res.Payment
 	fmt.Fprintf(os.Stderr, "Pay %s: %s, %s VAT and a %s transaction fee, on PostFinance "+
-		"Checkout. The card is saved for the periods after:\n",
-		policy.FormatMoney(pm.AmountMicros+pm.VATMicros+pm.FeeMicros), paymentNote(pm),
-		policy.FormatMoney(pm.VATMicros), policy.FormatMoney(pm.FeeMicros))
+		"Checkout. %s:\n",
+		policy.FormatMoney(pm.AmountMicros+pm.VATMicros+pm.FeeMicros), what(pm),
+		policy.FormatMoney(pm.VATMicros), policy.FormatMoney(pm.FeeMicros), after)
 	fmt.Println(res.URL)
 	return nil
 }
@@ -454,24 +464,10 @@ func (r *billingRun) topUp(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	var res struct {
-		Payment store.Payment `json:"payment"`
-		URL     string        `json:"url"`
-	}
-	if err := r.c.do(ctx, "POST", path,
-		map[string]any{"amount_micros": amount, "save_card": r.saveCard}, &res); err != nil {
-		return err
-	}
-	if r.asJSON {
-		return out(true, res, nil)
-	}
-	// The address alone on stdout, so it can go straight to a browser.
-	pm := res.Payment
-	fmt.Fprintf(os.Stderr, "Pay %s: %s credit, %s VAT and a %s transaction fee, on PostFinance "+
-		"Checkout. The credit is added once the payment is through:\n",
-		policy.FormatMoney(pm.AmountMicros+pm.VATMicros+pm.FeeMicros), policy.FormatMoney(pm.AmountMicros), policy.FormatMoney(pm.VATMicros), policy.FormatMoney(pm.FeeMicros))
-	fmt.Println(res.URL)
-	return nil
+	body := map[string]any{"amount_micros": amount, "save_card": r.saveCard}
+	return r.checkout(ctx, path, body, func(pm store.Payment) string {
+		return policy.FormatMoney(pm.AmountMicros) + " credit"
+	}, "The credit is added once the payment is through")
 }
 
 func (r *billingRun) autoTopUp(ctx context.Context) error {
