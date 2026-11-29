@@ -140,7 +140,8 @@ function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
       )
       .join(" ");
 
-  const ticks = [0, 0.5, 1].map((f) => Math.round(niceMax * f));
+  // Counts are whole, so a scale up to 1 has no half line.
+  const ticks = [...new Set([0, 0.5, 1].map((f) => Math.round(niceMax * f)))];
   const grid = ticks.map((t) => [
     svg("line", {
       class: "grid-line",
