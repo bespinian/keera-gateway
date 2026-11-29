@@ -167,6 +167,20 @@ func TestToolCallsAreWrittenAndRead(t *testing.T) {
 		t.Errorf("summary = %+v", sum)
 	}
 
+	bucket, series, err := st.ToolCallSeries(ctx, q)
+	if err != nil {
+		t.Fatalf("ToolCallSeries: %v", err)
+	}
+	var calls, failed int64
+	for _, p := range series {
+		calls += p.Calls
+		failed += p.Failed
+	}
+	// Two hours of hourly buckets, whichever hour the test starts in.
+	if bucket != "hour" || len(series) < 2 || calls != 3 || failed != 1 {
+		t.Errorf("series = %s %+v", bucket, series)
+	}
+
 	byTime, err := st.SessionToolCalls(ctx, "org_1", AgentSession{
 		KeyID: "key_1", StartedAt: now.Add(-90 * time.Second), EndedAt: now,
 	})

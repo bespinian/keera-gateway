@@ -198,6 +198,36 @@ func (s *Store) SummarizeToolCalls(ctx context.Context, q ToolCallQuery) ([]Tool
 		q.args()...)
 }
 
+// ToolCallPoint is one bucket of an MCP server's chart.
+type ToolCallPoint struct {
+	At     time.Time `json:"at"`
+	Calls  int64     `json:"calls"`
+	Failed int64     `json:"failed"`
+}
+
+// ToolCallSeries counts the calls in each bucket of a window, hourly or daily
+// as the dashboard's chart is. Failed counts what the summary counts as failed.
+func (s *Store) ToolCallSeries(ctx context.Context, q ToolCallQuery) (string, []ToolCallPoint, error) {
+	bucket := chartBucket(q.From, q.To)
+	points, err := queryAll(ctx, s.pool, scanToolCallPoint, `
+		WITH buckets AS (SELECT `+bucketSeries("$9", "$2", "$3")+` AS at), calls AS (
+		    SELECT date_trunc($9, ts) AS at, count(*) AS calls,
+		           `+countOf("outcome", ToolFailed, ToolNoResult)+` AS failed
+		    FROM tool_calls`+toolWhere+`
+		    GROUP BY 1
+		)
+		SELECT b.at, COALESCE(c.calls, 0), COALESCE(c.failed, 0)
+		FROM buckets b LEFT JOIN calls c ON c.at = b.at
+		ORDER BY b.at`, append(q.args(), bucket)...)
+	return bucket, points, err
+}
+
+func scanToolCallPoint(r row) (ToolCallPoint, error) {
+	var p ToolCallPoint
+	err := r.Scan(&p.At, &p.Calls, &p.Failed)
+	return p, err
+}
+
 func scanToolSummary(r row) (ToolSummary, error) {
 	var t ToolSummary
 	err := r.Scan(&t.Server, &t.Tool, &t.Calls, &t.Failed, &t.Denied, &t.Refused, &t.LatencyMedianMS,

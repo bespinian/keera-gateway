@@ -2950,7 +2950,8 @@ paths:
       description: |
         Administrators only, for one organisation. Newest first, a page at a
         time. With `summary=1` it adds up the calls of each tool instead,
-        most called first, with no paging.
+        most called first, with no paging. With `series=1` it counts the calls
+        in each hour, or each day over more than two days, for a chart.
       parameters:
         - $ref: "#/components/parameters/OrgID"
         - $ref: "#/components/parameters/From"
@@ -2984,9 +2985,13 @@ paths:
           in: query
           description: '"1" adds up the calls per tool.'
           schema: { type: string, enum: ["1"] }
+        - name: series
+          in: query
+          description: '"1" counts the calls per hour or day.'
+          schema: { type: string, enum: ["1"] }
       responses:
         "200":
-          description: The calls, or with `summary=1` the totals per tool.
+          description: The calls, the totals per tool with `summary=1`, or the counts over time with `series=1`.
           content:
             application/json:
               schema:
@@ -3013,6 +3018,25 @@ paths:
                       data:
                         type: array
                         items: { $ref: "#/components/schemas/ToolSummary" }
+                  - type: object
+                    title: Series
+                    required: [from, to, bucket, data]
+                    properties:
+                      from: { type: string, format: date-time }
+                      to: { type: string, format: date-time }
+                      bucket: { type: string, enum: [hour, day] }
+                      data:
+                        type: array
+                        items:
+                          type: object
+                          required: [at, calls, failed]
+                          properties:
+                            at: { type: string, format: date-time }
+                            calls: { type: integer, format: int64 }
+                            failed:
+                              type: integer
+                              format: int64
+                              description: Calls the tool failed or that got no result.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":

@@ -146,8 +146,9 @@ func (s *Server) deleteMCPServer(w http.ResponseWriter, r *http.Request, p *auth
 	})
 }
 
-// toolCalls is the tool-call log of one organisation, newest first, or with
-// summary=1 the calls of each tool added up. It needs the organisation: two
+// toolCalls is the tool-call log of one organisation, newest first, with
+// summary=1 the calls of each tool added up, or with series=1 the calls over
+// time for a chart. It needs the organisation: two
 // organisations can each have a server of the same name, and their calls
 // would add up as one.
 func (s *Server) toolCalls(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
@@ -168,6 +169,15 @@ func (s *Server) toolCalls(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		Server: q.Get("server"), Tool: q.Get("tool"), From: from, To: to,
 	}
 	if tq.Limit, tq.Before, ok = page(w, q); !ok {
+		return
+	}
+	if httpx.Flag(q, "series") {
+		bucket, data, err := s.st.ToolCallSeries(r.Context(), tq)
+		if err != nil {
+			s.fail(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"from": from, "to": to, "bucket": bucket, "data": data})
 		return
 	}
 	if httpx.Flag(q, "summary") {
