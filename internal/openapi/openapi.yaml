@@ -7825,6 +7825,8 @@ components:
           errored,
           decision_median_ms,
           decision_p95_ms,
+          bucket,
+          series,
         ]
       properties:
         router:
@@ -7851,6 +7853,15 @@ components:
         decision_p95_ms:
           type: integer
           format: int64
+        bucket:
+          type: string
+          enum: [hour, day]
+          description: Hourly up to two days, daily beyond.
+        series:
+          type: array
+          description: One point per bucket in the window, empty ones too.
+          items:
+            $ref: "#/components/schemas/OverviewSeriesPoint"
     RouterCheck:
       type: object
       required: [router, routes]

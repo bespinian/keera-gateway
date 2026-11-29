@@ -146,6 +146,16 @@ func TestRouterReportAndSpend(t *testing.T) {
 	if rep.Chose != 1 || rep.FellBack != 1 || rep.Errored != 0 || rep.DecisionMedianMS != 40 {
 		t.Errorf("decisions = %+v, want one chosen and one fallen back", rep)
 	}
+	var charted, chartedCost int64
+	for _, p := range rep.Series {
+		charted += p.Requests
+		chartedCost += p.CostMicros
+	}
+	if rep.Bucket != "hour" || len(rep.Series) < 24 || charted != 2 || chartedCost != 1000 {
+		t.Errorf("series = %d %s points holding %d requests and %d micros, "+
+			"want every hour of the day and the router's two requests",
+			len(rep.Series), rep.Bucket, charted, chartedCost)
+	}
 
 	stats, err := st.RouterStats(ctx, f.orgID, now.Add(-24*time.Hour), now.Add(time.Minute))
 	if err != nil || stats["safe"].Requests != 2 || stats["safe"].FellBack != 1 {

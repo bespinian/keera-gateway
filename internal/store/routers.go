@@ -108,12 +108,18 @@ type RouterReport struct {
 	// DecisionMedianMS and DecisionP95MS are the time deciding took.
 	DecisionMedianMS int64 `json:"decision_median_ms"`
 	DecisionP95MS    int64 `json:"decision_p95_ms"`
+	// Bucket is hour or day, the width of each point in Series.
+	Bucket string        `json:"bucket"`
+	Series []SeriesPoint `json:"series"`
 }
 
 func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, to time.Time) (
 	RouterReport, error,
 ) {
-	rep := RouterReport{Router: alias, Destinations: []RouterDestination{}}
+	rep := RouterReport{
+		Router: alias, Destinations: []RouterDestination{},
+		Bucket: chartBucket(from, to),
+	}
 	err := s.pool.QueryRow(ctx, `SELECT `+cellColumns+`,
 		       `+countOf("router_outcome", RouterChose)+`,
 		       `+countOf("router_outcome", RouterFellBack)+`,
@@ -143,6 +149,11 @@ func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, 
 		GROUP BY 1
 		ORDER BY 2 DESC`,
 		from, to, orgID, alias)
+	if err != nil {
+		return rep, err
+	}
+	rep.Series, err = s.chart(ctx, rawSource, from, to, rep.Bucket,
+		"e.org_id = $5 AND e.router = $6", orgID, alias)
 	return rep, err
 }
 
