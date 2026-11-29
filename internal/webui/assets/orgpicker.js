@@ -179,9 +179,17 @@ export function pickOrg(choices, onPick) {
               }
             },
           },
-          h("span", { class: "org-option-name" }, o.name),
-          o.invited ? h("span", { class: "menu-hint" }, "Invitation") : null,
-          o.current ? icon(icons.check) : null,
+          // Laid out as the account menu's items, so the two lists match.
+          icon(icons.orgs),
+          h(
+            "span",
+            { class: "menu-label" },
+            h("span", { class: "org-option-name" }, o.name),
+            o.invited ? h("span", { class: "menu-hint" }, "Invitation") : null,
+          ),
+          o.current
+            ? h("span", { class: "menu-check" }, icon(icons.check))
+            : null,
         ),
       ),
     );

@@ -2385,14 +2385,12 @@ button.pill:hover {
   cursor: pointer;
 }
 .org-option.active {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
 }
 .org-option-all {
   color: var(--muted);
 }
 .org-option-name {
-  flex: 1;
-  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -2401,7 +2399,7 @@ button.pill:hover {
   flex: none;
   width: 16px;
   height: 16px;
-  color: var(--accent);
+  color: var(--muted);
 }
 .org-list-none {
   padding: 14px 9px;
