@@ -8994,14 +8994,15 @@ components:
           items:
             type: integer
             format: int64
-          description: Served requests at each time in `at`.
+          description: Served requests at each time in `at`, or the cost in micro-CHF on a cost line.
     UsageChart:
       type: object
-      description: Served requests over time.
+      description: Served requests and cost over time.
       required:
         - bucket
         - at
         - lines
+        - cost_lines
       properties:
         bucket:
           type: string
@@ -9018,6 +9019,11 @@ components:
           items:
             $ref: "#/components/schemas/UsageLine"
           description: The five busiest groups, then the rest.
+        cost_lines:
+          type: array
+          items:
+            $ref: "#/components/schemas/UsageLine"
+          description: The five groups that cost the most, then the rest. Cost counts every request, served or not, as `cost_micros` does.
     MapClient:
       allOf:
         - type: object

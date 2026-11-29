@@ -27,7 +27,7 @@ export function areaChart(
   } = {},
 ) {
   if (!points || points.length === 0) {
-    return noRequests();
+    return noData("No requests in this period");
   }
   // A single point has no line, so it becomes a flat pair.
   const data = points.length === 1 ? [points[0], { ...points[0] }] : points;
@@ -46,11 +46,23 @@ function describeRequests(p) {
 /**
  * lineChart draws one line per series over the same times, with a legend.
  * lines: [{ label, color, counts, dashed }], counts holding one number per
- * time in at.
+ * time in at. For something other than requests, value formats a count in
+ * the tip, axis on the axis, title names the chart and none says it is empty.
  */
-export function lineChart(at, lines, { height = 190, bucket = "day" } = {}) {
+export function lineChart(
+  at,
+  lines,
+  {
+    height = 190,
+    bucket = "day",
+    value = num,
+    axis = compact,
+    title = "Requests over time",
+    none = "No requests in this period",
+  } = {},
+) {
   if (!at || at.length === 0 || !lines || lines.length === 0) {
-    return noRequests();
+    return noData(none);
   }
   const times = at.length === 1 ? [at[0], at[0]] : at;
   const series =
@@ -58,7 +70,7 @@ export function lineChart(at, lines, { height = 190, bucket = "day" } = {}) {
       ? lines.map((l) => ({ ...l, counts: [l.counts[0], l.counts[0]] }))
       : lines;
   const holder = responsive((w, tip) =>
-    paintLines(times, series, w, height, { bucket, tip }),
+    paintLines(times, series, w, height, { bucket, tip, value, axis, title }),
   );
   holder.append(
     h(
@@ -70,12 +82,8 @@ export function lineChart(at, lines, { height = 190, bucket = "day" } = {}) {
   return holder;
 }
 
-function noRequests() {
-  return h(
-    "div",
-    { class: "chart-holder" },
-    empty("No requests in this period"),
-  );
+function noData(text) {
+  return h("div", { class: "chart-holder" }, empty(text));
 }
 
 function swatch(l) {
@@ -119,7 +127,7 @@ function responsive(paint) {
 
 // frame is what every chart shares: scales, grid, time labels, and a hover
 // target per time that fills the tip through describe.
-function frame(times, maxY, W, H, { bucket, tip, describe }) {
+function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
   const n = times.length;
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
@@ -150,7 +158,7 @@ function frame(times, maxY, W, H, { bucket, tip, describe }) {
         y: (y(t) + 3.5).toFixed(1),
         "text-anchor": "end",
       },
-      compact(t),
+      axis(t),
     ),
   ]);
 
@@ -292,10 +300,11 @@ function paintArea(data, W, H, { bucket, tip, value, describe, title }) {
   );
 }
 
-function paintLines(times, lines, W, H, { bucket, tip }) {
+function paintLines(times, lines, W, H, { bucket, tip, value, axis, title }) {
   const f = frame(times, Math.max(...lines.flatMap((l) => l.counts)), W, H, {
     bucket,
     tip,
+    axis,
     describe: (i) =>
       lines.map((l) =>
         h(
@@ -303,7 +312,7 @@ function paintLines(times, lines, W, H, { bucket, tip }) {
           { class: "chart-tip-row" },
           swatch(l),
           h("span", { class: "muted" }, l.label),
-          h("span", { class: "v" }, num(l.counts[i])),
+          h("span", { class: "v" }, value(l.counts[i])),
         ),
       ),
   });
@@ -319,7 +328,16 @@ function paintLines(times, lines, W, H, { bucket, tip }) {
       return path;
     })
     .reverse();
-  return f.chart("Requests over time", paths);
+  return f.chart(title, paths);
+}
+
+// axisMoney labels the axis in francs without the currency, which the card's
+// title names. The axis is narrow, so it keeps two digits at most.
+export function axisMoney(micros) {
+  const v = micros / 1e6;
+  if (v === 0) return "0";
+  if (v < 10) return String(Number(v.toPrecision(2)));
+  return compact(Math.round(v));
 }
 
 function bucketLabel(iso, bucket, long) {

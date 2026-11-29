@@ -16,8 +16,14 @@ import {
   listHead,
   card,
 } from "../ui.js";
-import { lineChart } from "../chart.js";
+import { lineChart, axisMoney } from "../chart.js";
 import { orgNameOf } from "./orgs.js";
+
+// The table's columns that the chart's views sort by, and the name the first
+// column's sort is kept under.
+const REQUESTS = "Requests";
+const COST = "Cost (CHF)";
+const NAME = "name";
 
 const GROUPS = [
   { key: "project", label: "Project" },
@@ -28,6 +34,13 @@ const GROUPS = [
   { key: "user", label: "User" },
   { key: "day", label: "Day" },
 ];
+
+const MEASURES = [
+  { key: "requests", label: "Requests" },
+  { key: "cost", label: "Cost" },
+];
+
+const PALETTE = [1, 2, 3, 4, 5, 6].map((i) => `var(--s${i})`);
 
 // Offered only across every organisation: inside one it is a single row.
 const ORG_GROUP = { key: "org", label: "Organisation" };
@@ -113,9 +126,9 @@ export async function usageView(ctx) {
           : "-";
 
   // The busiest groups each get a line and the rest share one.
-  const lineName = (l) => {
+  const lineName = (l, cost) => {
     if (l.other) return "Other";
-    if (groupBy === "day") return "Served";
+    if (groupBy === "day") return cost ? "Spent" : "Served";
     if (!l.group) return nothing;
     if (l.org_id) return `${l.group} · ${orgNameOf(ctx, l.org_id)}`;
     if (groupBy === "org") return orgNameOf(ctx, l.group);
@@ -123,20 +136,95 @@ export async function usageView(ctx) {
     return nameOf(l.group) || "Deleted";
   };
   const chartData = res.chart || {};
-  const chart = card(
-    "Served requests",
-    lineChart(
-      chartData.at,
-      (chartData.lines || []).map((l, i) => ({
-        label: lineName(l),
-        color: l.other ? "var(--faint)" : `var(--s${(i % 6) + 1})`,
-        dashed: l.other,
-        counts: l.counts,
-      })),
-      { bucket: chartData.bucket },
-    ),
-    { style: { marginBottom: "16px" } },
+  const requestLines = chartData.lines || [];
+  const costLines = chartData.cost_lines || [];
+  // A group keeps its colour in both views. One that leads only by cost takes
+  // a colour no other cost line has.
+  const lineKey = (l) => `${l.org_id || ""}/${l.group}`;
+  const colours = new Map(
+    requestLines
+      .filter((l) => !l.other)
+      .map((l, i) => [lineKey(l), PALETTE[i]]),
   );
+  const free = PALETTE.filter(
+    (c) => !costLines.some((l) => colours.get(lineKey(l)) === c),
+  );
+  for (const l of costLines) {
+    if (!l.other && !colours.has(lineKey(l))) {
+      colours.set(lineKey(l), free.shift());
+    }
+  }
+  const colourOf = (l) => (l.other ? "var(--faint)" : colours.get(lineKey(l)));
+
+  const chartCard = (measure) => {
+    const cost = measure === "cost";
+    const picker = h(
+      "div",
+      { class: "seg" },
+      MEASURES.map((m) =>
+        h(
+          "button",
+          {
+            "aria-pressed": String(m.key === measure),
+            onClick: () => {
+              if (m.key === measure) return;
+              remember("keera.usage.chart", m.key);
+              // Both are in the report already, so only the chart changes.
+              shown.replaceWith((shown = chartCard(m.key)));
+              // The table follows, so its top rows are the chart's lines.
+              // Days stay in date order, a timeline.
+              if (groupBy === "day") return;
+              const by = m.key === "cost" ? COST : REQUESTS;
+              keepSort(by, "desc");
+              body.sortBy(by, "desc");
+            },
+          },
+          m.label,
+        ),
+      ),
+    );
+    return card(
+      cost ? "Cost (CHF)" : "Served requests",
+      lineChart(
+        chartData.at,
+        (cost ? costLines : requestLines).map((l) => ({
+          label: lineName(l, cost),
+          color: colourOf(l),
+          dashed: l.other,
+          counts: l.counts,
+        })),
+        cost
+          ? {
+              bucket: chartData.bucket,
+              value: money,
+              axis: axisMoney,
+              title: "Cost over time",
+              none: "Nothing spent in this period",
+            }
+          : { bucket: chartData.bucket },
+      ),
+      { tools: picker, style: { marginBottom: "16px" } },
+    );
+  };
+  const chosen =
+    remembered("keera.usage.chart") === "cost" ? "cost" : "requests";
+  let shown = chartCard(chosen);
+
+  // The sort carries over to every grouping. The first column is named after
+  // the grouping, so it is kept as NAME. Without a choice, the table sorts as
+  // the chart does.
+  const groupLabel = groups.find((g) => g.key === groupBy).label;
+  const keepSort = (label, dir) =>
+    remember(
+      "keera.usage.sort",
+      `${label === groupLabel ? NAME : label}:${dir}`,
+    );
+  const [keptBy, keptDir] = (remembered("keera.usage.sort") || "").split(":");
+  const sortBy =
+    keptBy === NAME
+      ? groupLabel
+      : keptBy || (chosen === "cost" ? COST : REQUESTS);
+  const sortDir = keptBy ? keptDir : "desc";
 
   const label = (r) => {
     if (!r.group) return h("span", { class: "faint" }, nothing);
@@ -208,7 +296,7 @@ export async function usageView(ctx) {
     [
       // So the first column does not jump when the grouping changes.
       {
-        label: groups.find((g) => g.key === groupBy).label,
+        label: groupLabel,
         width: "36%",
         cell: label,
         sortKey: (r) =>
@@ -217,7 +305,7 @@ export async function usageView(ctx) {
             : nameOf(r.group) || r.group || "",
       },
       {
-        label: "Requests",
+        label: REQUESTS,
         width: "16%",
         num: true,
         cell: (r) => compact(r.requests),
@@ -241,7 +329,7 @@ export async function usageView(ctx) {
         sortDir: "desc",
       },
       {
-        label: "Cost (CHF)",
+        label: COST,
         width: "16%",
         num: true,
         cell: (r) => h("strong", {}, amount(r.cost_micros)),
@@ -251,9 +339,10 @@ export async function usageView(ctx) {
     ],
     rows,
     {
-      // Most used first. Days stay in date order.
-      sortBy: groupBy === "day" ? null : "Requests",
-      sortDir: "desc",
+      // Days open in date order, a timeline.
+      sortBy: groupBy === "day" ? null : sortBy,
+      sortDir,
+      onSort: keepSort,
       emptyTitle: "Nothing in this period",
       emptyBody: "Usage appears here as soon as a request is served.",
     },
@@ -287,5 +376,5 @@ export async function usageView(ctx) {
       "estimate, and the log marks them.",
   );
 
-  return h("div", {}, head, controls, chart, body, foot, note);
+  return h("div", {}, head, controls, shown, body, foot, note);
 }

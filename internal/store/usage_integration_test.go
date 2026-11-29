@@ -287,20 +287,27 @@ func TestUsageChartDrawsTheBusiestGroupsAndTheRest(t *testing.T) {
 	day := time.Date(2026, 9, 7, 10, 0, 0, 0, time.UTC)
 
 	// Seven models: model-7 serves seven requests, model-1 one. The two
-	// quietest share a line.
+	// quietest share a line. Each request costs 10, but model-1's costs 1000,
+	// so it leads by cost.
 	var events []Event
 	for m := 1; m <= 7; m++ {
+		cost := int64(10)
+		if m == 1 {
+			cost = 1000
+		}
 		for i := range m {
 			events = append(events, Event{
 				TS: day.AddDate(0, 0, i%2), OrgID: f.orgID,
 				KeyID: f.keyID, Alias: fmt.Sprintf("model-%d", m), Status: 200,
+				CostMicros: cost,
 			})
 		}
 	}
-	// A failed request is not served, so no line counts it.
+	// A failed request is not served, so no request line counts it, but what
+	// it cost is still spent.
 	events = append(events, Event{
 		TS: day, OrgID: f.orgID, KeyID: f.keyID,
-		Alias: "model-7", Status: 502,
+		Alias: "model-7", Status: 502, CostMicros: 5,
 	})
 	if err := st.WriteEvents(ctx, events); err != nil {
 		t.Fatalf("WriteEvents: %v", err)
@@ -317,25 +324,32 @@ func TestUsageChartDrawsTheBusiestGroupsAndTheRest(t *testing.T) {
 	if c.Bucket != "day" || len(c.At) < 3 {
 		t.Fatalf("chart = %s buckets × %d, want a point per day", c.Bucket, len(c.At))
 	}
-	want := []string{"model-7", "model-6", "model-5", "model-4", "model-3", ""}
-	if len(c.Lines) != len(want) {
-		t.Fatalf("lines = %+v, want %v", c.Lines, want)
+	checkLines := func(what string, lines []UsageLine, want []string, totals []int64) {
+		t.Helper()
+		if len(lines) != len(want) {
+			t.Fatalf("%s = %+v, want %v", what, lines, want)
+		}
+		for i, l := range lines {
+			if l.Group != want[i] || l.Total != totals[i] || l.Other != (i == len(want)-1) {
+				t.Errorf("%s %d = %s (other %v) with %d, want %q with %d",
+					what, i, l.Group, l.Other, l.Total, want[i], totals[i])
+			}
+			var sum int64
+			for _, n := range l.Counts {
+				sum += n
+			}
+			if len(l.Counts) != len(c.At) || sum != l.Total {
+				t.Errorf("%s %q counts %v, want %d points adding up to %d",
+					what, l.Group, l.Counts, len(c.At), l.Total)
+			}
+		}
 	}
-	totals := []int64{7, 6, 5, 4, 3, 3}
-	for i, l := range c.Lines {
-		if l.Group != want[i] || l.Total != totals[i] || l.Other != (i == len(want)-1) {
-			t.Errorf("line %d = %s (other %v) with %d, want %q with %d",
-				i, l.Group, l.Other, l.Total, want[i], totals[i])
-		}
-		var sum int64
-		for _, n := range l.Counts {
-			sum += n
-		}
-		if len(l.Counts) != len(c.At) || sum != l.Total {
-			t.Errorf("line %q counts %v, want %d points adding up to %d",
-				l.Group, l.Counts, len(c.At), l.Total)
-		}
-	}
+	checkLines("line", c.Lines,
+		[]string{"model-7", "model-6", "model-5", "model-4", "model-3", ""},
+		[]int64{7, 6, 5, 4, 3, 3})
+	checkLines("cost line", c.CostLines,
+		[]string{"model-1", "model-7", "model-6", "model-5", "model-4", ""},
+		[]int64{1000, 75, 60, 50, 40, 50})
 
 	// By day, it is one line.
 	c, err = st.UsageChart(ctx, UsageQuery{
@@ -347,6 +361,9 @@ func TestUsageChartDrawsTheBusiestGroupsAndTheRest(t *testing.T) {
 	}
 	if len(c.Lines) != 1 || c.Lines[0].Total != 28 {
 		t.Errorf("lines by day = %+v, want one of 28 requests", c.Lines)
+	}
+	if len(c.CostLines) != 1 || c.CostLines[0].Total != 1275 {
+		t.Errorf("cost lines by day = %+v, want one of 1275", c.CostLines)
 	}
 }
 

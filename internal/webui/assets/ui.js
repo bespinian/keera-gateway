@@ -1105,6 +1105,9 @@ function toggleBox(t, checked, onChange) {
  *                 option is "All".
  *    sortBy       the label of the column to sort by at first
  *    sortDir      "asc" (the default) or "desc"
+ *    onSort       (label, dir) => void - told when the reader sorts, so a
+ *                 screen can keep the order. The table's sortBy(label, dir)
+ *                 sorts it from outside.
  *    rank         { by, set } - for a list the control plane ranks, because
  *                 only part of it is here. A column with a `rank` gets a
  *                 header that calls set(rank). Rows keep the order given.
@@ -1154,13 +1157,14 @@ export function table(columns, rows, opts = {}) {
     );
   }
 
+  // columnFor is the sortable column with label, or null.
+  const columnFor = (label) =>
+    columns.find((c) => c.sortKey && c.label === label) || null;
   const view = {
     q: "",
     on: toggles.map((t) => !!t.on),
     picked: choices.map(() => ""),
-    sort: opts.rank
-      ? null
-      : columns.find((c) => c.sortKey && c.label === opts.sortBy) || null,
+    sort: opts.rank ? null : columnFor(opts.sortBy),
     dir: opts.sortDir === "desc" ? -1 : 1,
     tiles: !!opts.tile,
   };
@@ -1192,7 +1196,7 @@ export function table(columns, rows, opts = {}) {
               view.sort = c;
               view.dir = c.sortDir === "desc" ? -1 : 1;
             }
-            draw();
+            sorted();
           },
         },
         c.label,
@@ -1202,6 +1206,13 @@ export function table(columns, rows, opts = {}) {
     sortable.set(c, { th, arrow });
     return th;
   });
+
+  // sorted draws a sort the reader chose, and tells the screen.
+  function sorted() {
+    draw();
+    if (opts.onSort && view.sort)
+      opts.onSort(view.sort.label, view.dir === 1 ? "asc" : "desc");
+  }
 
   function visible() {
     let out = rows;
@@ -1317,7 +1328,7 @@ export function table(columns, rows, opts = {}) {
               const c = sortCols[Number(e.target.value)] || null;
               view.sort = c;
               if (c) view.dir = c.sortDir === "desc" ? -1 : 1;
-              draw();
+              sorted();
             },
           },
           view.sort ? null : h("option", { value: "-1" }, "As listed"),
@@ -1338,7 +1349,7 @@ export function table(columns, rows, opts = {}) {
         "aria-label": "Reverse the order",
         onClick: () => {
           view.dir = -view.dir;
-          draw();
+          sorted();
         },
       })
     : null;
@@ -1434,6 +1445,11 @@ export function table(columns, rows, opts = {}) {
   // The request log pushes rows and calls this. Calling table() again would
   // lose the reader's search and sort.
   el.redraw = draw;
+  el.sortBy = (label, dir) => {
+    view.sort = columnFor(label);
+    view.dir = dir === "desc" ? -1 : 1;
+    draw();
+  };
   return el;
 }
 
