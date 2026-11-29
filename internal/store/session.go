@@ -183,18 +183,16 @@ func (s *Store) LoginFlowByState(ctx context.Context, state string) (LoginFlow, 
 // UserByExternalID finds an identity's most recently used row. A person in
 // several organisations has one row in each.
 func (s *Store) UserByExternalID(ctx context.Context, externalID string) (User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
 		WHERE external_id = $1
 		ORDER BY signed_in_at DESC NULLS LAST, created_at, id LIMIT 1`, externalID))
-	return u, notFound(err)
 }
 
 // UserInOrg finds an identity's row in one organisation. A disabled row is
 // not found.
 func (s *Store) UserInOrg(ctx context.Context, externalID, orgID string) (User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
 		WHERE external_id = $1 AND org_id = $2 AND disabled_at IS NULL`, externalID, orgID))
-	return u, notFound(err)
 }
 
 // Membership is one organisation a person is in, or has been invited to.
@@ -252,7 +250,7 @@ func takeInvitation(ctx context.Context, db querier, orgID, email, name, externa
 	if isUnique(err) {
 		return u, ErrEmailTaken
 	}
-	return u, notFound(err)
+	return u, err
 }
 
 // followDirectory sets the address and name of one identity in every
@@ -272,9 +270,8 @@ func (s *Store) SetIdentityName(ctx context.Context, externalID, name string) er
 }
 
 func (s *Store) UserByID(ctx context.Context, userID string) (User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx,
+	return scanUser(s.pool.QueryRow(ctx,
 		`SELECT `+userColumns+` FROM users WHERE id = $1`, userID))
-	return u, notFound(err)
 }
 
 func (s *Store) SetUserRole(ctx context.Context, orgID, userID, role string) error {
@@ -283,8 +280,7 @@ func (s *Store) SetUserRole(ctx context.Context, orgID, userID, role string) err
 }
 
 func (s *Store) orgWhere(ctx context.Context, rest string, args ...any) (Org, error) {
-	o, err := scanOrg(s.pool.QueryRow(ctx, orgColumns+" FROM orgs "+rest, args...))
-	return o, notFound(err)
+	return scanOrg(s.pool.QueryRow(ctx, orgColumns+" FROM orgs "+rest, args...))
 }
 
 // OrgByEmailDomain finds the tenant a new sign-in belongs to, so a
@@ -344,7 +340,7 @@ func (s *Store) LinkUser(ctx context.Context, newID string, l Link) (User, error
 			u.Email, u.Name = l.Email, l.Name
 		}
 		return u, nil
-	} else if !errors.Is(notFound(err), ErrNotFound) {
+	} else if !errors.Is(err, ErrNotFound) {
 		return User{}, err
 	}
 
@@ -358,7 +354,7 @@ func (s *Store) LinkUser(ctx context.Context, newID string, l Link) (User, error
 		RETURNING `+userColumns,
 		newID, l.OrgID, l.Email, l.Name, l.ExternalID, l.Role))
 	// When the guard filters out the update, no row comes back.
-	if errors.Is(notFound(err), ErrNotFound) {
+	if errors.Is(err, ErrNotFound) {
 		return User{}, ErrEmailTaken
 	}
 	return u, err

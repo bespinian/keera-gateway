@@ -29,7 +29,7 @@ func scanModel(r row) (policy.Model, error) {
 		&long.OutputMicrosPerMTok, &long.CachedInputMicrosPerMTok,
 		&long.CacheWriteMicrosPerMTok, &m.AudioMicrosPerMinute, &m.Capabilities, &m.MaxContext, &m.ReleaseDate, &m.Location, &m.APIKeyCiphertext, &m.Subscription,
 		&m.Enabled); err != nil {
-		return policy.Model{}, err
+		return policy.Model{}, notFound(err)
 	}
 	if long.AboveTokens > 0 {
 		m.LongPrompt = &long
@@ -47,9 +47,8 @@ func (s *Store) ListModels(ctx context.Context, orgID string) ([]policy.Model, e
 }
 
 func (s *Store) Model(ctx context.Context, orgID, alias string) (policy.Model, error) {
-	m, err := scanModel(s.pool.QueryRow(ctx,
+	return scanModel(s.pool.QueryRow(ctx,
 		modelColumns+" FROM models WHERE org_id = $1 AND alias = $2", orgID, alias))
-	return m, notFound(err)
 }
 
 // UpsertModel creates or replaces one of an organisation's models, and does

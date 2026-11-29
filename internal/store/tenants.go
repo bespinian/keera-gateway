@@ -80,7 +80,7 @@ func userTargets(u *User) []any {
 func scanUser(r row) (User, error) {
 	var u User
 	err := r.Scan(userTargets(&u)...)
-	return u, err
+	return u, notFound(err)
 }
 
 // KeyInfo is an issued key without its secret. The secret is shown once and
@@ -223,7 +223,7 @@ func (s *Store) UpdateOrg(ctx context.Context, orgID string, c OrgChange) (Org, 
 		WHERE id = $1
 		RETURNING `+orgFields,
 		orgID, c.Name, c.EmailDomain != nil, domain, c.Limited))
-	return o, notFound(orgConflict(err))
+	return o, orgConflict(err)
 }
 
 // LimitedOrgs maps each limited organisation to its name, so the gateway can
@@ -331,7 +331,7 @@ const orgColumns = "SELECT " + orgFields
 func scanOrg(r row) (Org, error) {
 	var o Org
 	err := r.Scan(&o.ID, &o.Name, &o.EmailDomain, &o.Limited, &o.CreatedAt)
-	return o, err
+	return o, notFound(err)
 }
 
 func (s *Store) CreateProject(ctx context.Context, p Project) (Project, error) {
@@ -498,7 +498,7 @@ func (s *Store) AddUser(ctx context.Context, newID, orgID, email, externalID, ro
 		RETURNING `+userColumns,
 		newID, orgID, email, nullable(externalID), role))
 	switch {
-	case errors.Is(notFound(err), ErrNotFound):
+	case errors.Is(err, ErrNotFound):
 		return User{}, ErrUserExists
 	case isUnique(err):
 		return User{}, ErrExternalIDTaken
@@ -562,10 +562,9 @@ func (s *Store) DisableUser(ctx context.Context, orgID, userID string) (int, err
 // differently. Should two rows differ only in case, the enabled and older one
 // wins.
 func (s *Store) UserInOrgByEmail(ctx context.Context, orgID, email string) (User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
 		WHERE org_id = $1 AND lower(email) = lower($2)
 		ORDER BY disabled_at IS NOT NULL, created_at, id LIMIT 1`, orgID, email))
-	return u, notFound(err)
 }
 
 // EnableUser lets a disabled person sign in again. Their old keys stay

@@ -31,7 +31,7 @@ func scanPasskey(r row) (Passkey, error) {
 	err := r.Scan(&p.ID, &p.UserID, &p.Name, &p.CredentialID, &p.PublicKey, &p.Algorithm,
 		&count, &p.CreatedAt, &p.LastUsedAt)
 	p.SignCount = uint32(count)
-	return p, err
+	return p, notFound(err)
 }
 
 // ErrPasskeyTaken is returned for a credential id that is already registered.
@@ -49,15 +49,13 @@ func (s *Store) AddPasskey(ctx context.Context, p Passkey) (Passkey, error) {
 }
 
 func (s *Store) PasskeyByCredentialID(ctx context.Context, credentialID []byte) (Passkey, error) {
-	p, err := scanPasskey(s.pool.QueryRow(ctx,
+	return scanPasskey(s.pool.QueryRow(ctx,
 		`SELECT `+passkeyColumns+` FROM passkeys WHERE credential_id = $1`, credentialID))
-	return p, notFound(err)
 }
 
 func (s *Store) PasskeyByID(ctx context.Context, id string) (Passkey, error) {
-	p, err := scanPasskey(s.pool.QueryRow(ctx,
+	return scanPasskey(s.pool.QueryRow(ctx,
 		`SELECT `+passkeyColumns+` FROM passkeys WHERE id = $1`, id))
-	return p, notFound(err)
 }
 
 // ListPasskeys returns one person's passkeys, oldest first.
@@ -136,10 +134,9 @@ func (s *Store) CreatePasskeyLink(ctx context.Context, hash []byte, userID strin
 // PasskeyLinkUser reads whose a set-up link is, without using it up, so a
 // cancelled browser prompt does not cost the link.
 func (s *Store) PasskeyLinkUser(ctx context.Context, hash []byte) (User, error) {
-	u, err := scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
+	return scanUser(s.pool.QueryRow(ctx, `SELECT `+userColumns+` FROM users
 		WHERE disabled_at IS NULL AND id = (SELECT user_id FROM passkey_links
 			WHERE id = $1 AND expires_at > now())`, hash))
-	return u, notFound(err)
 }
 
 // TakePasskeyLink uses up a set-up link and returns whose it was.

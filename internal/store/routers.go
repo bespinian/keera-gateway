@@ -25,7 +25,7 @@ func scanRouter(r row) (policy.Router, error) {
 	err := r.Scan(&p.OrgID, &p.Alias, &p.DisplayName, &p.Description, &steps,
 		&p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
-		return p, err
+		return p, notFound(err)
 	}
 	p.Start = &policy.Step{}
 	return p, json.Unmarshal(steps, p.Start)
@@ -43,9 +43,8 @@ func (s *Store) ListRouters(ctx context.Context, orgID string) ([]policy.Router,
 }
 
 func (s *Store) Router(ctx context.Context, orgID, alias string) (policy.Router, error) {
-	p, err := scanRouter(s.pool.QueryRow(ctx,
+	return scanRouter(s.pool.QueryRow(ctx,
 		routerColumns+" FROM routers WHERE org_id = $1 AND alias = $2", orgID, alias))
-	return p, notFound(err)
 }
 
 func (s *Store) UpsertRouter(ctx context.Context, p policy.Router) (policy.Router, error) {

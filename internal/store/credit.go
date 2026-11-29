@@ -249,7 +249,7 @@ func scanPayment(r row) (Payment, error) {
 		p.TransactionID = *tx
 	}
 	p.Note, p.ChargeID, p.Item = deref(note), deref(charge), deref(item)
-	return p, err
+	return p, notFound(err)
 }
 
 func deref(s *string) string {
@@ -376,7 +376,7 @@ func (s *Store) Settle(ctx context.Context, paymentID string, how Settlement) (S
 			settled_at = now() WHERE id = $1 AND (state = 'pending' OR (state = 'failed' AND $4))
 			RETURNING `+paymentColumns,
 			paymentID, state, nullable(how.Note), how.Paid))
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, ErrNotFound) {
 			return nil
 		}
 		if err != nil {
@@ -445,15 +445,13 @@ func (s *Store) Settle(ctx context.Context, paymentID string, how Settlement) (S
 }
 
 func (s *Store) Payment(ctx context.Context, id string) (Payment, error) {
-	p, err := scanPayment(s.pool.QueryRow(ctx,
+	return scanPayment(s.pool.QueryRow(ctx,
 		`SELECT `+paymentColumns+` FROM payments WHERE id = $1`, id))
-	return p, notFound(err)
 }
 
 func (s *Store) PaymentByTransaction(ctx context.Context, transactionID int64) (Payment, error) {
-	p, err := scanPayment(s.pool.QueryRow(ctx,
+	return scanPayment(s.pool.QueryRow(ctx,
 		`SELECT `+paymentColumns+` FROM payments WHERE transaction_id = $1`, transactionID))
-	return p, notFound(err)
 }
 
 // ListPayments lists an organisation's payments, newest first. An empty

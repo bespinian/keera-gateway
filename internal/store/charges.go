@@ -52,7 +52,7 @@ func scanCharge(r row) (RecurringCharge, error) {
 	err := r.Scan(&c.ID, &c.OrgID, &c.Name, &c.AmountMicros, &c.Every, &starts, &c.PaidPeriods,
 		&c.DueAt, &c.DueUntil, &msg, &c.Actor, &c.CreatedAt)
 	c.StartsOn, c.Error = starts.Format(time.DateOnly), deref(msg)
-	return c, err
+	return c, notFound(err)
 }
 
 // CreateCharge adds a recurring charge. It also opens the organisation's
@@ -84,18 +84,16 @@ func (s *Store) ListCharges(ctx context.Context, orgID string) ([]RecurringCharg
 }
 
 func (s *Store) Charge(ctx context.Context, id string) (RecurringCharge, error) {
-	c, err := scanCharge(s.pool.QueryRow(ctx,
+	return scanCharge(s.pool.QueryRow(ctx,
 		`SELECT `+chargeColumns+` FROM recurring_charges c WHERE c.id = $1`, id))
-	return c, notFound(err)
 }
 
 // DeleteCharge ends a recurring charge. Its payments are kept, and a period
 // not paid by then is no longer due.
 func (s *Store) DeleteCharge(ctx context.Context, id string) (RecurringCharge, error) {
-	c, err := scanCharge(s.pool.QueryRow(ctx, `
+	return scanCharge(s.pool.QueryRow(ctx, `
 		WITH c AS (DELETE FROM recurring_charges WHERE id = $1 RETURNING *)
 		SELECT `+chargeColumns+` FROM c`, id))
-	return c, notFound(err)
 }
 
 // DueCharge is a recurring charge whose period has started, and the saved

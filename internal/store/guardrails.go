@@ -169,7 +169,7 @@ func scanFilter(r row) (policy.Filter, error) {
 	if len(f.Rules) == 0 {
 		f.Rules = nil
 	}
-	return f, err
+	return f, notFound(err)
 }
 
 // LoadFilters reads every organisation's filters, for the gateway's cache, so
@@ -184,9 +184,8 @@ func (s *Store) ListFilters(ctx context.Context, orgID string) ([]policy.Filter,
 }
 
 func (s *Store) Filter(ctx context.Context, orgID, alias string) (policy.Filter, error) {
-	f, err := scanFilter(s.pool.QueryRow(ctx,
+	return scanFilter(s.pool.QueryRow(ctx,
 		filterColumns+" FROM filters WHERE org_id = $1 AND alias = $2", orgID, alias))
-	return f, notFound(err)
 }
 
 func (s *Store) UpsertFilter(ctx context.Context, f policy.Filter) (policy.Filter, error) {
