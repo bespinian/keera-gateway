@@ -1,6 +1,7 @@
 package control
 
 import (
+	"errors"
 	"net/http"
 	"slices"
 	"strconv"
@@ -45,6 +46,20 @@ func (s *Server) sessionQuery(w http.ResponseWriter, r *http.Request,
 		To:          to,
 		Gap:         s.opts.SessionGap,
 		Sort:        sort,
+	}
+	// A client that names its sessions, such as Keera Agents with a task id,
+	// links here by that name. The gateway keeps only a hash of it per key,
+	// so the key is needed to find it.
+	if stated := v.Get("session"); stated != "" {
+		if rq.KeyID == "" {
+			badRequest(w, "'session' needs 'key_id': a session is named per key")
+			return store.AgentSessionQuery{}, false
+		}
+		if q.SessionKey != "" {
+			badRequest(w, "give 'session' or 'session_key', not both")
+			return store.AgentSessionQuery{}, false
+		}
+		q.SessionKey = store.StatedSessionKeyFor(rq.KeyID, stated)
 	}
 	// Older keera commands ask for the sessions with problems this way.
 	if q.Outcome == store.OutcomeAny && httpx.Flag(v, "unhappy") {
@@ -171,6 +186,17 @@ func (s *Server) session(w http.ResponseWriter, r *http.Request, p *authn.Princi
 		"requests":    requests,
 		"tool_calls":  tools,
 		"gap_seconds": int64(s.opts.SessionGap.Seconds()),
+	}
+	// The panel links a session of a key Keera Agents issued to its agent.
+	if session.KeyID != "" {
+		owner, err := s.st.KeyOwnerOf(r.Context(), session.KeyID)
+		if err != nil && !errors.Is(err, store.ErrNotFound) {
+			s.fail(w, err)
+			return
+		}
+		if owner.IssuedBy != "" {
+			out["key_issued_by"] = owner.IssuedBy
+		}
 	}
 	names.addTo(out)
 	httpx.WriteJSON(w, http.StatusOK, out)

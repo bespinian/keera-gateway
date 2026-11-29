@@ -227,6 +227,44 @@ func TestSessionsNarrowAndRankAndPage(t *testing.T) {
 	}
 }
 
+// Keera Agents links a task to its session by the task id it sent, which the
+// gateway keeps only as a hash.
+func TestSessionsFindTheSessionAClientNamed(t *testing.T) {
+	st, _ := testStore(t)
+	from, to := sessionFixture(t, st)
+	now := time.Now().UTC().Truncate(time.Second)
+	if err := st.WriteEvents(t.Context(), []store.Event{{
+		TS: now.Add(-2 * time.Hour), OrgID: "org_1", ProjectID: "project_1", KeyID: "key_1",
+		Alias: "keera-code", SessionKey: store.StatedSessionKeyFor("key_1", "task_1"),
+		Status: 200, CostMicros: 10, Latency: time.Second,
+	}}); err != nil {
+		t.Fatalf("WriteEvents: %v", err)
+	}
+	ts := sessionServer(t, st)
+	window := httpx.ControlPrefix + "/v1/sessions?org_id=org_1&from=" + from.Format(time.RFC3339) +
+		"&to=" + to.Format(time.RFC3339)
+
+	var got sessionList
+	if code := getJSON(t, ts, window+"&key_id=key_1&session=task_1", &got); code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", code)
+	}
+	if len(got.Data) != 1 || !got.Data[0].Stated {
+		t.Fatalf("sessions = %+v, want the one named task_1", got.Data)
+	}
+	if code := getJSON(t, ts, window+"&key_id=key_1&session=task_2", &got); code != http.StatusOK || len(got.Data) != 0 {
+		t.Errorf("another name = %d with %d sessions, want 200 with none", code, len(got.Data))
+	}
+
+	for name, query := range map[string]string{
+		"without a key":          "&session=task_1",
+		"with a session_key too": "&key_id=key_1&session=task_1&session_key=c",
+	} {
+		if code := getJSON(t, ts, window+query, nil); code != http.StatusBadRequest {
+			t.Errorf("%s answered %d, want 400", name, code)
+		}
+	}
+}
+
 // The request log ranks the way the session list does, and offers the same
 // filter choices beside it.
 func TestRequestsAndSessionsRankAndNarrowAlike(t *testing.T) {

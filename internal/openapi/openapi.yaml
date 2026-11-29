@@ -3893,6 +3893,11 @@ paths:
           description: Only this conversation.
           schema:
             type: string
+        - name: session
+          in: query
+          description: Only the session the client named this way in `X-Keera-Session`, such as a Keera Agents task id. Needs `key_id`.
+          schema:
+            type: string
         - name: outcome
           in: query
           description: Only sessions holding a request with this outcome. `ok` keeps those where every request was served.
@@ -4060,6 +4065,11 @@ paths:
                         type: integer
                         format: int64
                         description: The idle gap that cut this session.
+                      key_issued_by:
+                        type: string
+                        enum:
+                          - agents
+                        description: The app that issued the session's key, when one did. `agents` is Keera Agents.
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
