@@ -215,8 +215,6 @@ func setPrice(dst **int64, units float64) {
 // secret.
 func credential(apiKey string, noAPIKey bool) (*string, error) {
 	switch {
-	case noAPIKey && apiKey != "":
-		return nil, opposites("api-key", "no-api-key")
 	case noAPIKey:
 		empty := ""
 		return &empty, nil
@@ -383,9 +381,6 @@ func (r *modelRun) save(ctx context.Context, alias string, m catalog.Model) erro
 			"prices cannot be set; --price-in, --price-out, --price-cached, " +
 			"--price-cache-write and --price-audio are for a --provider model. See " +
 			"https://docs.keera.ch/manage/billing/")
-	}
-	if r.f.subscription && r.f.noSubscription {
-		return opposites("subscription", "no-subscription")
 	}
 	cred, err := credential(r.f.apiKey, r.f.noAPIKey)
 	if err != nil {

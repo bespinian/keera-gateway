@@ -151,8 +151,6 @@ func (r *keyRun) create(ctx context.Context) error {
 // key that belongs to nobody.
 func (r *keyRun) owner(ctx context.Context, orgID string) (store.User, error) {
 	switch {
-	case r.noUser && r.user != "":
-		return store.User{}, opposites("user", "no-user")
 	case r.noUser:
 		return store.User{}, nil
 	case r.user != "":

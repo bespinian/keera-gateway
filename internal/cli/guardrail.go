@@ -62,12 +62,8 @@ func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 
 // apply leaves fields alone whose flags were not given.
 func (f *guardrailFlags) apply(lim *policy.Limits) error {
-	if err := setList(&lim.AllowedModels, "models", f.models, f.noModels); err != nil {
-		return err
-	}
-	if err := setList(&lim.AllowedLocations, "locations", f.locations, f.noLocations); err != nil {
-		return err
-	}
+	setList(&lim.AllowedModels, f.models, f.noModels)
+	setList(&lim.AllowedLocations, f.locations, f.noLocations)
 	if err := f.applyRate(lim); err != nil {
 		return err
 	}
@@ -77,8 +73,6 @@ func (f *guardrailFlags) apply(lim *policy.Limits) error {
 	// A --no- flag rather than a reserved word, which nobody could then use as
 	// a prompt or an alias.
 	switch {
-	case f.noSystemPrompt && f.systemPrompt != "":
-		return opposites("system-prompt", "no-system-prompt")
 	case f.noSystemPrompt:
 		lim.SystemPrompt = nil
 	case f.systemPrompt != "":
@@ -89,24 +83,20 @@ func (f *guardrailFlags) apply(lim *policy.Limits) error {
 		lim.SystemPrompt = &text
 	}
 	// Clearing this scope's filters does not lift those an outer level applies.
-	if err := setList(&lim.Filters, "filters", f.filters, f.noFilters); err != nil {
-		return err
-	}
-	return setList(&lim.AllowedTools, "tools", f.tools, f.noTools)
+	setList(&lim.Filters, f.filters, f.noFilters)
+	setList(&lim.AllowedTools, f.tools, f.noTools)
+	return nil
 }
 
 // setList treats an empty value as "not given".
-func setList(dst *[]string, name, v string, none bool) error {
+func setList(dst *[]string, v string, none bool) {
 	switch {
-	case none && v != "":
-		return opposites(name, "no-"+name)
 	case none:
 		*dst = nil
 	case v != "":
 		// Never nil, which would read as "no limit".
 		*dst = append([]string{}, splitList(v)...)
 	}
-	return nil
 }
 
 // micros rounds, because 2.01 is 2009999.99... as a float.

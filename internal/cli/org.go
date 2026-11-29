@@ -71,9 +71,6 @@ func (r *orgRun) set(ctx context.Context) error {
 	if given(r.fs, "name") && r.name == "" {
 		return errors.New("--name is empty; an organisation needs a name")
 	}
-	if r.domain != "" && r.noDomain {
-		return opposites("domain", "no-domain")
-	}
 	// The organisation may be left off while there is only one, which is
 	// when the domain has to be set.
 	var orgID string

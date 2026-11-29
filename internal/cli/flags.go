@@ -126,6 +126,14 @@ func parseChecked(fs *flag.FlagSet, args []string, name string, flags []string, 
 	if err != nil {
 		return err
 	}
+	fs.Visit(func(f *flag.Flag) {
+		if n, ok := strings.CutPrefix(f.Name, "no-"); ok && err == nil && given(fs, n) {
+			err = opposites(n, f.Name)
+		}
+	})
+	if err != nil {
+		return err
+	}
 	if lo, hi := argCount(spec); fs.NArg() < lo || (hi >= 0 && fs.NArg() > hi) {
 		return fmt.Errorf("usage: keera %s (see: keera help %s)",
 			strings.TrimSpace(name+" "+strings.ReplaceAll(spec, " [flags]", "")), name)

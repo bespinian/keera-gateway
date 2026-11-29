@@ -84,9 +84,6 @@ func routerCmd(ctx context.Context, args []string) error {
 	if done, err := r.parse(); done {
 		return err
 	}
-	if r.fallback != "" && r.noFallback {
-		return opposites("fallback", "no-fallback")
-	}
 	if !policy.RouteMode(r.mode).Valid() {
 		return fmt.Errorf("--mode is %q; use instruction, size, header, fallback, latency or "+
 			"least-busy (see: keera help router add)", r.mode)

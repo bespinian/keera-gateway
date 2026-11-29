@@ -49,9 +49,6 @@ func filterCmd(ctx context.Context, args []string) error {
 	if done, err := r.parse(); done {
 		return err
 	}
-	if r.shadow && r.noShadow {
-		return opposites("shadow", "no-shadow")
-	}
 	if !policy.FilterMode(r.mode).Valid() {
 		return fmt.Errorf("--mode is %q; it is 'rewrite' (a model edits the request and lets "+
 			"it go), 'gate' (a model judges only whether it may go) or 'pattern' (a list of "+

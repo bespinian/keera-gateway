@@ -1033,9 +1033,6 @@ func TestCredentialFlags(t *testing.T) {
 	if err != nil || got == nil || *got != "" {
 		t.Errorf("--no-api-key: %v, %v - want an empty credential", got, err)
 	}
-	if _, err := credential("sk-1", true); err == nil {
-		t.Error("--api-key with --no-api-key was accepted")
-	}
 }
 
 func TestTextOrFileReadsAFile(t *testing.T) {
@@ -1645,6 +1642,8 @@ func TestRefusedBeforeAnyCall(t *testing.T) {
 		{"key create named twice", []string{"key", "create", "laptop", "--name", "phone"}, "name once"},
 		{"a filter mode that does not exist", []string{"filter", "add", "a", "--mode", "redact"}, "--mode"},
 		{"filter --shadow and --no-shadow", []string{"filter", "set", "redact-secrets", "--shadow", "--no-shadow"}, "opposites"},
+		{"model --api-key and --no-api-key", []string{"model", "set", "m", "--api-key", "sk-1", "--no-api-key"}, "opposites"},
+		{"org --domain and --no-domain", []string{"org", "set", "--domain", "example.ch", "--no-domain"}, "opposites"},
 		{"model typo", []string{"model", "lst"}, ""},
 		{"filter typo", []string{"filter", "lst"}, ""},
 		{"router typo", []string{"router", "lst"}, ""},
