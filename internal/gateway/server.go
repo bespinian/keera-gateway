@@ -3,6 +3,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -278,12 +279,13 @@ func (s *Server) mux() *httpx.Mux {
 // notFound answers a request no route serves. It is nearly always a base URL
 // set wrong or the wrong method, so the message says how to put it right.
 func notFound(mux *httpx.Mux) http.HandlerFunc {
-	catchAll := httpx.InferencePrefix + "/"
 	return func(w http.ResponseWriter, r *http.Request) {
 		var takes []string
-		for _, m := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+		for _, m := range routeMethods(mux) {
 			probe := &http.Request{Method: m, URL: r.URL, Host: r.Host}
-			if _, p := mux.Handler(probe); m != r.Method && p != "" && p != catchAll {
+			// A GET route also answers HEAD, so only a route of the method
+			// itself counts.
+			if _, p := mux.Handler(probe); m != r.Method && strings.HasPrefix(p, m+" ") {
 				takes = append(takes, m)
 			}
 		}
@@ -295,6 +297,25 @@ func notFound(mux *httpx.Mux) http.HandlerFunc {
 		httpx.WriteNotFound(w, "not_found", "the inference API has no route "+r.Method+" "+r.URL.Path+
 			"; see https://docs.keera.ch/use/api/ for the routes")
 	}
+}
+
+// routeMethods is every method a route of mux is registered for, in the order
+// HTTP lists them.
+func routeMethods(mux *httpx.Mux) []string {
+	var out []string
+	for _, p := range mux.Patterns() {
+		if m, _, ok := strings.Cut(p, " "); ok && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	order := []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete,
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		return cmp.Compare(uint(slices.Index(order, a)), uint(slices.Index(order, b)))
+	})
+	return out
 }
 
 // orList joins words as "a, b or c".
