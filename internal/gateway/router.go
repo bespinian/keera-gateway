@@ -31,7 +31,7 @@ func (s *Server) useRouter(c *call, b *body) (*body, bool) {
 			for ; step != nil && step.Kind == policy.StepFilter; step = step.Next {
 				aliases = append(aliases, step.Ref)
 			}
-			b, ok = s.routerFilters(c, b, aliases)
+			ok = s.runFilters(c, b, aliases, "the router '"+p.Alias+"'")
 		case policy.StepRateLimit, policy.StepBudget:
 			step, ok = s.routerLimit(c, step)
 		case policy.StepRoute:
@@ -55,19 +55,6 @@ func (s *Server) useRouter(c *call, b *body) (*body, bool) {
 		}
 	}
 	// The last step was a route step with no branch for its choice.
-	return b, true
-}
-
-func (s *Server) routerFilters(c *call, b *body, aliases []string) (*body, bool) {
-	rewrote, ok := s.runFilters(c, b, aliases, "the router '"+c.router.Alias+"'")
-	if !ok {
-		return nil, false
-	}
-	// An earlier route step translated the body. Translate again from what
-	// the filter left, or the model would get the original.
-	if rewrote && c.native != nil && b != nil && !s.retranslate(c, b) {
-		return nil, false
-	}
 	return b, true
 }
 

@@ -739,12 +739,7 @@ func (s *Server) useFilters(c *call, b *body) bool {
 	aliases := slices.DeleteFunc(slices.Clone(c.res.Filters), func(alias string) bool {
 		return slices.ContainsFunc(c.filters.runs, func(r store.FilterRun) bool { return r.Filter == alias })
 	})
-	rewrote, ok := s.runFilters(c, b, aliases, guardrailFilters)
-	if !ok {
-		return false
-	}
-	// The translation is made again from what the filters left.
-	if rewrote && c.native != nil && b != nil && !s.retranslate(c, b) {
+	if !s.runFilters(c, b, aliases, guardrailFilters) {
 		return false
 	}
 	// Lists the enforcing filters, so a developer can see what changed or
@@ -755,8 +750,8 @@ func (s *Server) useFilters(c *call, b *body) bool {
 
 // runFilters runs filters over the body as it would be sent now, the
 // client's own if still untranslated. It charges their spend, answers the
-// client on a refusal or hang-up, and says whether they rewrote the body.
-func (s *Server) runFilters(c *call, b *body, aliases []string, by string) (rewrote, ok bool) {
+// client on a refusal or hang-up, and says whether the request goes on.
+func (s *Server) runFilters(c *call, b *body, aliases []string, by string) bool {
 	target, extract := b, func(b *body) (textDoc, error) { return extractText(b, c.surf.kind) }
 	if c.native != nil {
 		target, extract = c.native, c.surf.dialect.text
@@ -770,24 +765,22 @@ func (s *Server) runFilters(c *call, b *body, aliases []string, by string) (rewr
 	c.ev.FilterRuns = c.filters.runs
 	if ref != nil {
 		s.refuse(c, *ref)
-		return false, false
+		return false
 	}
 	if c.r.Context().Err() != nil {
 		s.hungUp(c, "while a filter was running", "")
-		return false, false
-	}
-	return run.rewrote, true
-}
-
-// retranslate makes the translated body again from the client's own, after a
-// filter rewrote that.
-func (s *Server) retranslate(c *call, b *body) bool {
-	fresh, err := openAIBody(c)
-	if err != nil {
-		s.refuse(c, *notRebuilt(err))
 		return false
 	}
-	*b = *fresh
+	// The filters rewrote the client's own body, so the translation is made
+	// again from what they left, or the model would get the original.
+	if run.rewrote && c.native != nil && b != nil {
+		fresh, err := openAIBody(c)
+		if err != nil {
+			s.refuse(c, *notRebuilt(err))
+			return false
+		}
+		*b = *fresh
+	}
 	return true
 }
 
