@@ -56,37 +56,41 @@ func workspaceCmd(ctx context.Context, args []string) error {
 	if done, err := r.parse(); done {
 		return err
 	}
+	a, err := connectAgents(ctx, r.c)
+	if err != nil {
+		return err
+	}
 	switch r.verb {
 	case "create":
-		return r.create(ctx)
+		return r.create(ctx, a)
 	case "show":
-		return r.show(ctx)
+		return r.show(ctx, a)
 	case "start", "stop":
-		return r.setRunning(ctx)
+		return r.setRunning(ctx, a)
 	case "delete":
-		return r.delete(ctx)
+		return r.delete(ctx, a)
 	case "open":
-		return r.open(ctx)
+		return r.open(ctx, a)
 	case "forward":
-		return r.forward(ctx)
+		return r.forward(ctx, a)
 	case "ssh":
-		return r.ssh(ctx)
+		return r.ssh(ctx, a)
 	case "configure-ssh":
-		return r.configureSSH(ctx)
+		return r.configureSSH(ctx, a)
 	case "ssh-proxy":
-		return r.sshProxy(ctx)
+		return r.sshProxy(ctx, a)
 	case "set":
-		return r.set(ctx)
+		return r.set(ctx, a)
 	case "logs":
-		return r.logs(ctx)
+		return r.logs(ctx, a)
 	case "cost":
-		return r.cost(ctx)
+		return r.cost(ctx, a)
 	case "ssh-keys":
-		return r.sshKeys(ctx)
+		return r.sshKeys(ctx, a)
 	case "remove-ssh-key":
-		return r.removeSSHKey(ctx)
+		return r.removeSSHKey(ctx, a)
 	default:
-		return r.list(ctx)
+		return r.list(ctx, a)
 	}
 }
 
@@ -103,11 +107,6 @@ type workspace struct {
 	Description string       `json:"description"`
 	Class       machineClass `json:"class"`
 	CreatedAt   time.Time    `json:"created_at"`
-}
-
-// agents finds Keera Agents, for a workspace's verbs.
-func (r *workspaceRun) agents(ctx context.Context) (*agents, error) {
-	return connectAgents(ctx, r.c)
 }
 
 // stream opens a connection to port in the workspace: web, ssh or a number.
@@ -168,11 +167,7 @@ func experienceLabel(e string) string {
 	return "terminal"
 }
 
-func (r *workspaceRun) list(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) list(ctx context.Context, a *agents) error {
 	path := "/api/v1/workspaces"
 	if r.all {
 		path += "?all=true"
@@ -192,11 +187,7 @@ func (r *workspaceRun) list(ctx context.Context) error {
 	})
 }
 
-func (r *workspaceRun) show(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) show(ctx context.Context, a *agents) error {
 	var ws workspace
 	if err := a.do(ctx, "GET", workspacePath(r.fs.Arg(0)), nil, &ws); err != nil {
 		return err
@@ -248,12 +239,8 @@ func askExperience(in io.Reader, w io.Writer) (string, error) {
 	return "", errors.New("choose 1 for the terminal or 2 for VS Code")
 }
 
-func (r *workspaceRun) create(ctx context.Context) error {
+func (r *workspaceRun) create(ctx context.Context, a *agents) error {
 	experience, err := r.chooseExperience()
-	if err != nil {
-		return err
-	}
-	a, err := r.agents(ctx)
 	if err != nil {
 		return err
 	}
@@ -278,11 +265,7 @@ func (r *workspaceRun) create(ctx context.Context) error {
 }
 
 // setRunning starts or stops a workspace, as r.verb says.
-func (r *workspaceRun) setRunning(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) setRunning(ctx context.Context, a *agents) error {
 	var ws workspace
 	if err := a.do(ctx, "POST", workspacePath(r.fs.Arg(0))+"/"+r.verb, struct{}{}, &ws); err != nil {
 		return err
@@ -292,7 +275,7 @@ func (r *workspaceRun) setRunning(ctx context.Context) error {
 	})
 }
 
-func (r *workspaceRun) delete(ctx context.Context) error {
+func (r *workspaceRun) delete(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
 	if !r.yes {
 		if err := confirm("Delete the workspace "+name+"?", []string{
@@ -300,10 +283,6 @@ func (r *workspaceRun) delete(ctx context.Context) error {
 		}, "workspace's name", name, "nothing was deleted"); err != nil {
 			return err
 		}
-	}
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
 	}
 	if err := a.do(ctx, "DELETE", workspacePath(name), nil, nil); err != nil {
 		return err
@@ -318,12 +297,8 @@ func (r *workspaceRun) delete(ctx context.Context) error {
 // ------------------------------------------------------------ forwarding
 
 // open forwards the workspace's experience to this machine and opens it.
-func (r *workspaceRun) open(ctx context.Context) error {
+func (r *workspaceRun) open(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
 	// One stream first, so a suspended workspace is up before the browser
 	// asks, and a mistake shows here rather than as a blank page.
 	fmt.Fprintf(os.Stderr, "Connecting to %s; a workspace that was asleep takes a minute to start...\n", name)
@@ -343,7 +318,7 @@ func (r *workspaceRun) open(ctx context.Context) error {
 }
 
 // forward forwards any port in the workspace, as for a dev server.
-func (r *workspaceRun) forward(ctx context.Context) error {
+func (r *workspaceRun) forward(ctx context.Context, a *agents) error {
 	name, remote := r.fs.Arg(0), r.fs.Arg(1)
 	if n, err := strconv.Atoi(remote); err != nil || n < 1 || n > 65535 {
 		return fmt.Errorf("%q is not a port; give a number, such as 3000", remote)
@@ -355,10 +330,6 @@ func (r *workspaceRun) forward(ctx context.Context) error {
 			return fmt.Errorf("%q is not a port on this machine", arg)
 		}
 		local = n
-	}
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
 	}
 	return listen(ctx, a, name, remote, local, func(addr string) {
 		fmt.Fprintf(os.Stderr, "Port %s of %s is at %s\nCtrl-C ends it.\n", remote, name, styleErr.cmd(addr))
@@ -418,12 +389,8 @@ const sshHostSuffix = ".keera"
 
 // sshProxy is ssh's ProxyCommand: it joins stdin and stdout to the
 // workspace's SSH server.
-func (r *workspaceRun) sshProxy(ctx context.Context) error {
+func (r *workspaceRun) sshProxy(ctx context.Context, a *agents) error {
 	name := strings.TrimSuffix(r.fs.Arg(0), sshHostSuffix)
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
 	conn, err := a.stream(ctx, name, "ssh")
 	if err != nil {
 		return err
@@ -536,11 +503,7 @@ func withSSHBlock(config, block string) string {
 
 // sshSetup registers this machine's key, and finds this program, which ssh
 // runs as its ProxyCommand.
-func (r *workspaceRun) sshSetup(ctx context.Context) (key, keera string, err error) {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return "", "", err
-	}
+func (r *workspaceRun) sshSetup(ctx context.Context, a *agents) (key, keera string, err error) {
 	if key, err = ensureSSHKey(ctx, a); err != nil {
 		return "", "", err
 	}
@@ -548,8 +511,8 @@ func (r *workspaceRun) sshSetup(ctx context.Context) (key, keera string, err err
 	return key, keera, err
 }
 
-func (r *workspaceRun) configureSSH(ctx context.Context) error {
-	key, keera, err := r.sshSetup(ctx)
+func (r *workspaceRun) configureSSH(ctx context.Context, a *agents) error {
+	key, keera, err := r.sshSetup(ctx, a)
 	if err != nil {
 		return err
 	}
@@ -571,9 +534,9 @@ func (r *workspaceRun) configureSSH(ctx context.Context) error {
 }
 
 // ssh signs in to a workspace, without needing configure-ssh first.
-func (r *workspaceRun) ssh(ctx context.Context) error {
+func (r *workspaceRun) ssh(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
-	key, keera, err := r.sshSetup(ctx)
+	key, keera, err := r.sshSetup(ctx, a)
 	if err != nil {
 		return err
 	}
@@ -590,7 +553,7 @@ func (r *workspaceRun) ssh(ctx context.Context) error {
 
 // set changes what a workspace is. Keera Agents restarts it for a new
 // experience or machine size, and keeps its files.
-func (r *workspaceRun) set(ctx context.Context) error {
+func (r *workspaceRun) set(ctx context.Context, a *agents) error {
 	if !changesSomething(r.fs) {
 		return nothingToChange("workspace set")
 	}
@@ -610,10 +573,6 @@ func (r *workspaceRun) set(ctx context.Context) error {
 			return err
 		}
 		body["experience"] = experience
-	}
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
 	}
 	path := workspacePath(r.fs.Arg(0))
 	if given(r.fs, "cpu") || given(r.fs, "memory") {
@@ -641,19 +600,11 @@ func (r *workspaceRun) set(ctx context.Context) error {
 
 // logs prints what the workspace's machine printed: its start, and what
 // went wrong when it does not come up.
-func (r *workspaceRun) logs(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) logs(ctx context.Context, a *agents) error {
 	return a.copyText(ctx, logsPath(workspacePath(r.fs.Arg(0)), r.follow), os.Stdout)
 }
 
-func (r *workspaceRun) cost(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) cost(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
 	var c machineCost
 	if err := a.do(ctx, "GET", workspacePath(name)+"/cost", nil, &c); err != nil {
@@ -673,11 +624,7 @@ type sshKey struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-func (r *workspaceRun) sshKeys(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) sshKeys(ctx context.Context, a *agents) error {
 	keys, err := list[sshKey](ctx, a, "/api/v1/me/ssh-keys")
 	if err != nil {
 		return err
@@ -697,11 +644,7 @@ func (r *workspaceRun) sshKeys(ctx context.Context) error {
 
 // removeSSHKey takes the key by id, fingerprint or name. The machine that
 // holds it no longer gets in; configure-ssh there adds it again.
-func (r *workspaceRun) removeSSHKey(ctx context.Context) error {
-	a, err := r.agents(ctx)
-	if err != nil {
-		return err
-	}
+func (r *workspaceRun) removeSSHKey(ctx context.Context, a *agents) error {
 	keys, err := list[sshKey](ctx, a, "/api/v1/me/ssh-keys")
 	if err != nil {
 		return err
