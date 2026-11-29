@@ -621,7 +621,7 @@ export function routeFields(models, step) {
 
 /** readValues turns the typed values into a header step's map, refusing a
  *  value given to two destinations. */
-export function readValues(picked, valueText) {
+function readValues(picked, valueText) {
   const values = {};
   for (const alias of picked) {
     for (const raw of (valueText[alias] || "").split(",")) {

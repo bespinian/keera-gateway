@@ -83,14 +83,6 @@ import {
 export async function projectDetailView(ctx) {
   const projectsRes = await api.projects(ctx.orgID);
   const project = (projectsRes.data || []).find((t) => t.id === ctx.param);
-  // The project's own organisation; the switcher may show "All
-  // organisations".
-  const modelsRes = project
-    ? await api.models(project.org_id).catch(() => ({ data: [] }))
-    : { data: [] };
-  const models = (modelsRes.data || []).filter((m) => m.enabled !== false);
-  const canEdit = isAdmin(ctx);
-
   if (!project) {
     return emptyState(
       "No such project",
@@ -98,6 +90,13 @@ export async function projectDetailView(ctx) {
         "stay in the usage report.",
     );
   }
+  // The project's own organisation; the switcher may show "All
+  // organisations".
+  const modelsRes = await api
+    .models(project.org_id)
+    .catch(() => ({ data: [] }));
+  const models = (modelsRes.data || []).filter((m) => m.enabled !== false);
+  const canEdit = isAdmin(ctx);
 
   const orgID = project.org_id || ctx.orgID || ctx.state.me.org_id;
   const orgName = orgNameOf(ctx, orgID);
@@ -169,19 +168,16 @@ export async function keyDetailView(ctx) {
     api.users(ctx.orgID).catch(() => ({ data: [] })),
   ]);
   const key = (keysRes.data || []).find((k) => k.id === ctx.param);
-  // The key's own organisation, not the switcher's.
-  const modelsRes = key
-    ? await api.models(key.org_id).catch(() => ({ data: [] }))
-    : { data: [] };
-  const models = (modelsRes.data || []).filter((m) => m.enabled !== false);
-  const canEdit = isAdmin(ctx);
-
   if (!key) {
     return emptyState(
       "No such key",
       "No key has this id. Revoked keys stay listed, so it was not revoked.",
     );
   }
+  // The key's own organisation, not the switcher's.
+  const modelsRes = await api.models(key.org_id).catch(() => ({ data: [] }));
+  const models = (modelsRes.data || []).filter((m) => m.enabled !== false);
+  const canEdit = isAdmin(ctx);
 
   const project = (projectsRes.data || []).find((t) => t.id === key.project_id);
   const person = (usersRes.data || []).find((u) => u.id === key.user_id);
@@ -316,7 +312,7 @@ export async function keyDetailView(ctx) {
 export async function modelDetailView(ctx) {
   const models = (await api.models(ctx.orgID)).data || [];
   const model = models.find((m) => m.alias === ctx.param);
-  const canEdit = model ? isAdmin(ctx) : false;
+  const canEdit = isAdmin(ctx);
 
   const about = model
     ? card(
@@ -348,7 +344,6 @@ export async function modelDetailView(ctx) {
 
   return screen(ctx, {
     title: ctx.param,
-    mono: true,
     identity: model
       ? [servedName(model), model.description].filter(Boolean).join(" · ")
       : `not one of ${orgNameOf(ctx)}'s models`,

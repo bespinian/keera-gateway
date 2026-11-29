@@ -9,6 +9,7 @@ const PAD = { top: 12, right: 8, bottom: 22, left: 42 };
 // first paint does not shift.
 const GUESS_W = 900;
 const MIN_W = 280;
+const HEIGHT = 190;
 
 /**
  * areaChart draws requests over time with failures as a baseline bar.
@@ -19,7 +20,6 @@ const MIN_W = 280;
 export function areaChart(
   points,
   {
-    height = 190,
     bucket = "day",
     value = (p) => p.requests,
     describe = describeRequests,
@@ -32,7 +32,7 @@ export function areaChart(
   // A single point has no line, so it becomes a flat pair.
   const data = points.length === 1 ? [points[0], { ...points[0] }] : points;
   return responsive((w, tip) =>
-    paintArea(data, w, height, { bucket, tip, value, describe, title }),
+    paintArea(data, w, HEIGHT, { bucket, tip, value, describe, title }),
   );
 }
 
@@ -53,7 +53,6 @@ export function lineChart(
   at,
   lines,
   {
-    height = 190,
     bucket = "day",
     value = num,
     axis = compact,
@@ -70,7 +69,7 @@ export function lineChart(
       ? lines.map((l) => ({ ...l, counts: [l.counts[0], l.counts[0]] }))
       : lines;
   const holder = responsive((w, tip) =>
-    paintLines(times, series, w, height, { bucket, tip, value, axis, title }),
+    paintLines(times, series, w, HEIGHT, { bucket, tip, value, axis, title }),
   );
   holder.append(
     h(

@@ -196,7 +196,7 @@ export function modePills(f) {
 function trafficCell(st) {
   if (!st || !st.runs) return trafficSummary(0);
   const refusalRate = st.refused / st.runs;
-  const tone = st.errored > 0 ? "bad" : refusalRate >= 0.05 ? "warn" : "";
+  const tone = refusalRate >= 0.05 ? "warn" : "";
   return trafficSummary(
     st.runs,
     plural(st.runs, "run"),
