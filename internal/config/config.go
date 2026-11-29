@@ -424,7 +424,8 @@ func (c Config) validateOIDC() error {
 				public = "Google"
 			}
 			return fmt.Errorf("set %sDOMAINS: any %s account can sign in, so name the "+
-				"email domains of the people who may, or %q where people sign up",
+				"email domains of the people who may, or %q where people sign up or are "+
+				"added by address",
 				OIDCEnvPrefix(p.Name), public, authn.AnyDomain)
 		}
 		if p.IsEntraAnyTenant() {
@@ -482,7 +483,8 @@ func entraAnyTenant(p authn.OIDCConfig) error {
 	prefix := OIDCEnvPrefix(p.Name)
 	if len(p.Domains) == 0 {
 		return fmt.Errorf("set %sDOMAINS: the issuer admits every Microsoft tenant, so name "+
-			"the email domains of the people who may sign in, or %q where people sign up",
+			"the email domains of the people who may sign in, or %q where people sign up or "+
+			"are added by address",
 			prefix, authn.AnyDomain)
 	}
 	if p.Mapping.UsesGroups() {

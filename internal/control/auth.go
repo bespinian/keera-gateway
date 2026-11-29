@@ -309,8 +309,8 @@ type placement struct {
 // orgFor decides which tenant a sign-in belongs to: where the person already is
 // (of several, the one used last), else the organisation of their email domain.
 // Then a provider that allows sign-up sends them to choose; otherwise they land
-// in the only organisation there is. Anything else is refused: the wrong tenant
-// is worse than none.
+// in the only organisation there is, if it admits them. Anything else is
+// refused: the wrong tenant is worse than none.
 //
 // An invitation is never joined without asking: any administrator of an
 // organisation without a domain can add any address to it.
@@ -339,10 +339,24 @@ func (s *Server) orgFor(r *http.Request, provider *authn.OIDC, identity authn.Id
 	}
 	// Where strangers create organisations, the only one is somebody else's.
 	if !s.opts.Providers.SignUp() {
-		if org, err := s.st.OnlyOrg(r.Context()); err == nil {
-			return placement{orgID: org.ID}, nil
-		} else if !errors.Is(err, store.ErrNotFound) {
+		org, err := s.st.OnlyOrg(r.Context())
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+		case err != nil:
 			return placement{}, err
+		case !provider.Public():
+			return placement{orgID: org.ID}, nil
+		default:
+			// Anyone in the world can sign in through a public provider, such
+			// as Google with "*", so it brings in only whom the organisation
+			// added by address.
+			invited, err := s.st.InvitationFor(r.Context(), identity.Email)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				return placement{}, err
+			}
+			if invited.ID == org.ID {
+				return placement{orgID: org.ID}, nil
+			}
 		}
 	}
 	return placement{}, errors.New("no organisation matches " + identity.Domain() +

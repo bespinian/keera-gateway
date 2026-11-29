@@ -38,8 +38,10 @@ type OIDCConfig struct {
 	// Domains are the email domains this provider may vouch for. The domain
 	// picks the organisation and can name an operator, and a directory admin
 	// can give anyone any address. "*" allows any, for a provider that proves
-	// the address itself, such as Google. Empty allows any too, which config
-	// refuses for GitHub, for LDAP and when there are several providers.
+	// the address itself, such as Google; without sign-up, it brings into the
+	// only organisation just those it added by address. Empty allows any
+	// too, which config refuses for GitHub, for LDAP and when there are several
+	// providers.
 	Domains []string
 	// SignUp lets a person who matches no organisation create one, or accept
 	// an invitation. Only for a provider that proves every address, since
@@ -243,6 +245,11 @@ func (o *OIDC) IsGoogle() bool { return o.google }
 func (o *OIDC) Mapping() RoleMapping { return o.cfg.Mapping }
 
 func (o *OIDC) SignUp() bool { return o.cfg.SignUp }
+
+// Public reports whether the provider may vouch for any address, by "*" in
+// its domains. Then anyone in the world can sign in through it, not only the
+// people of one directory.
+func (o *OIDC) Public() bool { return slices.Contains(o.cfg.Domains, AnyDomain) }
 
 // Providers are the identity providers a deployment offers, in sign-in screen
 // order.

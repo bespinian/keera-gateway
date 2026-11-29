@@ -2,6 +2,7 @@ package control
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
@@ -28,7 +29,7 @@ type signupSetup struct {
 	idp *oidctest.IDP
 }
 
-func signupServer(t *testing.T, signUp bool) signupSetup {
+func signupServer(t *testing.T, signUp bool, domains ...string) signupSetup {
 	t.Helper()
 	st, ctx := testStore(t)
 	// Somebody else's organisation, with no domain. Without sign-up, every
@@ -43,7 +44,7 @@ func signupServer(t *testing.T, signUp bool) signupSetup {
 		Name: "test", IssuerURL: idp.URL, ClientID: "keera", ClientSecret: "secret",
 		RedirectURL: "https://keera.example.ch/control/auth/callback",
 		Mapping:     authn.RoleMapping{Default: authn.RoleMember},
-		SignUp:      signUp,
+		SignUp:      signUp, Domains: domains,
 	}, idp.Client())
 	if err != nil {
 		t.Fatalf("NewOIDC: %v", err)
@@ -238,6 +239,31 @@ func TestAnInvitationIsJoinedOnlyWhenAccepted(t *testing.T) {
 	}
 	if user.ID != "user_grace" || user.OrgID != "org_1" || user.Role != "member" {
 		t.Errorf("person = %+v, want the invited row, with the role it was given", user)
+	}
+}
+
+func TestAPublicProviderPutsNoStrangerInTheOnlyOrganisation(t *testing.T) {
+	// "*" lets any Google or GitHub account in the world sign in.
+	s := signupServer(t, false, authn.AnyDomain)
+	if to, _ := s.signIn(t, "sub-eve", "eve@gmail.example"); to != "/?sign_in_error=1" {
+		t.Errorf("sent to %q, want the sign-in refused", to)
+	}
+	if _, err := s.st.UserByExternalID(t.Context(), "test:sub-eve"); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("looking the person up: %v, want them in no organisation", err)
+	}
+}
+
+func TestAPublicProviderBringsInWhomTheOnlyOrganisationAdded(t *testing.T) {
+	s := signupServer(t, false, authn.AnyDomain)
+	if _, err := s.st.AddUser(t.Context(), "user_grace", "org_1", "grace@gmail.example", "", "member"); err != nil {
+		t.Fatal(err)
+	}
+	if to, _ := s.signIn(t, "sub-grace", "grace@gmail.example"); to != "/" {
+		t.Fatalf("sent to %q, want the panel", to)
+	}
+	user, err := s.st.UserByExternalID(t.Context(), "test:sub-grace")
+	if err != nil || user.ID != "user_grace" {
+		t.Errorf("person = %+v, %v; want the row the organisation added", user, err)
 	}
 }
 
