@@ -36,7 +36,7 @@ import {
   currentRange,
   rangePicker,
   trafficSummary,
-  gone,
+  emptyState,
   busyButton,
   card,
   deleteButton,
@@ -383,7 +383,7 @@ export async function routerDetailView(ctx) {
   const total = rep.total || {};
 
   if (!saved && !canEdit) {
-    return gone(
+    return emptyState(
       "No such router",
       `It was deleted, or ${orgNameOf(ctx)} never had one of this alias.`,
     );

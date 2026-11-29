@@ -9,7 +9,7 @@ import {
   table,
   money,
   num,
-  empty,
+  emptyState,
   plural,
   sectionHead,
   dash,
@@ -98,14 +98,10 @@ export async function accessView(ctx) {
       cards,
       shown.length
         ? shown.map((k) => keyCard(k, ctx))
-        : h(
-            "div",
-            { class: "card" },
-            empty(
-              "None of your keys work",
-              "All of them are revoked. Tick the box above to see them, or ask " +
-                "an administrator for a new key.",
-            ),
+        : emptyState(
+            "None of your keys work",
+            "All of them are revoked. Tick the box above to see them, or ask " +
+              "an administrator for a new key.",
           ),
     );
   }

@@ -10,7 +10,7 @@ import {
   compact,
   icons,
   iconButton,
-  empty,
+  emptyState,
   plural,
   field,
   pill,
@@ -406,13 +406,9 @@ export function orgNameOf(ctx, orgID, { start = false } = {}) {
 export function chooseOrg(ctx, what) {
   const orgs = ctx.state.orgs || [];
   if (!orgs.length) {
-    return h(
-      "div",
-      { class: "card" },
-      empty(
-        "No organisations yet",
-        "Create one first. The Dashboard guides you through setup.",
-      ),
+    return emptyState(
+      "No organisations yet",
+      "Create one first. The Dashboard guides you through setup.",
     );
   }
 

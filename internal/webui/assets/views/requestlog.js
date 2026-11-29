@@ -7,7 +7,7 @@ import {
   h,
   table,
   pill,
-  empty,
+  emptyState,
   modal,
   num,
   money,
@@ -175,18 +175,14 @@ export async function requestLog(
   if (!counts.total && !anyNarrowed) {
     const waiting = watch && watch.on;
     wrap.append(
-      h(
-        "div",
-        { class: "card" },
-        empty(
-          waiting
-            ? "No requests yet in this period"
-            : "No requests in this period",
-          waiting
-            ? "New requests appear here as they arrive."
-            : "Pick a longer period, or check that a client points at this " +
-                "gateway.",
-        ),
+      emptyState(
+        waiting
+          ? "No requests yet in this period"
+          : "No requests in this period",
+        waiting
+          ? "New requests appear here as they arrive."
+          : "Pick a longer period, or check that a client points at this " +
+              "gateway.",
       ),
     );
     attachLive(null);
@@ -198,23 +194,19 @@ export async function requestLog(
     : null;
   wrap.append(
     log ||
-      h(
-        "div",
-        { class: "card" },
-        searchedID
-          ? empty(
-              "No request has this id",
-              "Check the id. Every period is searched, but the other " +
-                "filters still apply.",
-            )
-          : empty(
-              "Nothing matches this filter",
-              filters
-                ? "Nothing matches all the filters above. Clear some, or pick a " +
-                    "longer period."
-                : "Pick a different outcome above, or a longer period.",
-            ),
-      ),
+      (searchedID
+        ? emptyState(
+            "No request has this id",
+            "Check the id. Every period is searched, but the other " +
+              "filters still apply.",
+          )
+        : emptyState(
+            "Nothing matches this filter",
+            filters
+              ? "Nothing matches all the filters above. Clear some, or pick a " +
+                  "longer period."
+              : "Pick a different outcome above, or a longer period.",
+          )),
   );
 
   if (rows.length === PAGE && rank.by !== "") {

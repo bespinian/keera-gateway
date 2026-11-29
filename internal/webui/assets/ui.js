@@ -829,9 +829,10 @@ export function isAdmin(ctx) {
   return !!ctx.state.me.can_admin_org;
 }
 
-/** gone is the detail screen for something that is not there. */
-export function gone(title, body) {
-  return h("div", { class: "card" }, empty(title, body));
+/** emptyState is empty() on a card of its own, as for a detail screen of
+ *  something that is not there. */
+export function emptyState(title, body, style) {
+  return h("div", { class: "card", style }, empty(title, body));
 }
 
 /** agentsLink opens the agent that holds a key Keera Agents issued, or is
@@ -1136,10 +1137,9 @@ export function table(columns, rows, opts = {}) {
   const choices = opts.choices || [];
 
   if (!rows.length) {
-    const card = h(
-      "div",
-      { class: "card" },
-      empty(opts.emptyTitle || "Nothing here yet", opts.emptyBody),
+    const card = emptyState(
+      opts.emptyTitle || "Nothing here yet",
+      opts.emptyBody,
     );
     // Over an empty table, only a toggle that fetches its own list can bring
     // rows back.

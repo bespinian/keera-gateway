@@ -7,7 +7,7 @@ import {
   table,
   pill,
   modal,
-  empty,
+  emptyState,
   num,
   plural,
   rangePicker,
@@ -188,27 +188,23 @@ export async function auditView(ctx) {
   const list = entries.length ? auditTable(entries) : null;
   const body =
     list ||
-    h(
-      "div",
-      { class: "card" },
-      active
-        ? empty(
-            "Nothing matches these filters",
-            filter.since
-              ? "Clear the filters, or pick a longer period."
-              : "Clear the filters.",
+    (active
+      ? emptyState(
+          "Nothing matches these filters",
+          filter.since
+            ? "Clear the filters, or pick a longer period."
+            : "Clear the filters.",
+        )
+      : filter.since
+        ? emptyState(
+            "Nothing recorded in this period",
+            "Pick a longer period. Changes made in the panel, the CLI or " +
+              "the API show up here.",
           )
-        : filter.since
-          ? empty(
-              "Nothing recorded in this period",
-              "Pick a longer period. Changes made in the panel, the CLI or " +
-                "the API show up here.",
-            )
-          : empty(
-              "Nothing recorded yet",
-              "Changes made in the panel, the CLI or the API show up here.",
-            ),
-    );
+        : emptyState(
+            "Nothing recorded yet",
+            "Changes made in the panel, the CLI or the API show up here.",
+          ));
 
   const wrap = h("div", {}, head, filters, body);
 

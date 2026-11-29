@@ -17,7 +17,7 @@ import {
   ms,
   num,
   table,
-  empty,
+  emptyState,
   RANGES,
   currentRange,
   rangePicker,
@@ -1148,13 +1148,9 @@ function modelReport(ctx, scene) {
       "div",
       {},
       sectionHead("Models"),
-      h(
-        "div",
-        { class: "card" },
-        empty(
-          `${orgNameOf(ctx)} has no models`,
-          "Add one under Models to see it here.",
-        ),
+      emptyState(
+        `${orgNameOf(ctx)} has no models`,
+        "Add one under Models to see it here.",
       ),
     );
   }
@@ -1243,14 +1239,10 @@ function clientReport(scene) {
       "div",
       {},
       sectionHead("Clients"),
-      h(
-        "div",
-        { class: "card" },
-        empty(
-          "Nothing has called in this period",
-          "Connect an editor under My access. It shows here after its " +
-            "first request.",
-        ),
+      emptyState(
+        "Nothing has called in this period",
+        "Connect an editor under My access. It shows here after its " +
+          "first request.",
       ),
     );
   }

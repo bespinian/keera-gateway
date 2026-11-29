@@ -25,7 +25,7 @@ import {
   tokens,
   currentRange,
   rangePicker,
-  gone,
+  emptyState,
   sectionHead,
   liveControl,
   dash,
@@ -115,21 +115,19 @@ export async function sessionsView(ctx) {
 
   if (!rows.length) {
     wrap.append(
-      h(
-        "div",
-        { class: "card", style: { marginTop: "16px" } },
-        anyNarrowed
-          ? empty(
-              "No sessions match these filters",
-              "Clear some filters or pick a longer period.",
-            )
-          : empty(
-              "No sessions in this period",
-              "A session is a conversation with a coding agent. Requests " +
-                "without one, such as embeddings, are only in the request log. " +
-                "Try a longer period.",
-            ),
-      ),
+      anyNarrowed
+        ? emptyState(
+            "No sessions match these filters",
+            "Clear some filters or pick a longer period.",
+            { marginTop: "16px" },
+          )
+        : emptyState(
+            "No sessions in this period",
+            "A session is a conversation with a coding agent. Requests " +
+              "without one, such as embeddings, are only in the request log. " +
+              "Try a longer period.",
+            { marginTop: "16px" },
+          ),
     );
     wrap.append(hint(res.gap_seconds));
     // No table yet, so the first session redraws the screen. A request
@@ -202,14 +200,14 @@ async function namedSessionView(ctx, named) {
     "All sessions",
   );
   if (!rows.length) {
-    return h(
-      "div",
-      { class: "card", style: { marginTop: "16px" } },
-      empty("No requests from this task", [
+    return emptyState(
+      "No requests from this task",
+      [
         `None in the ${longest.long.toLowerCase()}. It made none yet, ` +
           "or its requests used another key.",
         h("div", { style: { marginTop: "12px" } }, all),
-      ]),
+      ],
+      { marginTop: "16px" },
     );
   }
   return h(
@@ -292,20 +290,18 @@ export async function sessionLog(ctx, { scope = {}, since, hide = {} }) {
 
   if (!rows.length) {
     wrap.append(
-      h(
-        "div",
-        { class: "card", style: { marginTop: "12px" } },
-        outcome
-          ? empty(
-              "No sessions match this filter",
-              "Pick a different outcome above, or a longer period.",
-            )
-          : empty(
-              "No sessions in this period",
-              "Requests without a conversation, such as embeddings, are not " +
-                "grouped into sessions. Try a longer period.",
-            ),
-      ),
+      outcome
+        ? emptyState(
+            "No sessions match this filter",
+            "Pick a different outcome above, or a longer period.",
+            { marginTop: "12px" },
+          )
+        : emptyState(
+            "No sessions in this period",
+            "Requests without a conversation, such as embeddings, are not " +
+              "grouped into sessions. Try a longer period.",
+            { marginTop: "12px" },
+          ),
     );
     return wrap;
   }
@@ -506,7 +502,7 @@ export async function sessionDetailView(ctx) {
   } catch (err) {
     if (err instanceof ApiError && err.status === 404) {
       ctx.setTitle("Session", "");
-      return gone(
+      return emptyState(
         "No session has this id",
         "Nothing was recorded under this id, the request has no " +
           "conversation (such as an embedding), or retention has deleted it.",

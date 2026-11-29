@@ -6,6 +6,7 @@ import {
   h,
   icons,
   empty,
+  emptyState,
   go,
   compact,
   isAdmin,
@@ -253,35 +254,27 @@ function modelList(models) {
 
 export function noKey(ctx, a) {
   if (a.anonymous || (a.operator_key && !(a.keys || []).length)) {
-    return h(
-      "div",
-      { class: "card" },
-      empty(
-        "You signed in with the operator key",
-        "It is not a person, so it has no API keys, project or budget. Sign " +
-          "in with your identity provider to see yours.",
-      ),
+    return emptyState(
+      "You signed in with the operator key",
+      "It is not a person, so it has no API keys, project or budget. Sign " +
+        "in with your identity provider to see yours.",
     );
   }
   // A key without a user works, but nothing links it to the reader.
   const unlinked =
     "A key you already have may not be linked to you. It still works, but " +
     "it does not show here.";
-  return h(
-    "div",
-    { class: "card" },
-    empty(
-      "You have no active API key",
-      isAdmin(ctx)
-        ? h(
-            "span",
-            {},
-            "Issue one on ",
-            h("a", { href: "/keys", onClick: go(ctx, "/keys") }, "API keys"),
-            ". " + unlinked,
-          )
-        : "Ask an administrator for a key in your name. " + unlinked,
-    ),
+  return emptyState(
+    "You have no active API key",
+    isAdmin(ctx)
+      ? h(
+          "span",
+          {},
+          "Issue one on ",
+          h("a", { href: "/keys", onClick: go(ctx, "/keys") }, "API keys"),
+          ". " + unlinked,
+        )
+      : "Ask an administrator for a key in your name. " + unlinked,
   );
 }
 

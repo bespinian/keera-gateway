@@ -21,7 +21,7 @@ import {
   chatLink,
   currentRange,
   rangePicker,
-  gone,
+  emptyState,
   isAdmin,
   personName,
   pct,
@@ -91,7 +91,7 @@ export async function projectDetailView(ctx) {
   const canEdit = isAdmin(ctx);
 
   if (!project) {
-    return gone(
+    return emptyState(
       "No such project",
       "It was deleted, or it belongs to another organisation. Its requests " +
         "stay in the usage report.",
@@ -176,7 +176,7 @@ export async function keyDetailView(ctx) {
   const canEdit = isAdmin(ctx);
 
   if (!key) {
-    return gone(
+    return emptyState(
       "No such key",
       "No key has this id. Revoked keys stay listed, so it was not revoked.",
     );
@@ -431,7 +431,7 @@ export async function userDetailView(ctx) {
   const user = (usersRes.data || []).find((u) => u.id === ctx.param);
 
   if (!user) {
-    return gone(
+    return emptyState(
       "No such user",
       "No user has this id, or they belong to another organisation.",
     );
