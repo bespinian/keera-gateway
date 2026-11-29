@@ -172,9 +172,6 @@ func (s *Server) streamRequests(ctx context.Context, w http.ResponseWriter,
 	h.Set("X-Accel-Buffering", "no")
 
 	rc := http.NewResponseController(w)
-	// The listener's write timeout is for small JSON answers; this response
-	// stays open as long as someone reads. A test recorder ignores this.
-	_ = rc.SetWriteDeadline(time.Time{})
 	w.WriteHeader(http.StatusOK)
 	_ = rc.Flush()
 

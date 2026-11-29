@@ -3,7 +3,6 @@ package control
 import (
 	"errors"
 	"net/http"
-	"time"
 
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/connect"
@@ -52,10 +51,6 @@ func (s *Server) playgroundChat(w http.ResponseWriter, r *http.Request, p *authn
 			"plan can use; choose another one")
 		return
 	}
-
-	// The listener's write timeout is for small JSON answers, and a streamed
-	// completion can take longer. A test recorder cannot lift it, which is fine.
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Time{})
 
 	r.Header.Set(connect.ClientHeader, playgroundClient(p, r.Header.Get(connect.ClientHeader)))
 	s.opts.Gateway.ServeChat(w, r, res)
