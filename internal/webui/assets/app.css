@@ -59,8 +59,6 @@
   --radius: 12px;
   --radius-sm: 8px;
   --radius-lg: 16px;
-  /* Scales the whole panel; viewport-height rules below divide by it. */
-  --ui-scale: 1.1;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
   --sans:
     -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto,
@@ -139,9 +137,6 @@
   display: none !important;
 }
 
-html {
-  zoom: var(--ui-scale);
-}
 html,
 body {
   height: 100%;
@@ -239,7 +234,7 @@ code,
 .shell {
   display: grid;
   grid-template-columns: 240px 1fr;
-  height: calc(100vh / var(--ui-scale));
+  height: 100vh;
   transition: grid-template-columns 0.14s ease;
 }
 
@@ -256,7 +251,7 @@ code,
   display: flex;
   flex-direction: column;
   gap: 4px;
-  height: calc(100vh / var(--ui-scale) - 16px);
+  height: calc(100vh - 16px);
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -306,7 +301,7 @@ code,
 }
 
 .nav-label,
-.menu-group {
+.menu-heading {
   padding: 14px 10px 6px;
   font-size: 11px;
   font-weight: 600;
@@ -2347,7 +2342,7 @@ button.pill:hover {
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   width: min(520px, 100%);
-  max-height: calc(88vh / var(--ui-scale));
+  max-height: 88vh;
   display: flex;
   flex-direction: column;
 }
@@ -2377,7 +2372,7 @@ button.pill:hover {
   gap: 10px;
 }
 .org-list {
-  max-height: calc(min(50vh, 420px) / var(--ui-scale));
+  max-height: min(50vh, 420px);
   overflow-y: auto;
   margin: 0 -6px;
 }
@@ -2468,10 +2463,10 @@ button.pill:hover {
   position: fixed;
   z-index: 150;
   min-width: 220px;
-  max-width: min(340px, calc(100vw / var(--ui-scale) - 16px));
+  max-width: min(340px, calc(100vw - 16px));
   /* A long list, such as many organisations, scrolls rather than running
      off the screen. */
-  max-height: calc(100dvh / var(--ui-scale) - 16px);
+  max-height: calc(100dvh - 16px);
   overflow-y: auto;
   padding: 5px;
   border: 1px solid var(--border-strong);
@@ -2481,6 +2476,9 @@ button.pill:hover {
   backdrop-filter: var(--blur);
   box-shadow: var(--shadow-lg);
   animation: rise 0.1s ease-out;
+}
+.menu-wide {
+  width: 300px;
 }
 .menu-item {
   display: flex;
@@ -2498,15 +2496,20 @@ button.pill:hover {
 }
 .menu-item:hover,
 .menu-item:focus-visible {
-  background: color-mix(in srgb, var(--text) 7%, transparent);
+  background: color-mix(in srgb, var(--text) 6%, transparent);
   outline: none;
   text-decoration: none;
 }
-.menu-item > svg {
+.menu-item > svg,
+.menu-check svg {
   flex: none;
   width: 16px;
   height: 16px;
   color: var(--muted);
+}
+.menu-icon-space {
+  flex: none;
+  width: 16px;
 }
 .menu-label {
   flex: 1;
@@ -2517,13 +2520,17 @@ button.pill:hover {
   font-size: 12px;
   color: var(--muted);
 }
+.menu-check svg {
+  display: block;
+  color: var(--accent);
+}
 .menu-sep {
   height: 1px;
   margin: 5px 4px;
   background: var(--border);
 }
-.menu-group {
-  padding: 7px 9px 3px;
+.menu-heading {
+  padding: 8px 9px 4px;
 }
 .menu-who {
   display: grid;
@@ -2533,9 +2540,10 @@ button.pill:hover {
 .menu-who span {
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .menu-who span {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -2547,7 +2555,7 @@ button.pill:hover {
 }
 
 .signin {
-  min-height: calc(100vh / var(--ui-scale));
+  min-height: 100vh;
   display: grid;
   place-items: center;
   padding: 24px;
@@ -2858,16 +2866,13 @@ button.pill:hover {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr);
   }
-  /* The drawer, off the left edge until opened. Its height is set like the
-     sidebar's, as the page is zoomed by --ui-scale and a viewport
-     unit is not. */
+  /* The drawer, off the left edge until opened. */
   .sidebar {
     position: fixed;
     top: 0;
     left: 0;
     z-index: 60;
     width: min(264px, 82vw);
-    height: calc(100vh / var(--ui-scale) - 16px);
     box-shadow: var(--shadow-lg);
     transform: translateX(calc(-100% - 16px));
     /* So the keyboard cannot tab into a closed drawer. */
@@ -2883,11 +2888,8 @@ button.pill:hover {
   .nav-scrim {
     display: block;
     position: fixed;
-    top: 0;
-    left: 0;
+    inset: 0;
     z-index: 50;
-    width: calc(100vw / var(--ui-scale));
-    height: calc(100vh / var(--ui-scale));
     background: var(--veil);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);

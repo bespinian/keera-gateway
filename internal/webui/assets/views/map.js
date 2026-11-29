@@ -419,15 +419,7 @@ function paint(ctx, canvas, tip, scene) {
     const holder = canvas.parentElement;
     const width = Math.max(MIN_WIDTH, Math.floor(holder.clientWidth) - 2);
     const height = layout(scene, width);
-    // Screen density times the panel's `html { zoom }`, which stretches a
-    // canvas and blurs its labels. Measured over reported width is that zoom.
-    const stretch = holder.clientWidth
-      ? holder.getBoundingClientRect().width / holder.clientWidth
-      : 1;
-    const scale = Math.min(
-      4,
-      Math.max(1, (window.devicePixelRatio || 1) * stretch),
-    );
+    const scale = Math.min(4, Math.max(1, window.devicePixelRatio || 1));
     // Resizing the canvas resizes the observed card, so skip when nothing
     // changed, or this loops.
     if (
@@ -585,12 +577,9 @@ function paint(ctx, canvas, tip, scene) {
 
   /* A click opens a box's screen; hovering shows more numbers. */
   function locate(e) {
-    // The pointer comes in zoomed pixels, the boxes in the canvas's own, so
-    // undo the panel's `html { zoom }`.
     const r = canvas.getBoundingClientRect();
-    const zoom = r.width / canvas.clientWidth || 1;
-    const x = (e.clientX - r.left) / zoom,
-      y = (e.clientY - r.top) / zoom;
+    const x = e.clientX - r.left,
+      y = e.clientY - r.top;
     for (const n of boxes(scene)) {
       if (x >= n.x && x <= n.x + n.w && y >= n.y && y <= n.y + n.h) return n;
     }

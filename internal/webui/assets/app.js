@@ -849,7 +849,7 @@ function accountMenu(anchor) {
       { separator: true },
       { label: "Sign out", icon: icons.signout, onClick: signOut },
     ],
-    { up: true },
+    { up: true, wide: true },
   );
 }
 
@@ -860,12 +860,12 @@ function orgItems() {
   if (!choices.length) return [];
   const { shown, more } = menuOrgs(choices, recentOrgs());
   return [
-    h("div", { class: "menu-group" }, "Organisation"),
+    { heading: "Organisation" },
     ...shown.map((o) => ({
       label: o.name,
       hint: o.invited ? "Invitation" : null,
-      icon: o.current ? icons.check : null,
-      current: o.current,
+      icon: icons.orgs,
+      checked: o.current,
       onClick: () => {
         if (!o.current) changeOrg(o.id);
       },

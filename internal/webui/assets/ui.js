@@ -306,14 +306,14 @@ export const icons = {
   more: "M5 12h.01M12 12h.01M19 12h.01",
   theme: "M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9z",
   check: "M20 6L9 17l-5-5",
-  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  search: "M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM21 21l-4.3-4.3",
   playground:
     "M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8z",
   // Keera Chat: two bubbles, a conversation, apart from the playground's one.
   chat: "M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2zM18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1",
-  // Keera Agents: a robot's head, for the agents it runs.
+  // Keera Agents: the robot it and Keera Chat give an agent by default.
   agents:
-    "M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM12 8V4M9 13h.01M15 13h.01M9 17h6",
+    "M12 2v3M8 5h8a3 3 0 0 1 3 3v7a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8a3 3 0 0 1 3-3zM9.5 10.5h.01M14.5 10.5h.01M9.5 14.5h5M2 10v4M22 10v4M9 18v3M15 18v3",
   send: "M22 2L11 13M22 2l-7 20-4-9-9-4z",
   stop: "M7 7h10v10H7z",
   trash:
@@ -1579,13 +1579,17 @@ let openMenu = null;
 
 /** menu opens a list of actions next to anchor. Each item is
  *  { label, icon, onClick, hint }, { label, icon, href } for a link in a new
- *  tab, a separator, or a node shown as it is. Items of one choice, such as
- *  organisations, each have current, true on the one chosen. */
-export function menu(anchor, items, { up = false } = {}) {
+ *  tab, { separator: true }, { heading }, or a node shown as it is. Items of
+ *  one choice, such as organisations, each have checked, true on the one
+ *  chosen. It looks the same as Keera Chat's; change them together. */
+export function menu(anchor, items, { up = false, wide = false } = {}) {
   // A second click on the anchor closes its menu.
   if (anchor.getAttribute("aria-expanded") === "true") return closeMenu();
   closeMenu();
-  const list = h("div", { class: "menu", role: "menu" });
+  const list = h("div", {
+    class: "menu" + (wide ? " menu-wide" : ""),
+    role: "menu",
+  });
   for (const item of items) {
     if (!item) continue;
     if (item instanceof Node) {
@@ -1596,14 +1600,18 @@ export function menu(anchor, items, { up = false } = {}) {
       list.append(h("div", { class: "menu-sep", role: "separator" }));
       continue;
     }
+    if (item.heading) {
+      list.append(h("div", { class: "menu-heading" }, item.heading));
+      continue;
+    }
     list.append(
       h(
         item.href ? "a" : "button",
         {
           class: "menu-item",
-          role: item.current === undefined ? "menuitem" : "menuitemradio",
+          role: item.checked === undefined ? "menuitem" : "menuitemradio",
           "aria-checked":
-            item.current === undefined ? null : String(item.current),
+            item.checked === undefined ? null : String(item.checked),
           type: item.href ? null : "button",
           href: item.href || null,
           target: item.href ? "_blank" : null,
@@ -1613,13 +1621,16 @@ export function menu(anchor, items, { up = false } = {}) {
             if (item.onClick) item.onClick(e);
           },
         },
-        icon(item.icon),
+        item.icon ? icon(item.icon) : h("span", { class: "menu-icon-space" }),
         h(
           "span",
           { class: "menu-label" },
           h("span", {}, item.label),
           item.hint ? h("span", { class: "menu-hint" }, item.hint) : null,
         ),
+        item.checked
+          ? h("span", { class: "menu-check" }, icon(icons.check))
+          : null,
       ),
     );
   }
@@ -1665,12 +1676,9 @@ function closeMenu() {
   }
 }
 
-/** place puts a floating element beside its anchor, on screen. The page is
- *  zoomed by --ui-scale: measurements come back zoomed, but top and left are
- *  zoomed again when set, so they are divided by the zoom first. */
+/** place puts a floating element beside its anchor, on screen. */
 function place(el, anchor, up) {
   const a = anchor.getBoundingClientRect();
-  const zoom = a.width / anchor.offsetWidth || 1;
   const m = el.getBoundingClientRect();
   const gap = 6;
   let top = up ? a.top - m.height - gap : a.bottom + gap;
@@ -1678,8 +1686,8 @@ function place(el, anchor, up) {
     top = a.top - m.height - gap;
   if (top < 8) top = 8;
   const left = Math.max(8, Math.min(a.left, window.innerWidth - m.width - 8));
-  el.style.top = top / zoom + "px";
-  el.style.left = left / zoom + "px";
+  el.style.top = top + "px";
+  el.style.left = left + "px";
 }
 
 // Every open dialog's close function. A dialog belongs to the screen it was
