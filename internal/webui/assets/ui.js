@@ -1853,13 +1853,15 @@ export function formModal({
 }
 
 /** confirm asks before something irreversible. A failure shows in the
- *  dialog. */
+ *  dialog. done and ctx work as in formModal. */
 export function confirm({
   title,
   body,
   confirmLabel = "Confirm",
   danger,
   onConfirm,
+  done,
+  ctx,
 }) {
   formModal({
     title,
@@ -1867,6 +1869,8 @@ export function confirm({
     submitLabel: confirmLabel,
     danger,
     submit: onConfirm,
+    done,
+    ctx,
   });
 }
 

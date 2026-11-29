@@ -4,7 +4,6 @@ import { api } from "../api.js";
 import {
   h,
   table,
-  modal,
   confirm,
   toast,
   money,
@@ -304,30 +303,15 @@ export function deleteProject(ctx, project, done = () => ctx.reload()) {
   const live = project.active_keys || 0;
   if (live) {
     const them = plural(live, "it", "them");
-    const close = modal({
+    confirm({
       title: `Delete ${project.name}?`,
-      body: h(
-        "div",
-        { class: "muted" },
+      body:
         `${live} ${plural(live, "key")} in this project ${plural(live, "is", "are")} ` +
-          "not revoked. Deleting the project would take " +
-          `${them} with it, and clients using ${them} would be refused. ` +
-          `Revoke ${them} first.`,
-      ),
-      actions: (dismiss) => [
-        h("button", { class: "btn", onClick: dismiss }, "Cancel"),
-        h(
-          "button",
-          {
-            class: "btn btn-primary",
-            onClick: () => {
-              close();
-              ctx.navigate("/keys");
-            },
-          },
-          "Go to API keys",
-        ),
-      ],
+        "not revoked. Deleting the project would take " +
+        `${them} with it, and clients using ${them} would be refused. ` +
+        `Revoke ${them} first.`,
+      confirmLabel: "Go to API keys",
+      onConfirm: () => ctx.navigate("/keys"),
     });
     return;
   }

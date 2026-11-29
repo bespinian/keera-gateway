@@ -13,6 +13,7 @@ import {
   toast,
   confirm,
   icon,
+  iconButton,
   icons,
   showError,
   brandMark,
@@ -273,26 +274,22 @@ function nameField(input) {
 }
 
 function removeButton(k, body, draw) {
-  return h(
-    "button",
-    {
-      class: "btn btn-sm btn-danger",
-      title: "Remove this passkey",
-      "aria-label": `Remove ${k.name}`,
-      onClick: () =>
-        confirm({
-          title: `Remove ${k.name}?`,
-          body,
-          confirmLabel: "Remove",
-          danger: true,
-          onConfirm: async () => {
-            await api.deletePasskey(k.id);
-            toast("Passkey removed", "good");
-            draw();
-          },
-        }),
-    },
-    icon(icons.trash),
+  return iconButton(
+    icons.trash,
+    "Remove this passkey",
+    () =>
+      confirm({
+        title: `Remove ${k.name}?`,
+        body,
+        confirmLabel: "Remove",
+        danger: true,
+        onConfirm: async () => {
+          await api.deletePasskey(k.id);
+          toast("Passkey removed", "good");
+          draw();
+        },
+      }),
+    { danger: true, label: `Remove ${k.name}` },
   );
 }
 

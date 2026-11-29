@@ -585,27 +585,11 @@ export async function openIssueKey(ctx) {
 // key given to the wrong person counts as theirs.
 function issueKey(ctx, projects, users, last = {}) {
   if (!projects.length) {
-    const close = modal({
+    confirm({
       title: "Create a project first",
-      body: h(
-        "div",
-        { class: "muted" },
-        "Every key is in a project, and this organisation has none.",
-      ),
-      actions: (dismiss) => [
-        h("button", { class: "btn", onClick: dismiss }, "Cancel"),
-        h(
-          "button",
-          {
-            class: "btn btn-primary",
-            onClick: () => {
-              close();
-              ctx.navigate("/projects");
-            },
-          },
-          "Go to projects",
-        ),
-      ],
+      body: "Every key is in a project, and this organisation has none.",
+      confirmLabel: "Go to projects",
+      onConfirm: () => ctx.navigate("/projects"),
     });
     return;
   }

@@ -11,6 +11,7 @@ import {
   icon,
   icons,
   iconButton,
+  busyButton,
   stat,
   pill,
   confirm,
@@ -434,11 +435,9 @@ async function creditSection(ctx) {
                   "You can save a card again the next time you add credit.",
                 confirmLabel: "Forget card",
                 danger: true,
-                onConfirm: async () => {
-                  await api.forgetCard(ctx.orgID);
-                  toast("Card forgotten", "good");
-                  ctx.reload();
-                },
+                onConfirm: () => api.forgetCard(ctx.orgID),
+                done: "Card forgotten",
+                ctx,
               }),
           },
           "Forget card",
@@ -456,30 +455,21 @@ async function creditSection(ctx) {
         )
       : null,
     operator
-      ? h(
-          "button",
+      ? busyButton(
           {
-            class: "btn",
             title: a.invoiced
               ? "Make this organisation pay in advance again"
               : "Let this organisation use the keys without credit, and bill it by invoice",
-            onClick: async (e) => {
-              const button = e.currentTarget;
-              button.disabled = true;
-              try {
-                await api.updateCredit(ctx.orgID, { invoiced: !a.invoiced });
-                toast(
-                  a.invoiced ? "Pays in advance again" : "Billed by invoice",
-                  "good",
-                );
-                ctx.reload();
-              } catch (ex) {
-                toast(ex.message, "bad");
-                button.disabled = false;
-              }
-            },
           },
           a.invoiced ? "Stop invoicing" : "Bill by invoice",
+          async () => {
+            await api.updateCredit(ctx.orgID, { invoiced: !a.invoiced });
+            toast(
+              a.invoiced ? "Pays in advance again" : "Billed by invoice",
+              "good",
+            );
+            ctx.reload();
+          },
         )
       : null,
   );
@@ -557,21 +547,14 @@ async function creditSection(ctx) {
         // Only PostFinance payments have a receipt, not grants.
         cell: (p) =>
           p.state === "paid" && p.transaction_id
-            ? iconButton(
-                icons.download,
-                "Download the receipt",
-                async (e) => {
-                  const button = e.currentTarget;
-                  button.disabled = true;
-                  try {
-                    await api.receipt(p.id);
-                  } catch (ex) {
-                    toast(ex.message, "bad");
-                  } finally {
-                    button.disabled = false;
-                  }
+            ? busyButton(
+                {
+                  class: "btn btn-quiet btn-sm",
+                  title: "Download the receipt",
+                  "aria-label": "Download the receipt",
                 },
-                { quiet: true },
+                icon(icons.download),
+                () => api.receipt(p.id),
               )
             : null,
       },
@@ -689,11 +672,9 @@ function chargesTable(ctx, charges, a) {
                         "no longer due. Its payments are kept.",
                       confirmLabel: "Remove charge",
                       danger: true,
-                      onConfirm: async () => {
-                        await api.deleteCharge(c.id);
-                        toast("Charge removed", "good");
-                        ctx.reload();
-                      },
+                      onConfirm: () => api.deleteCharge(c.id),
+                      done: "Charge removed",
+                      ctx,
                     }),
                   { quiet: true },
                 )

@@ -4,7 +4,6 @@ import { api } from "../api.js";
 import {
   h,
   table,
-  toast,
   confirm,
   pill,
   icon,
@@ -403,12 +402,10 @@ export function disablePerson(ctx, user) {
     ),
     confirmLabel: "Disable",
     danger: true,
-    onConfirm: async () => {
-      const res = await api.disableUser(user.id);
-      const keys = `${res.revoked_keys} ${plural(res.revoked_keys, "key")}`;
-      toast(`${user.email} disabled; ${keys} revoked`, "good");
-      ctx.reload();
-    },
+    onConfirm: () => api.disableUser(user.id),
+    done: (res) =>
+      `${user.email} disabled; ${res.revoked_keys} ${plural(res.revoked_keys, "key")} revoked`,
+    ctx,
   });
 }
 
@@ -464,10 +461,8 @@ export function enablePerson(ctx, user) {
       : "They can sign in again. Their old keys stay revoked, so they start " +
         "with none.",
     confirmLabel: "Enable",
-    onConfirm: async () => {
-      await api.enableUser(user.id);
-      toast(`${user.email} can sign in again`, "good");
-      ctx.reload();
-    },
+    onConfirm: () => api.enableUser(user.id),
+    done: `${user.email} can sign in again`,
+    ctx,
   });
 }
