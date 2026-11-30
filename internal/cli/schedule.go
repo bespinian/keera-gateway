@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"os"
 	"time"
 )
 
@@ -52,6 +53,8 @@ func scheduleCmd(ctx context.Context, args []string) error {
 		return r.delete(ctx, a)
 	case "preview":
 		return r.preview(ctx, a)
+	case "show":
+		return r.show(ctx, a)
 	default:
 		return r.list(ctx, a)
 	}
@@ -133,6 +136,38 @@ func printSchedules(w *table, withAgent bool, list ...scheduleEntry) {
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", s.Name, when, next, s.ID)
 		}
 	}
+}
+
+// show reads the schedule from the list, which has every field: Keera Agents
+// has no route for one schedule.
+func (r *scheduleRun) show(ctx context.Context, a *agents) error {
+	s, err := findSchedule(ctx, a, r.fs.Arg(0))
+	if err != nil {
+		return err
+	}
+	if r.asJSON {
+		return out(true, s, nil)
+	}
+	next := localTime(s.NextRunAt)
+	if !s.Enabled {
+		next = statusWord("disabled")
+	}
+	tw := newTable(os.Stdout)
+	show(tw, "name", s.Name)
+	show(tw, "id", s.ID)
+	show(tw, "agent", s.AgentName)
+	show(tw, "when", s.Description)
+	show(tw, "cron", s.Cron)
+	showIfSet(tw, "time zone", s.Timezone)
+	show(tw, "next run", next)
+	show(tw, "last run", localTime(s.LastRunAt))
+	show(tw, "runs as", dash(s.RequestedBy))
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	// After the table, as 'task show' does, so a prompt's tabs stay its own.
+	fmt.Printf("\n%s\n%s\n", style.head("Prompt:"), indent(s.Prompt, "  "))
+	return nil
 }
 
 // body is what create and set send: only the fields given.

@@ -133,6 +133,22 @@ func TestScheduleDisableOnlyTurnsItOff(t *testing.T) {
 	}
 }
 
+func TestScheduleShowPrintsTheWholePrompt(t *testing.T) {
+	newFakeAgents(t, map[string]any{
+		"GET /api/v1/schedules": map[string]any{"data": []map[string]any{{
+			"id": "sch_1", "name": "standup", "agent_name": "reports", "cron": "0 9 * * 1-5",
+			"description": "at 09:00, Monday to Friday", "enabled": true,
+			"prompt": "Read the board.\nSay what is blocked.",
+		}}},
+	})
+	out := capture(t, "schedule", "show", "standup")
+	for _, want := range []string{"reports", "0 9 * * 1-5", "at 09:00, Monday to Friday", "  Read the board.\n  Say what is blocked."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("does not show %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestTaskShowFollowsUntilItEnds(t *testing.T) {
 	old := pollEvery
 	pollEvery = time.Millisecond

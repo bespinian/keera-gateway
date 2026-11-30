@@ -1039,6 +1039,10 @@ var commands = []command{
 		subs: []subcommand{
 			{name: "list", summary: "the schedules and when each runs next", flags: []string{"agent", "json"}},
 			{
+				name: "show", args: "<schedule>", summary: "one schedule: its agent, when it runs and its prompt",
+				flags: []string{"json"},
+			},
+			{
 				name: "create", args: "<name>", summary: "create a schedule",
 				flags: []string{"agent", "cron", "timezone", "prompt", "json"},
 				prose: "The expression has five fields: minute, hour, day of the month, month and " +
