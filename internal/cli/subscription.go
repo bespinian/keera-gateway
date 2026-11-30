@@ -186,9 +186,9 @@ func planMachineKey(ctx context.Context, c *client, orgID string, me identity, p
 			which = " --subscription"
 		}
 		return keyStep{}, fmt.Errorf("you have no key to activate for this machine, "+
-			"and only an administrator can issue one; ask one to run: keera key create%s "+
-			"--pending --user %s --name \"%s's Claude Code\", then run this again",
-			which, me.Email, strings.Split(me.Email, "@")[0])
+			"and only an administrator can issue one; ask one to run: keera key create "+
+			"\"%s's Claude Code\"%s --pending --user %s, then run this again",
+			strings.Split(me.Email, "@")[0], which, me.Email)
 	}
 	return keyStep{issue: func(ctx context.Context, c *client) (createdKey, error) {
 		var created createdKey

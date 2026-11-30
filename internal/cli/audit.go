@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/bespinian/keera-gateway/internal/id"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -19,7 +21,7 @@ func auditCmd(ctx context.Context, args []string) error {
 	r := newCmdRun("audit", args)
 	fs := r.fs
 	action := fs.String("action", "", "only this action, such as key.revoke")
-	actor := fs.String("actor", "", "only what this person did, by email")
+	actor := fs.String("actor", "", "only what this person did, by email or id, or 'operator key'")
 	since := new(time.Duration)
 	// The same window as the panel's.
 	durationVar(fs, since, "since", 30*24*time.Hour, sinceUsage)
@@ -29,6 +31,14 @@ func auditCmd(ctx context.Context, args []string) error {
 	}
 	if *limit < 1 || *limit > auditMax {
 		return fmt.Errorf("--limit takes 1 to %d", auditMax)
+	}
+	// The log names a person by their email, so an id is looked up.
+	if id.HasPrefix(*actor, "user") {
+		u, err := findUser(ctx, r.c, r.org, *actor)
+		if err != nil {
+			return err
+		}
+		*actor = cmp.Or(u.Email, u.ID)
 	}
 	q, err := reportQuery(ctx, r.c, r.org, nil, *since, map[string]string{
 		"action": *action, "actor": *actor, "limit": strconv.Itoa(*limit),

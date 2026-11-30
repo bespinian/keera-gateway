@@ -34,12 +34,12 @@ type routerRun struct {
 	step         string
 	mode         string
 	model        string
-	destinations string
+	destinations stringList
 	fallback     string
 	noFallback   bool
 	prompt       string
 	header       string
-	values       string
+	values       stringList
 }
 
 func routerCmd(ctx context.Context, args []string) error {
@@ -59,7 +59,7 @@ func routerCmd(ctx context.Context, args []string) error {
 			"'fallback', 'latency' and 'least-busy' try the destinations until one answers, "+
 			"in the order written, fastest first, or emptiest first (default: instruction)")
 	fs.StringVar(&r.model, "model", "", "the model that makes the decision - a fast local one, or a decision model")
-	fs.StringVar(&r.destinations, "destinations", "",
+	fs.Var(&r.destinations, "destinations",
 		"comma-separated models the route step may choose between; on a fallback step, in the "+
 			"order to try them, on a latency or least-busy step, the order to break a tie in, "+
 			"and on a size step, each with its ceiling - 'keera-speed:4k,big'")
@@ -72,7 +72,7 @@ func routerCmd(ctx context.Context, args []string) error {
 		"refuse a request the route step cannot place, rather than sending it to a fallback")
 	fs.StringVar(&r.prompt, "prompt", "", "the instruction the deciding model is given; @path reads a file")
 	fs.StringVar(&r.header, "header", "", "the request header a header step chooses by, such as X-Keera-Route")
-	fs.StringVar(&r.values, "values", "",
+	fs.Var(&r.values, "values",
 		"which value of the header sends a request where - 'cheap=keera-speed,hard=keera-frontier'; "+
 			"without --destinations, these models and the fallback are the destinations")
 	r.reword("set", "file", "a JSON file with the new steps; without it the steps are kept")
@@ -268,8 +268,8 @@ func (r *routerRun) applyRoute(s *policy.Step) error {
 		}
 		s.Model = r.model
 	}
-	if r.destinations != "" {
-		aliases, ceilings, err := parseDestinations(r.destinations)
+	if len(r.destinations) > 0 {
+		aliases, ceilings, err := parseDestinations(r.destinations.String())
 		if err != nil {
 			return err
 		}
@@ -333,8 +333,8 @@ func (r *routerRun) applyHeader(s *policy.Step) error {
 		s.Header = r.header
 	}
 	var order []string
-	if r.values != "" {
-		values, dests, err := parseValues(r.values)
+	if len(r.values) > 0 {
+		values, dests, err := parseValues(r.values.String())
 		if err != nil {
 			return err
 		}
@@ -344,7 +344,7 @@ func (r *routerRun) applyHeader(s *policy.Step) error {
 			order = append(order, s.Values[v])
 		}
 	}
-	if r.destinations != "" || (r.values == "" && r.fallback == "" && !r.noFallback) {
+	if len(r.destinations) > 0 || (len(r.values) == 0 && r.fallback == "" && !r.noFallback) {
 		return nil
 	}
 	s.Destinations = nil

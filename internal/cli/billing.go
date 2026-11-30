@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 
@@ -220,6 +221,24 @@ func (r *billingRun) confirmForget(ctx context.Context, orgID string) error {
 		`word "forget"`, "forget", "the card was kept")
 }
 
+// confirmEnd asks for the charge's name, since ending one cannot be undone.
+func (r *billingRun) confirmEnd(ctx context.Context, id string) error {
+	// An operator's listing without an organisation holds every charge.
+	charges, err := list[store.RecurringCharge](ctx, r.c, "/v1/billing/charges")
+	if err != nil {
+		return err
+	}
+	i := slices.IndexFunc(charges, func(c store.RecurringCharge) bool { return c.ID == id })
+	if i < 0 {
+		return fmt.Errorf("no recurring charge %q (see: keera billing charges)", id)
+	}
+	c := charges[i]
+	return confirm(fmt.Sprintf("Ending %s for %s, %s every %s:", c.Name, c.OrgID,
+		policy.FormatMoney(c.AmountMicros), c.Every),
+		[]string{"  no further period is charged, and it cannot be started again"},
+		"charge's name", c.Name, "the charge goes on")
+}
+
 var errNoPayments = errors.New("this deployment takes no payments: nobody pays in advance " +
 	"(see https://docs.keera.ch/manage/billing/)")
 
@@ -411,6 +430,11 @@ func (r *billingRun) addCharge(ctx context.Context) error {
 }
 
 func (r *billingRun) endCharge(ctx context.Context) error {
+	if !r.yes {
+		if err := r.confirmEnd(ctx, r.fs.Arg(0)); err != nil {
+			return err
+		}
+	}
 	return doOut(ctx, r.c, "DELETE", "/v1/billing/charges/"+url.PathEscape(r.fs.Arg(0)), nil,
 		r.asJSON, func(w *table, _ map[string]any) {
 			_, _ = fmt.Fprintln(w, "The charge has ended: no further period is charged.")

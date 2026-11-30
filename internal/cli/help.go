@@ -282,13 +282,13 @@ var commands = []command{
 			"A key's secret is shown once, when it is activated. Nothing can print it again.",
 		subs: []subcommand{
 			{
-				name: "create", args: "[<name>]", summary: "issue an API key",
+				name: "create", args: "<name>", summary: "issue an API key",
 				flags: []string{
-					"project", "user", "no-user", "pending", "name", "expires",
+					"project", "user", "no-user", "pending", "expires",
 					"subscription", "json",
 				},
-				prose: "A name, as the argument or --name, is required. It says what the key is for. The panel, the " +
-					"reports and the audit log show it in place of the key.\n\n" +
+				prose: "The name says what the key is for. The panel, the reports and the audit " +
+					"log show it in place of the key.\n\n" +
 					"A key is activated when it is created, and its secret printed. With " +
 					"--pending it is left for the person it belongs to instead: it has no " +
 					"secret until it is activated, and only whoever activates it sees it.\n\n" +
@@ -297,8 +297,8 @@ var commands = []command{
 					"Only an administrator issues keys. A member activates, renames, rotates " +
 					"and revokes their own.",
 				examples: []string{
-					`keera key create --project payments --user ada@example.ch --name "Ada's laptop" --pending`,
-					`keera key create --no-user --name "CI pipeline"`,
+					`keera key create "Ada's laptop" --project payments --user ada@example.ch --pending`,
+					`keera key create "CI pipeline" --no-user`,
 				},
 			},
 			{
@@ -818,7 +818,7 @@ var commands = []command{
 			{
 				name: "end-charge", args: "<charge>",
 				summary: "stop a recurring charge (operators)",
-				flags:   []string{"json"},
+				flags:   []string{"yes", "json"},
 				prose: "No further period is charged, and one not paid yet is no longer due. " +
 					"Its payments are kept.",
 			},
@@ -1080,7 +1080,7 @@ var commands = []command{
 			{name: "list", summary: "your workspaces", flags: []string{"all", "json"}},
 			{
 				name: "create", args: "<name>", summary: "make a workspace",
-				flags: []string{"terminal", "vscode", "model", "cpu", "memory", "disk", "json"},
+				flags: []string{"terminal", "vscode", "model", "description", "cpu", "memory", "disk", "json"},
 				prose: "Without --terminal or --vscode it asks which. The model is only the one " +
 					"the coding agent starts with.",
 			},
@@ -1108,9 +1108,13 @@ var commands = []command{
 					"does, until Ctrl-C.",
 			},
 			{
-				name: "forward", args: "<name> <port> [<local-port>]",
+				name: "forward", args: "<name> <port>",
 				summary: "reach a port in the workspace from this machine, as for a dev server",
 				flags:   []string{"port"},
+				examples: []string{
+					"keera workspace forward api 3000             # a free port on this machine",
+					"keera workspace forward api 3000 --port 3000 # the same port here",
+				},
 			},
 			{
 				name: "logs", args: "<name>", summary: "what its machine printed, such as why it does not start",
@@ -1345,8 +1349,12 @@ func writeFlagLines(b *strings.Builder, fs *flag.FlagSet, names []string) {
 			continue
 		}
 		name, usage := flag.UnquoteUsage(f)
-		if _, ok := f.Value.(*durationFlag); ok {
+		// flag names a type of its own "value", which says nothing.
+		switch f.Value.(type) {
+		case *durationFlag:
 			name = "duration"
+		case *stringList:
+			name = "list"
 		}
 		left := "--" + f.Name
 		if name != "" {

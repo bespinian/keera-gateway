@@ -241,7 +241,7 @@ func TestUsageComesFromTheRegistry(t *testing.T) {
 		{[]string{"usage", "project"}, "usage: keera usage"},
 		{[]string{"guardrail", "show"}, "usage: keera guardrail show <scope> [<id>]"},
 		{[]string{"limit"}, "usage: keera limit <scope> [<id>]"},
-		{[]string{"key", "create", "a", "b"}, "usage: keera key create [<name>]"},
+		{[]string{"key", "create", "a", "b"}, "usage: keera key create <name>"},
 	} {
 		err := Run(t.Context(), tc.args)
 		if err == nil || !strings.Contains(err.Error(), tc.want) {

@@ -31,7 +31,7 @@ type modelFlags struct {
 	named          bool
 	describe       bool
 	capable        bool
-	capabilityList string
+	capabilityList stringList
 	maxContext     int
 	releaseDate    string
 	location       string
@@ -69,7 +69,7 @@ func registerModelFlags(fs *flag.FlagSet) *modelFlags {
 	fs.IntVar(&f.maxContext, "max-context-tokens", -1, "context window: advertised to clients, and a request that cannot fit is refused")
 	fs.StringVar(&f.releaseDate, "release-date", "",
 		"the day the model came out, as YYYY-MM-DD (a --provider model starts with that provider's own)")
-	fs.StringVar(&f.capabilityList, "capabilities", "",
+	fs.Var(&f.capabilityList, "capabilities",
 		"what a chat model can do beyond text, comma-separated: tools, for one that calls "+
 			"tools, vision, for one that reads images, and reasoning, for one that takes a "+
 			"reasoning effort (a --provider model starts with "+
@@ -161,7 +161,7 @@ func applyModelFlags(m catalog.Model, f *modelFlags) catalog.Model {
 	}
 	if f.capable {
 		m.Capabilities = []policy.Capability{}
-		for _, c := range splitList(f.capabilityList) {
+		for _, c := range f.capabilityList {
 			m.Capabilities = append(m.Capabilities, policy.Capability(c))
 		}
 	}

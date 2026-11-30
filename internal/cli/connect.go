@@ -309,7 +309,7 @@ func printConnect(c connect.Client, own *ownKey, models []policy.Model, base str
 		fmt.Fprintf(os.Stderr, "   Use the key %s. It was shown once, when it was activated.\n",
 			own.Name)
 	} else {
-		fmt.Fprintln(os.Stderr, "   Issue one with 'keera key create --user <email> --name <what for>',")
+		fmt.Fprintln(os.Stderr, "   Issue one with 'keera key create <what for> --user <email>',")
 		fmt.Fprintln(os.Stderr, "   or ask whoever administers this deployment for one.")
 	}
 

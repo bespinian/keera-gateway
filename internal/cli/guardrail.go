@@ -16,9 +16,9 @@ import (
 // guardrailFlags numbers use -1 for "not given" and 0 to clear; everything
 // else is cleared by its --no- flag.
 type guardrailFlags struct {
-	models         string
+	models         stringList
 	noModels       bool
-	locations      string
+	locations      stringList
 	noLocations    bool
 	requests       int64
 	tokens         int64
@@ -27,17 +27,17 @@ type guardrailFlags struct {
 	period         string
 	systemPrompt   string
 	noSystemPrompt bool
-	filters        string
+	filters        stringList
 	noFilters      bool
-	tools          string
+	tools          stringList
 	noTools        bool
 }
 
 func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 	f := &guardrailFlags{}
-	fs.StringVar(&f.models, "models", "", "comma-separated models this scope may use")
+	fs.Var(&f.models, "models", "comma-separated models this scope may use")
 	fs.BoolVar(&f.noModels, "no-models", false, "stop this scope limiting the models; an outer level still does")
-	fs.StringVar(&f.locations, "locations", "",
+	fs.Var(&f.locations, "locations",
 		"comma-separated places this scope's models may run, such as ch,onprem")
 	fs.BoolVar(&f.noLocations, "no-locations", false,
 		"stop this scope limiting where models run; an outer level still does")
@@ -51,10 +51,10 @@ func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 	fs.StringVar(&f.systemPrompt, "system-prompt", "",
 		"standing instruction sent ahead of every chat request; @path reads a file")
 	fs.BoolVar(&f.noSystemPrompt, "no-system-prompt", false, "remove this scope's system prompt")
-	fs.StringVar(&f.filters, "filters", "",
+	fs.Var(&f.filters, "filters",
 		"comma-separated filters every request through this scope passes through")
 	fs.BoolVar(&f.noFilters, "no-filters", false, "stop this scope applying any filter of its own")
-	fs.StringVar(&f.tools, "tools", "",
+	fs.Var(&f.tools, "tools",
 		"comma-separated MCP tools this scope may call: a server, or server/tool")
 	fs.BoolVar(&f.noTools, "no-tools", false, "stop this scope limiting the tools; an outer level still does")
 	return f
@@ -89,13 +89,13 @@ func (f *guardrailFlags) apply(lim *policy.Limits) error {
 }
 
 // setList treats an empty value as "not given".
-func setList(dst *[]string, v string, none bool) {
+func setList(dst *[]string, v stringList, none bool) {
 	switch {
 	case none:
 		*dst = nil
-	case v != "":
+	case len(v) > 0:
 		// Never nil, which would read as "no limit".
-		*dst = append([]string{}, splitList(v)...)
+		*dst = append([]string{}, v...)
 	}
 }
 

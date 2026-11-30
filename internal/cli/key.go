@@ -80,12 +80,7 @@ func keyCmd(ctx context.Context, args []string) error {
 }
 
 func (r *keyRun) create(ctx context.Context) error {
-	if r.fs.NArg() == 1 {
-		if r.name != "" {
-			return errors.New("give the name once: as the argument or with --name")
-		}
-		r.name = r.fs.Arg(0)
-	}
+	r.name = r.fs.Arg(0)
 	// Required, as in the panel: a key without a name cannot be told apart.
 	if strings.TrimSpace(r.name) == "" {
 		return errors.New("name the key after what it is for, such as: keera key create \"Ada's laptop\"")
@@ -486,5 +481,5 @@ func freshKeyHint(ctx context.Context, c *client, projectID, name string) string
 	if projectID != "" {
 		fresh += " --project " + projectID
 	}
-	return fmt.Sprintf("issue a fresh key with: %s --name %q", fresh, name)
+	return fmt.Sprintf("issue a fresh key with: %s %q", fresh, name)
 }

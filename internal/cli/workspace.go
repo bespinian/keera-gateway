@@ -50,9 +50,10 @@ func workspaceCmd(ctx context.Context, args []string) error {
 	fs.IntVar(&r.port, "port", 0, "the port on this machine; 0 picks a free one")
 	fs.BoolVar(&r.noBrowser, "no-browser", false, "do not open a browser; the address is printed either way")
 	fs.StringVar(&r.name, "name", "", "a new name")
-	fs.StringVar(&r.description, "description", "", "what it is for; empty clears it")
+	fs.StringVar(&r.description, "description", "", "what it is for, in a line; empty clears it")
 	fs.BoolVar(&r.follow, "follow", false, "keep printing what it prints next, until Ctrl-C")
 	r.reword("set", "model", "the model the coding agent starts with")
+	r.reword("create", "description", "what it is for, in a line")
 	if done, err := r.parse(); done {
 		return err
 	}
@@ -244,6 +245,9 @@ func (r *workspaceRun) create(ctx context.Context, a *agents) error {
 	if r.model != "" {
 		body["model"] = r.model
 	}
+	if r.description != "" {
+		body["description"] = r.description
+	}
 	if r.cpu != "" || r.memory != "" || r.disk != "" {
 		body["class"] = map[string]string{"cpu": r.cpu, "memory": r.memory, "disk": r.disk}
 	}
@@ -313,15 +317,7 @@ func (r *workspaceRun) forward(ctx context.Context, a *agents) error {
 	if n, err := strconv.Atoi(remote); err != nil || n < 1 || n > 65535 {
 		return fmt.Errorf("%q is not a port; give a number, such as 3000", remote)
 	}
-	local := r.port
-	if arg := r.fs.Arg(2); arg != "" {
-		n, err := strconv.Atoi(arg)
-		if err != nil || n < 0 || n > 65535 {
-			return fmt.Errorf("%q is not a port on this machine", arg)
-		}
-		local = n
-	}
-	return listen(ctx, a, name, remote, local, func(addr string) {
+	return listen(ctx, a, name, remote, r.port, func(addr string) {
 		fmt.Fprintf(os.Stderr, "Port %s of %s is at %s\nCtrl-C ends it.\n", remote, name, styleErr.cmd(addr))
 	})
 }

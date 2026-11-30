@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -405,7 +406,7 @@ func TestKeyCreateAttributesAPersonByEmail(t *testing.T) {
 		"POST /v1/keys": map[string]any{"id": "key_1", "key": "sk-keera-secret"},
 	})
 
-	if err := keyCmd(t.Context(), []string{"create", "--user", "alice@example.com", "--name", "laptop"}); err != nil {
+	if err := keyCmd(t.Context(), []string{"create", "laptop", "--user", "alice@example.com"}); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.request("POST", "/v1/keys").body["user_id"]; got != "user_1" {
@@ -1639,7 +1640,7 @@ func TestRefusedBeforeAnyCall(t *testing.T) {
 		{"model enable with --provider", []string{"model", "enable", "keera-speed", "--provider", "openai"}, "does not take --provider"},
 		// Only the gateway's configuration grants the operator role.
 		{"the operator role", []string{"user", "role", "alice@example.com", "operator"}, "KEERA_OPERATORS"},
-		{"key create named twice", []string{"key", "create", "laptop", "--name", "phone"}, "name once"},
+		{"key create with --name", []string{"key", "create", "laptop", "--name", "phone"}, "does not take --name"},
 		{"a filter mode that does not exist", []string{"filter", "add", "a", "--mode", "redact"}, "--mode"},
 		{"filter --shadow and --no-shadow", []string{"filter", "set", "redact-secrets", "--shadow", "--no-shadow"}, "opposites"},
 		{"model --api-key and --no-api-key", []string{"model", "set", "m", "--api-key", "sk-1", "--no-api-key"}, "opposites"},
@@ -1925,6 +1926,31 @@ func stdin(t *testing.T, text string) {
 	t.Cleanup(func() { os.Stdin = old; _ = r.Close() })
 }
 
+// Every list flag may be repeated, as well as take commas: a repeat that
+// silently kept only the last would drop models from an allow-list.
+func TestGuardrailListFlagsAddUp(t *testing.T) {
+	quiet(t)
+	f := newFakeControl(t, map[string]any{
+		"GET /v1/guardrails/org/org_1": map[string]any{},
+		"PUT /v1/guardrails/org/org_1": map[string]any{},
+	})
+	if err := Run(t.Context(), []string{
+		"guardrail", "set", "org", "org_1",
+		"--models", "keera-speed", "--models", "keera-frontier, keera-large",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got := f.request("PUT", "/v1/guardrails/org/org_1").body["allowed_models"]
+	if fmt.Sprint(got) != "[keera-speed keera-frontier keera-large]" {
+		t.Errorf("allowed_models = %v, want all three", got)
+	}
+	fs := flag.NewFlagSet("guardrail", flag.ContinueOnError)
+	registerGuardrailFlags(fs)
+	if help := helpText(fs, "guardrail", "set"); !strings.Contains(help, "--models list") {
+		t.Errorf("the help does not call --models a list:\n%s", help)
+	}
+}
+
 // --no- flags clear, so no word is reserved that a model could be called.
 func TestGuardrailClearsWithNoFlags(t *testing.T) {
 	quiet(t)
@@ -2074,6 +2100,10 @@ func TestBillingChargeNamesTheOrganisationAndThePeriod(t *testing.T) {
 			"amount_micros": 2_000_000_000, "every": "month", "starts_on": "2027-01-01",
 		},
 		"DELETE /v1/billing/charges/charge_1": map[string]any{"id": "charge_1", "deleted": true},
+		"GET /v1/billing/charges": map[string]any{"data": []map[string]any{{
+			"id": "charge_1", "org_id": "org_1", "name": "Dedicated model",
+			"amount_micros": 2_000_000_000, "every": "month",
+		}}},
 	})
 	if err := Run(t.Context(), []string{
 		"billing", "charge", "--name", "Dedicated model",
@@ -2092,6 +2122,12 @@ func TestBillingChargeNamesTheOrganisationAndThePeriod(t *testing.T) {
 		body["every"] != "month" || body["starts_on"] != "2027-01-01" || body["name"] != "Dedicated model" {
 		t.Errorf("body = %v", body)
 	}
+	// Ending a charge cannot be undone, so it asks for the charge's name.
+	stdin(t, "Support\n")
+	if err := Run(t.Context(), []string{"billing", "end-charge", "charge_1"}); err == nil {
+		t.Error("a charge was ended on the wrong name")
+	}
+	stdin(t, "Dedicated model\n")
 	if err := Run(t.Context(), []string{"billing", "end-charge", "charge_1"}); err != nil {
 		t.Fatal(err)
 	}

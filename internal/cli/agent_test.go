@@ -191,6 +191,21 @@ func TestAuditAsksForTheWindowAndTheFilters(t *testing.T) {
 	}
 }
 
+// The log names people by email, so --actor takes an id as --user does elsewhere.
+func TestAuditLooksUpAnActorById(t *testing.T) {
+	f := newFakeControl(t, map[string]any{
+		"GET /v1/audit": map[string]any{"data": []map[string]any{}},
+		"GET /v1/users": map[string]any{"data": []map[string]any{
+			{"id": "user_06c1k2rt8g3m4n5p6q7r8s9t0v", "email": "ada@example.ch"},
+		}},
+	})
+	t.Setenv("KEERA_ORG", "org_1")
+	capture(t, "audit", "--actor", "user_06c1k2rt8g3m4n5p6q7r8s9t0v")
+	if q := f.request("GET", "/v1/audit").query; !strings.Contains(q, "actor=ada%40example.ch") {
+		t.Errorf("the query %q does not name ada@example.ch", q)
+	}
+}
+
 func TestAuditRefusesALimitTheServerWouldCut(t *testing.T) {
 	f := newFakeControl(t, map[string]any{})
 	if err := Run(t.Context(), []string{"audit", "--limit", "9000"}); err == nil {

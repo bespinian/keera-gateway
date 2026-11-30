@@ -287,7 +287,7 @@ func (s *Server) checkTenancy(ctx context.Context, d *Diagnosis, orgID string, p
 	case setup.Keys == 0:
 		d.add(area, "API keys", VerdictWarn, "no key has been issued, so nothing can call this "+
 			"deployment yet",
-			"issue one with '"+orgEnv(p, orgID)+"keera key create --project <project> --name <what for>'")
+			"issue one with '"+orgEnv(p, orgID)+"keera key create <what for> --project <project>'")
 	default:
 		d.add(area, "API keys", VerdictOK, fmt.Sprintf("%d active", setup.Keys), "")
 	}

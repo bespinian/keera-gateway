@@ -34,6 +34,7 @@ func agentCmd(ctx context.Context, args []string) error {
 	fs.StringVar(&r.model, "model", "", "the model it works with; 'keera model list' has them")
 	r.reword("create", "model", "the model it works with; 'keera model list' has them (required)")
 	fs.StringVar(&r.description, "description", "", "what it is for, in a line; empty clears it")
+	r.reword("create", "description", "what it is for, in a line")
 	fs.StringVar(&r.instructions, "instructions", "",
 		"how it should work, such as its role and rules; @file reads a file")
 	fs.Var(&r.tools, "tools", "its own tools, from shell, files, memory and web; replaces the list")
