@@ -888,7 +888,7 @@ var commands = []command{
 		flags:   []string{"action", "actor", "since", "limit", "json"},
 		prose: "Every change made in the panel, with this command or through the API, and " +
 			"every sign-in. Administrators read their organisation's; operators every one, " +
-			"or one with --org. --json has each entry's detail whole.",
+			"or the one 'org switch' or KEERA_ORG chose. --json has each entry's detail whole.",
 		examples: []string{
 			"keera audit",
 			"keera audit --action key.revoke --since 90d",

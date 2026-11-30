@@ -197,7 +197,7 @@ func findNamed[T any](ctx context.Context, c *client, org, given, path, noun, cm
 	}
 	e, err := pickOne(entries, given, noun, cmd+" list", idName)
 	if errors.Is(err, errNotFound) {
-		// Says which organisation was searched, which --org may not have.
+		// Says which organisation was searched, which the command line may not show.
 		return zero, notFound(noun, given, orgID, cmd)
 	}
 	return e, err
