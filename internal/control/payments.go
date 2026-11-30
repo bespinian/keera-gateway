@@ -301,7 +301,7 @@ func (s *Server) payOnPage(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 	if err != nil {
 		s.log.Error("starting a payment failed", "payment", pm.ID, "error", err)
-		_ = s.settleFailed(r.Context(), pm, "PostFinance Checkout could not start the payment", false)
+		s.settleFailed(r.Context(), pm, "PostFinance Checkout could not start the payment", false)
 		httpx.WriteError(w, http.StatusBadGateway, "server_error", "payment_unavailable",
 			"PostFinance Checkout could not start the payment; nothing was charged. Try again in a moment")
 		return
@@ -677,7 +677,7 @@ func (s *Server) chargeCard(ctx context.Context, pm store.Payment, token int64) 
 	if err != nil {
 		s.log.Warn("a charge of a saved card could not start; it is tried again",
 			"org_id", pm.OrgID, "kind", pm.Kind, "error", err)
-		_ = s.settleFailed(ctx, pm, "PostFinance Checkout could not be reached", true)
+		s.settleFailed(ctx, pm, "PostFinance Checkout could not be reached", true)
 		return
 	}
 	s.charge(ctx, pm, tx.ID)
@@ -692,9 +692,7 @@ func (s *Server) charge(ctx context.Context, pm store.Payment, txID int64) {
 		// nothing was charged, and the next round tries again.
 		s.log.Warn("PostFinance turned a charge of a saved card away; it is tried again",
 			"org_id", pm.OrgID, "kind", pm.Kind, "error", err)
-		if err := s.settleFailed(ctx, pm, "PostFinance Checkout turned the charge away", true); err != nil {
-			s.log.Warn("settling a charge of a saved card failed", "payment", pm.ID, "error", err)
-		}
+		s.settleFailed(ctx, pm, "PostFinance Checkout turned the charge away", true)
 		return
 	}
 	if refused, ok := errors.AsType[*payment.Error](err); ok && refused.Refused() {
@@ -702,9 +700,7 @@ func (s *Server) charge(ctx context.Context, pm store.Payment, txID int64) {
 		// charged, and trying again would be refused again.
 		s.log.Warn("PostFinance refused to charge a saved card", "org_id", pm.OrgID,
 			"kind", pm.Kind, "error", err)
-		if err := s.settleFailed(ctx, pm, "PostFinance refused to charge the saved card", false); err != nil {
-			s.log.Warn("settling a charge of a saved card failed", "payment", pm.ID, "error", err)
-		}
+		s.settleFailed(ctx, pm, "PostFinance refused to charge the saved card", false)
 		return
 	}
 	if err != nil {
@@ -742,7 +738,7 @@ func (s *Server) settlePending(ctx context.Context, now time.Time) {
 		age := now.Sub(pm.CreatedAt)
 		if pm.TransactionID == 0 {
 			if age > unstarted {
-				_ = s.settleFailed(ctx, pm, "the payment was interrupted before it started", true)
+				s.settleFailed(ctx, pm, "the payment was interrupted before it started", true)
 			}
 			continue
 		}
@@ -761,10 +757,8 @@ func (s *Server) settlePending(ctx context.Context, now time.Time) {
 			s.log.Error("a charge of a saved card has not ended after a day; no other is tried "+
 				"until an administrator acts", "payment", pm.ID, "kind", pm.Kind,
 				"transaction", tx.ID, "state", tx.State)
-			if err := s.settleFailed(ctx, pm, "it did not end within a day; look up "+
-				"transaction "+strconv.FormatInt(tx.ID, 10)+" in PostFinance Checkout", false); err != nil {
-				s.log.Warn("settling a payment failed", "payment", pm.ID, "error", err)
-			}
+			s.settleFailed(ctx, pm, "it did not end within a day; look up "+
+				"transaction "+strconv.FormatInt(tx.ID, 10)+" in PostFinance Checkout", false)
 			continue
 		}
 		if err := s.settleWith(ctx, pm, tx); err != nil {
@@ -776,14 +770,18 @@ func (s *Server) settlePending(ctx context.Context, now time.Time) {
 // settleFailed ends a payment as failed. A failed charge of a saved card stops
 // the next until someone acts, unless retry says the card was not at fault.
 // The balance stays as it was, but a recurring charge the card could not pay
-// stops the organisation, so the gateway reads that again.
-func (s *Server) settleFailed(ctx context.Context, pm store.Payment, note string, retry bool) error {
+// stops the organisation, so the gateway reads that again. It logs its own
+// failure, as no caller can do more about it.
+func (s *Server) settleFailed(ctx context.Context, pm store.Payment, note string, retry bool) {
 	done, err := s.st.Settle(ctx, pm.ID, store.Settlement{Note: note, Retry: retry})
-	if err == nil && done.Ended {
+	if err != nil {
+		s.log.Warn("a failed payment could not be saved", "payment", pm.ID, "error", err)
+		return
+	}
+	if done.Ended {
 		s.auditPayment(ctx, done.Payment)
 		if pm.Kind == store.PaymentCharge {
 			s.refreshCredit(ctx)
 		}
 	}
-	return err
 }
