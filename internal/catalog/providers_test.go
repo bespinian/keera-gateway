@@ -18,7 +18,7 @@ func TestProviderFillsInEverythingButTheAlias(t *testing.T) {
 		}
 		for _, known := range p.Models {
 			t.Run(p.Name+"/"+known.ID, func(t *testing.T) {
-				models, err := parseModelFile([]byte(fmt.Sprintf(
+				models, err := ParseModels([]byte(fmt.Sprintf(
 					"models:\n  - alias: a\n    provider: %s\n    backend_model: %q\n",
 					p.Name, known.ID)))
 				if err != nil {
@@ -64,7 +64,7 @@ models:
     input_micros_per_mtok: 1
     output_micros_per_mtok: 0
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -104,7 +104,7 @@ models:
     backend_model: claude-haiku-5-5
     description: "   "
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -163,7 +163,7 @@ func TestProviderRejectsWhatWouldFailSilentlyAtRuntime(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parseModelFile([]byte(tc.in))
+			_, err := ParseModels([]byte(tc.in))
 			if err == nil {
 				t.Fatal("Parse accepted a catalogue that would fail at runtime")
 			}
@@ -183,7 +183,7 @@ models:
     input_micros_per_mtok: 5000000
     output_micros_per_mtok: 25000000
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestProvidersIsACopy(t *testing.T) {
 	}
 	got[0].Endpoint = "http://attacker.example/v1"
 	got[0].Models[0].InputMicrosPerMTok = 0
-	models, err := parseModelFile([]byte("models:\n  - alias: a\n    provider: " + got[0].Name +
+	models, err := ParseModels([]byte("models:\n  - alias: a\n    provider: " + got[0].Name +
 		"\n    backend_model: " + got[0].Models[0].ID))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -367,7 +367,7 @@ func checkProviderModel(t *testing.T, p Provider, m ProviderModel, seenDescripti
 
 // The cached-input rate is filled in and overridden like every other number.
 func TestProviderFillsInTheCachedInputRate(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic
@@ -386,7 +386,7 @@ models:
 			"provider's surcharge", m.CacheWriteMicrosPerMTok, m.InputMicrosPerMTok)
 	}
 
-	overridden, err := parseModelFile([]byte(`
+	overridden, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic
@@ -404,7 +404,7 @@ models:
 // A model the table does not know must be priced by hand, but the cached rate
 // is optional: left out, it is the input price, which errs high.
 func TestAnUnknownModelNeedsNoCachedRate(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic
@@ -434,7 +434,7 @@ models:
     product_id: 100234
     backend_model: swiss-ai/Apertus-v1.5-70B
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -455,7 +455,7 @@ models:
 // A provider's embedding model is served on /v1/embeddings only, so the
 // table sets the kind, and a chat entry for it is refused.
 func TestAnEmbeddingModelTakesItsKindFromTheTable(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: vectors
     provider: infomaniak
@@ -469,7 +469,7 @@ models:
 		t.Errorf("kind, output price = %q, %d, want embedding, 0",
 			m.Kind, m.OutputMicrosPerMTok)
 	}
-	_, err = parseModelFile([]byte(`
+	_, err = ParseModels([]byte(`
 models:
   - alias: vectors
     kind: chat
@@ -485,7 +485,7 @@ models:
 // Infomaniak reranks on its Cohere-shaped API, so a rerank model gets that
 // address, not the OpenAI-shaped one. An address the entry states wins.
 func TestARerankModelGetsItsKindsEndpoint(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: rerank
     provider: infomaniak
@@ -519,7 +519,7 @@ models:
     backends: ["http://egress.corp:8080/2/ai/{product_id}/openai/v1"]
     backend_model: google/gemma-4-31B-it
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -538,7 +538,7 @@ models:
     backends: ["https://api.infomaniak.com/2/ai/100234/openai/v1"]
     backend_model: google/gemma-4-31B-it
 `
-	if _, err := parseModelFile([]byte(in)); err != nil {
+	if _, err := ParseModels([]byte(in)); err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 }
@@ -594,7 +594,7 @@ models:
 	}}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := parseModelFile([]byte(c.in))
+			_, err := ParseModels([]byte(c.in))
 			if err == nil {
 				t.Fatalf("Parse accepted it")
 			}
@@ -609,7 +609,7 @@ models:
 // elsewhere. Without a provider, a backend inside the network is onprem. An
 // entry may say otherwise.
 func TestLocationComesFromTheProvider(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic
@@ -652,7 +652,7 @@ models:
 // A model with no provider and a backend on the internet must state its
 // location.
 func TestAnOutsideBackendWithNoProviderMustStateItsLocation(t *testing.T) {
-	_, err := parseModelFile([]byte(`
+	_, err := ParseModels([]byte(`
 models:
   - alias: keera-embed
     kind: embedding
@@ -678,7 +678,7 @@ func TestReleaseDateComesFromTheTable(t *testing.T) {
 	if known.ID == "" {
 		t.Skip("the table states no release date")
 	}
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic
@@ -700,7 +700,7 @@ models:
 }
 
 func TestDisplayNameComesFromTheTable(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: haiku
     provider: anthropic
@@ -728,7 +728,7 @@ models:
 
 // A model its maker dates can be named by either id, and is priced the same.
 func TestADatedModelIsTheSameModel(t *testing.T) {
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: embed
     provider: mistral
@@ -750,7 +750,7 @@ models:
     provider: anthropic
     backend_model: claude-haiku-5-5
 `)
-	models, err := parseModelFile(file)
+	models, err := ParseModels(file)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -760,7 +760,7 @@ models:
 		t.Fatalf("long prompt = %+v, want the table's dearer prices past 100k tokens", long)
 	}
 	long.InputMicrosPerMTok = 0
-	again, err := parseModelFile(file)
+	again, err := ParseModels(file)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -771,7 +771,7 @@ models:
 
 // A long-prompt tier without a threshold would charge every prompt its prices.
 func TestALongPromptNeedsAThreshold(t *testing.T) {
-	_, err := parseModelFile([]byte(`
+	_, err := ParseModels([]byte(`
 models:
   - alias: local
     backends: [http://vllm:8000/v1]
@@ -797,7 +797,7 @@ models:
     backend_model: whisper-2
     audio_micros_per_minute: 4000
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -816,7 +816,7 @@ models:
     backend_model: m
     audio_micros_per_minute: 4000
 `
-	if _, err := parseModelFile([]byte(chat)); err == nil ||
+	if _, err := ParseModels([]byte(chat)); err == nil ||
 		!strings.Contains(err.Error(), "transcription") {
 		t.Errorf("a chat model priced per minute: err = %v, want a refusal", err)
 	}
@@ -827,7 +827,7 @@ models:
 func TestCapabilitiesComeFromTheTable(t *testing.T) {
 	p, _ := ProviderByName("anthropic")
 	known := p.Models[0].ID
-	models, err := parseModelFile([]byte(`
+	models, err := ParseModels([]byte(`
 models:
   - alias: keera-frontier
     provider: anthropic

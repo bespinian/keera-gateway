@@ -26,7 +26,7 @@ models:
     backend_model: old
     disabled: true
 `
-	models, err := parseModelFile([]byte(in))
+	models, err := ParseModels([]byte(in))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
@@ -129,7 +129,7 @@ func TestParseRejectsWhatWouldFailSilentlyAtRuntime(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parseModelFile([]byte(tc.in))
+			_, err := ParseModels([]byte(tc.in))
 			if err == nil {
 				t.Fatal("Parse accepted a catalogue that would fail at runtime")
 			}
@@ -142,7 +142,7 @@ func TestParseRejectsWhatWouldFailSilentlyAtRuntime(t *testing.T) {
 
 // An unknown field is refused, so it is not mistaken for a working setting.
 func TestAnUnknownFieldIsRefused(t *testing.T) {
-	_, err := parseModelFile([]byte(`
+	_, err := ParseModels([]byte(`
 models:
   - alias: fast
     backends: [http://vllm:8000/v1]
@@ -152,7 +152,7 @@ models:
 	if err == nil || !strings.Contains(err.Error(), "api_key_env") {
 		t.Errorf("a model with an unknown field: err = %v, want it named", err)
 	}
-	if _, err := parseModelFile([]byte("")); err == nil || !strings.Contains(err.Error(), "no models") {
+	if _, err := ParseModels([]byte("")); err == nil || !strings.Contains(err.Error(), "no models") {
 		t.Errorf("an empty file: err = %v, want 'declares no models'", err)
 	}
 }

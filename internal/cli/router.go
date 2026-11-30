@@ -50,7 +50,7 @@ func routerCmd(ctx context.Context, args []string) error {
 		"a JSON file with the steps: the first step, or a whole router with 'start'; - reads stdin")
 	fs.StringVar(&r.displayName, "display-name", "",
 		"the router's name for people; clients still name the alias")
-	fs.StringVar(&r.description, "description", "", "what this router is for, for whoever reads the list")
+	fs.StringVar(&r.description, "description", "", "what the router is for, in a sentence")
 	fs.StringVar(&r.step, "step", "",
 		"the id of the route step to change; needed only when there is more than one")
 	fs.StringVar(&r.mode, "mode", "",
@@ -70,14 +70,14 @@ func routerCmd(ctx context.Context, args []string) error {
 			"destination; must be one of the destinations")
 	fs.BoolVar(&r.noFallback, "no-fallback", false,
 		"refuse a request the route step cannot place, rather than sending it to a fallback")
-	fs.StringVar(&r.prompt, "prompt", "", "the instruction the deciding model is given; @path reads a file")
+	fs.StringVar(&r.prompt, "prompt", "", "the instruction the deciding model is given; @path reads a file and @- reads stdin")
 	fs.StringVar(&r.header, "header", "", "the request header a header step chooses by, such as X-Keera-Route")
 	fs.Var(&r.values, "values",
 		"which value of the header sends a request where - 'cheap=keera-speed,hard=keera-frontier'; "+
 			"without --destinations, these models and the fallback are the destinations")
 	r.reword("set", "file", "a JSON file with the new steps; without it the steps are kept")
 	r.reword("set", "display-name", "the router's name for people; an empty one clears it")
-	r.reword("set", "description", "what this router is for; an empty one clears it")
+	r.reword("set", "description", "what the router is for, in a sentence; an empty one clears it")
 	r.reword("check", "step", "check only the route step with this id")
 	r.reword("try", "step", "try only the route step with this id")
 

@@ -51,7 +51,7 @@ func keyCmd(ctx context.Context, args []string) error {
 		"a key that belongs to nobody, such as a pipeline's")
 	fs.BoolVar(&r.pending, "pending", false,
 		"leave the key for the person it belongs to to activate; no secret is printed now")
-	fs.StringVar(&r.name, "name", "", "what this key is called; what it is for, in a few words")
+	fs.StringVar(&r.name, "name", "", "the key's new name, saying what it is for in a few words")
 	fs.StringVar(&r.expires, "expires", "",
 		"how long the key lasts, such as 90d, the last day it works, such as 2026-12-31, "+
 			"or 'never'. A new key lasts 90 days unless told otherwise")

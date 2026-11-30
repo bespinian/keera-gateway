@@ -49,11 +49,11 @@ func workspaceCmd(ctx context.Context, args []string) error {
 	fs.BoolVar(&r.all, "all", false, "every workspace in the organisation, for an administrator")
 	fs.IntVar(&r.port, "port", 0, "the port on this machine; 0 picks a free one")
 	fs.BoolVar(&r.noBrowser, "no-browser", false, "do not open a browser; the address is printed either way")
-	fs.StringVar(&r.name, "name", "", "a new name")
-	fs.StringVar(&r.description, "description", "", "what it is for, in a line; empty clears it")
+	fs.StringVar(&r.name, "name", "", "the workspace's new name")
+	fs.StringVar(&r.description, "description", "", "what the workspace is for, in a sentence; an empty one clears it")
 	fs.BoolVar(&r.follow, "follow", false, "keep printing what it prints next, until Ctrl-C")
 	r.reword("set", "model", "the model the coding agent starts with")
-	r.reword("create", "description", "what it is for, in a line")
+	r.reword("create", "description", "what the workspace is for, in a sentence")
 	if done, err := r.parse(); done {
 		return err
 	}
@@ -515,7 +515,7 @@ func (r *workspaceRun) configureSSH(ctx context.Context, a *agents) error {
 		return err
 	}
 	fmt.Printf("Wrote the workspaces' entry in %s, and added %s.pub to your keys.\n"+
-		"Reach a workspace with:\n\n  ssh <name>%s\n", path, key, sshHostSuffix)
+		"Reach a workspace with:\n\n  ssh <workspace>%s\n", path, key, sshHostSuffix)
 	return nil
 }
 

@@ -49,7 +49,7 @@ func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 	fs.StringVar(&f.period, "period", "",
 		"which budget to set, by when it resets: day or month (default month)")
 	fs.StringVar(&f.systemPrompt, "system-prompt", "",
-		"standing instruction sent ahead of every chat request; @path reads a file")
+		"standing instruction sent ahead of every chat request; @path reads a file and @- reads stdin")
 	fs.BoolVar(&f.noSystemPrompt, "no-system-prompt", false, "remove this scope's system prompt")
 	fs.Var(&f.filters, "filters",
 		"comma-separated filters every request through this scope passes through")

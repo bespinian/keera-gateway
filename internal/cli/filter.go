@@ -39,12 +39,12 @@ func filterCmd(ctx context.Context, args []string) error {
 	fs.BoolVar(&r.noShadow, "no-shadow", false, "act on what the filter answers")
 	r.reword("add", "shadow", "start in shadow: run the filter and enforce nothing until "+
 		"'set --no-shadow'; what it would have done is recorded")
-	fs.StringVar(&r.prompt, "prompt", "", "the instruction its model is given; @path reads a file")
+	fs.StringVar(&r.prompt, "prompt", "", "the instruction its model is given; @path reads a file and @- reads stdin")
 	fs.StringVar(&r.rules, "rules", "",
 		"a pattern filter's rules, one per line: an expression, '=>', then what each match "+
-			"becomes - or 'REFUSE: why' to drop the request. @path reads a file")
-	fs.StringVar(&r.description, "description", "", "what this filter is for, for whoever reads the list")
-	r.reword("set", "description", "what this filter is for, for whoever reads the list; an empty one clears it")
+			"becomes - or 'REFUSE: why' to drop the request. @path reads a file and @- reads stdin")
+	fs.StringVar(&r.description, "description", "", "what the filter is for, in a sentence")
+	r.reword("set", "description", "what the filter is for, in a sentence; an empty one clears it")
 
 	if done, err := r.parse(); done {
 		return err

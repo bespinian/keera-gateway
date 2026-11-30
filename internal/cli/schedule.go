@@ -22,12 +22,12 @@ func scheduleCmd(ctx context.Context, args []string) error {
 	fs.StringVar(&r.agent, "agent", "", "the agent, by name or id")
 	r.reword("list", "agent", "only this agent's, by name or id")
 	r.reword("create", "agent", "the agent that does it, by name or id (required)")
-	fs.StringVar(&r.name, "name", "", "a new name")
+	fs.StringVar(&r.name, "name", "", "the schedule's new name")
 	fs.StringVar(&r.cron, "cron", "", `when, as a cron expression such as "0 9 * * 1-5"`)
 	r.reword("create", "cron", `when, as a cron expression such as "0 9 * * 1-5" (required)`)
 	fs.StringVar(&r.timezone, "timezone", "", "the time zone the expression is read in, such as Europe/Zurich")
-	fs.StringVar(&r.prompt, "prompt", "", "what the agent should do each time; @file reads a file")
-	r.reword("create", "prompt", "what the agent should do each time; @file reads a file (required)")
+	fs.StringVar(&r.prompt, "prompt", "", "what the agent should do each time; @path reads a file and @- reads stdin")
+	r.reword("create", "prompt", "what the agent should do each time; @path reads a file and @- reads stdin (required)")
 	fs.BoolVar(&r.wait, "wait", false, "print the task's steps as it works, and its answer at the end")
 	if done, err := r.parse(); done {
 		return err

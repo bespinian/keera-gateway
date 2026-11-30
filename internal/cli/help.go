@@ -227,7 +227,8 @@ var commands = []command{
 		summary: "people, and what they may do",
 		prose: "A person is added so that a key can be attributed to them, which is what puts " +
 			"a name on spend and in the audit log. Where a directory group decides the role, " +
-			"'user role' is refused: the next sign-in would undo it.",
+			"'user role' is refused: the next sign-in would undo it. A person is named by " +
+			"their email or their id.",
 		subs: []subcommand{
 			{
 				name: "add", aliases: []string{"invite"}, args: "<email>", summary: "add a person",
@@ -243,25 +244,25 @@ var commands = []command{
 				flags: []string{"all", "json"},
 			},
 			{
-				name: "role", aliases: []string{"set-role"}, args: "<email-or-id> <member|admin>",
+				name: "role", aliases: []string{"set-role"}, args: "<user> <member|admin>",
 				summary: "change what a person may do; signs them out",
 				flags:   []string{"json"},
 			},
 			{
-				name: "disable", aliases: []string{"offboard"}, args: "<email-or-id>",
+				name: "disable", aliases: []string{"offboard"}, args: "<user>",
 				summary: "turn a person off, for when they leave",
 				flags:   []string{"yes", "json"},
 				prose: "They are signed out and their keys revoked; leaving the directory alone " +
 					"does not revoke keys. See https://docs.keera.ch/manage/users/.",
 			},
 			{
-				name: "enable", args: "<email-or-id>", summary: "let a disabled person sign in again",
+				name: "enable", args: "<user>", summary: "let a disabled person sign in again",
 				flags: []string{"json"},
 				prose: "Their old keys stay revoked, so they start with none. Their passkeys " +
 					"are gone too: send them a new set-up link.",
 			},
 			{
-				name: "passkey-link", aliases: []string{"passkey"}, args: "<email-or-id>",
+				name: "passkey-link", aliases: []string{"passkey"}, args: "<user>",
 				summary: "a new set-up link, to add a passkey",
 				flags:   []string{"json"},
 				prose: "For a new device, or after a lost passkey. It works once, for 24 hours, " +
@@ -282,7 +283,7 @@ var commands = []command{
 			"A key's secret is shown once, when it is activated. Nothing can print it again.",
 		subs: []subcommand{
 			{
-				name: "create", args: "<name>", summary: "issue an API key",
+				name: "create", args: "<name>", summary: "create an API key",
 				flags: []string{
 					"project", "user", "no-user", "pending", "expires",
 					"subscription", "json",
@@ -406,14 +407,16 @@ var commands = []command{
 					"answering 200 with prose in 'content' where a tool call was asked for, " +
 					"which is what a vLLM parser that does not match its model produces.",
 			},
-			{name: "delete", args: "<alias>", summary: "remove a model", flags: []string{"yes", "json"}},
+			{name: "delete", args: "<alias>", summary: "delete a model", flags: []string{"yes", "json"}},
 			{
 				name: "apply", args: "<file>", summary: "add or update every model a template file declares",
 				flags: []string{"json"},
+				prose: "- reads the file from stdin.",
 			},
 			{
 				name: "validate", aliases: []string{"lint"}, args: "<file>", summary: "validate a template file without a server",
 				flags: []string{"json"},
+				prose: "- reads the file from stdin.",
 			},
 			{
 				name:    "catalogue",
@@ -456,7 +459,7 @@ var commands = []command{
 				flags: []string{"json"},
 			},
 			{
-				name: "delete", args: "<alias>", summary: "remove a server",
+				name: "delete", args: "<alias>", summary: "delete an MCP server",
 				flags: []string{"yes", "json"},
 			},
 			{
@@ -625,7 +628,7 @@ var commands = []command{
 				flags: []string{"since", "json"},
 			},
 			{
-				name: "delete", args: "<alias>", summary: "remove a filter",
+				name: "delete", args: "<alias>", summary: "delete a filter",
 				flags: []string{"yes", "json"},
 			},
 		},
@@ -705,7 +708,7 @@ var commands = []command{
 				flags: []string{"since", "json"},
 			},
 			{
-				name: "delete", args: "<alias>", summary: "remove a router",
+				name: "delete", args: "<alias>", summary: "delete a router",
 				flags: []string{"yes", "json"},
 			},
 		},
@@ -929,7 +932,7 @@ var commands = []command{
 			{name: "list", summary: "the organisation's agents", flags: []string{"json"}},
 			{name: "show", args: "<agent>", summary: "one agent, what it is connected to, and its schedules", flags: []string{"json"}},
 			{
-				name: "create", args: "<name>", summary: "make an agent",
+				name: "create", args: "<name>", summary: "create an agent",
 				flags: []string{
 					"model", "description", "instructions", "tools", "max-steps", "access", "people",
 					"budget", "cpu", "memory", "json",
@@ -953,7 +956,7 @@ var commands = []command{
 			{
 				name: "ask", aliases: []string{"give"}, args: "<agent> <prompt>", summary: "give an agent a task",
 				flags: []string{"wait", "json"},
-				prose: "The prompt may be @file, or @- for standard input. Without --wait it prints the " +
+				prose: "@path reads the prompt from a file, @- from stdin. Without --wait it prints the " +
 					"task's id and returns; 'keera task show <id> --follow' follows it.",
 				examples: []string{
 					`keera agent ask support "Summarise yesterday's open tickets" --wait`,
@@ -1036,7 +1039,7 @@ var commands = []command{
 		subs: []subcommand{
 			{name: "list", summary: "the schedules and when each runs next", flags: []string{"agent", "json"}},
 			{
-				name: "create", args: "<name>", summary: "make a schedule",
+				name: "create", args: "<name>", summary: "create a schedule",
 				flags: []string{"agent", "cron", "timezone", "prompt", "json"},
 				prose: "The expression has five fields: minute, hour, day of the month, month and " +
 					"day of the week. 'keera schedule preview' checks one first.",
@@ -1079,36 +1082,36 @@ var commands = []command{
 		subs: []subcommand{
 			{name: "list", summary: "your workspaces", flags: []string{"all", "json"}},
 			{
-				name: "create", args: "<name>", summary: "make a workspace",
+				name: "create", args: "<name>", summary: "create a workspace",
 				flags: []string{"terminal", "vscode", "model", "description", "cpu", "memory", "disk", "json"},
 				prose: "Without --terminal or --vscode it asks which. The model is only the one " +
 					"the coding agent starts with.",
 			},
-			{name: "show", args: "<name>", summary: "one workspace and its state", flags: []string{"json"}},
+			{name: "show", args: "<workspace>", summary: "one workspace and its state", flags: []string{"json"}},
 			{
-				name: "set", aliases: []string{"rename"}, args: "<name>", summary: "rename it, or change its model, experience or size",
+				name: "set", aliases: []string{"rename"}, args: "<workspace>", summary: "rename it, or change its model, experience or size",
 				flags: []string{"name", "description", "model", "terminal", "vscode", "cpu", "memory", "json"},
 				prose: "A new experience or size restarts it; its files stay. The disk keeps the size " +
 					"it was made with.",
 				examples: []string{"keera workspace set api --vscode", "keera workspace set api --cpu 4 --memory 8Gi"},
 			},
-			{name: "start", args: "<name>", summary: "start a workspace someone stopped", flags: []string{"json"}},
+			{name: "start", args: "<workspace>", summary: "start a workspace someone stopped", flags: []string{"json"}},
 			{
-				name: "stop", args: "<name>", summary: "stop a workspace, keeping its files",
+				name: "stop", args: "<workspace>", summary: "stop a workspace, keeping its files",
 				flags: []string{"json"},
 			},
 			{
-				name: "delete", args: "<name>", summary: "delete a workspace and every file in it",
+				name: "delete", args: "<workspace>", summary: "delete a workspace and every file in it",
 				flags: []string{"yes", "json"},
 			},
 			{
-				name: "open", args: "<name>", summary: "open it in your browser",
+				name: "open", args: "<workspace>", summary: "open it in your browser",
 				flags: []string{"port", "no-browser"},
 				prose: "Serves the workspace on this machine's loopback, as kubectl port-forward " +
 					"does, until Ctrl-C.",
 			},
 			{
-				name: "forward", args: "<name> <port>",
+				name: "forward", args: "<workspace> <port>",
 				summary: "reach a port in the workspace from this machine, as for a dev server",
 				flags:   []string{"port"},
 				examples: []string{
@@ -1117,21 +1120,21 @@ var commands = []command{
 				},
 			},
 			{
-				name: "logs", args: "<name>", summary: "what its machine printed, such as why it does not start",
+				name: "logs", args: "<workspace>", summary: "what its machine printed, such as why it does not start",
 				flags: []string{"follow"},
 			},
 			{
-				name: "cost", args: "<name>", summary: "what its machine cost this month, and an hour of it running",
+				name: "cost", args: "<workspace>", summary: "what its machine cost this month, and an hour of it running",
 				flags: []string{"json"},
 				prose: "Only on a deployment that bills machine time. The models it calls are " +
 					"billed apart, in 'keera usage' and 'keera billing'.",
 			},
 			{
-				name: "ssh", args: "<name>", summary: "sign in to it over SSH",
+				name: "ssh", args: "<workspace>", summary: "sign in to it over SSH",
 				prose: "Makes ~/.ssh/keera_ed25519 if this machine has none, and adds it to your keys.",
 			},
 			{
-				name: "configure-ssh", summary: "let ssh, scp and editors reach workspaces as <name>.keera",
+				name: "configure-ssh", summary: "let ssh, scp and editors reach workspaces as <workspace>.keera",
 				prose: "Adds an entry for *.keera at the top of ~/.ssh/config, and adds this machine's " +
 					"key to yours. VS Code's Remote-SSH and JetBrains Gateway then work too.",
 			},
@@ -1361,7 +1364,7 @@ func writeFlagLines(b *strings.Builder, fs *flag.FlagSet, names []string) {
 			left += " " + name
 		}
 		if shownDefault(f.DefValue) {
-			usage += " (default " + f.DefValue + ")"
+			usage += " (default: " + f.DefValue + ")"
 		}
 		width = max(width, len(left))
 		rows = append(rows, row{left, usage})

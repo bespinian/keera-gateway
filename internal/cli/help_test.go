@@ -221,7 +221,7 @@ func TestHelpHidesDefaultsThatMeanNotGiven(t *testing.T) {
 		{"guardrail", "set", "--help"}, {"usage", "--help"},
 	} {
 		out := capture(t, args...)
-		if strings.Contains(out, "(default -1ns)") || strings.Contains(out, "(default 0s)") {
+		if strings.Contains(out, "(default: -1ns)") || strings.Contains(out, "(default: 0s)") {
 			t.Errorf("keera %s prints a default that means not given:\n%s",
 				strings.Join(args, " "), out)
 		}

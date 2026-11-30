@@ -59,7 +59,7 @@ func billingCmd(ctx context.Context, args []string) error {
 	r.reword("payments", "limit", fmt.Sprintf("how many to print, up to %d", paymentsMax))
 	r.fs.StringVar(&r.before, "before", "", "print the payments older than this one, by its id")
 	r.fs.StringVar(&r.output, "output", "",
-		"the file to save it to, or - for standard output (default: keera-receipt-<date>-<payment>.pdf)")
+		"the file to save it to, or - for stdout (default: keera-receipt-<date>-<payment>.pdf)")
 	if done, err := r.parse(); done {
 		return err
 	}
@@ -578,6 +578,9 @@ func (r *billingRun) invoiced(ctx context.Context) error {
 const paymentsMax = 500
 
 func (r *billingRun) payments(ctx context.Context) error {
+	if r.limit < 1 || r.limit > paymentsMax {
+		return fmt.Errorf("--limit takes 1 to %d", paymentsMax)
+	}
 	org, err := orgIfGiven(ctx, r.c, r.org)
 	if err != nil {
 		return err
@@ -598,7 +601,7 @@ func (r *billingRun) payments(ctx context.Context) error {
 	return out(r.asJSON, payments, func(w *table) {
 		printPayments(w, payments, names)
 		// A full page may have older payments behind it.
-		if n := len(payments); n > 0 && (n == r.limit || n == paymentsMax) {
+		if len(payments) == r.limit {
 			_, _ = fmt.Fprintf(w, "\nOlder payments: %s\n",
 				style.cmd("keera billing payments --before "+payments[len(payments)-1].ID))
 		}

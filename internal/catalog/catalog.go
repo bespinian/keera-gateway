@@ -80,14 +80,15 @@ func LoadModels(path string) ([]policy.Model, error) {
 	if err != nil {
 		return nil, err
 	}
-	models, err := parseModelFile(raw)
+	models, err := ParseModels(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	return models, nil
 }
 
-func parseModelFile(raw []byte) ([]policy.Model, error) {
+// ParseModels validates the contents of a model template file.
+func ParseModels(raw []byte) ([]policy.Model, error) {
 	var f file
 	if err := decodeStrict(raw, &f); err != nil {
 		return nil, fmt.Errorf("parse catalogue: %w", err)

@@ -157,15 +157,15 @@ func TestParseVerbHoldsAVerbToItsFlagsAndArguments(t *testing.T) {
 
 func TestArgCount(t *testing.T) {
 	for spec, want := range map[string][2]int{
-		"":                             {0, 0},
-		"[flags]":                      {0, 0},
-		"<alias>":                      {1, 1},
-		"[<alias>]":                    {0, 1},
-		"<scope> [<id>] [flags]":       {1, 2},
-		"<project> <new-name>":         {2, 2},
-		"[<client>] [flags]":           {0, 1},
-		"<email-or-id> <member|admin>": {2, 2},
-		"<alias> <prompt>...":          {2, -1},
+		"":                       {0, 0},
+		"[flags]":                {0, 0},
+		"<alias>":                {1, 1},
+		"[<alias>]":              {0, 1},
+		"<scope> [<id>] [flags]": {1, 2},
+		"<project> <new-name>":   {2, 2},
+		"[<client>] [flags]":     {0, 1},
+		"<user> <member|admin>":  {2, 2},
+		"<alias> <prompt>...":    {2, -1},
 	} {
 		if lo, hi := argCount(spec); lo != want[0] || hi != want[1] {
 			t.Errorf("argCount(%q) = %d, %d; want %d, %d", spec, lo, hi, want[0], want[1])

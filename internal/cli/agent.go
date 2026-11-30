@@ -30,13 +30,13 @@ type agentRun struct {
 func agentCmd(ctx context.Context, args []string) error {
 	r := &agentRun{cmdRun: newCmdRun("agent", args)}
 	fs := r.fs
-	fs.StringVar(&r.name, "name", "", "a new name")
+	fs.StringVar(&r.name, "name", "", "the agent's new name")
 	fs.StringVar(&r.model, "model", "", "the model it works with; 'keera model list' has them")
 	r.reword("create", "model", "the model it works with; 'keera model list' has them (required)")
-	fs.StringVar(&r.description, "description", "", "what it is for, in a line; empty clears it")
-	r.reword("create", "description", "what it is for, in a line")
+	fs.StringVar(&r.description, "description", "", "what the agent is for, in a sentence; an empty one clears it")
+	r.reword("create", "description", "what the agent is for, in a sentence")
 	fs.StringVar(&r.instructions, "instructions", "",
-		"how it should work, such as its role and rules; @file reads a file")
+		"how it should work, such as its role and rules; @path reads a file and @- reads stdin")
 	fs.Var(&r.tools, "tools", "its own tools, from shell, files, memory and web; replaces the list")
 	fs.IntVar(&r.maxSteps, "max-steps", 0, "the most steps one task may take; 0 is no limit")
 	fs.StringVar(&r.access, "access", "", "who may give it work: owner, org or people")

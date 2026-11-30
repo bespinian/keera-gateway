@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"slices"
 	"strings"
@@ -64,7 +65,7 @@ func registerModelFlags(fs *flag.FlagSet) *modelFlags {
 		"the model's name for people, such as \"Claude Haiku 5.5\" "+
 			"(a --provider model starts with that provider's own)")
 	fs.StringVar(&f.description, "description", "",
-		"what this model is for, in a sentence; clients see it and routers decide on it "+
+		"what the model is for, in a sentence; clients see it and routers decide on it "+
 			"(a --provider model starts with that provider's own)")
 	fs.IntVar(&f.maxContext, "max-context-tokens", -1, "context window: advertised to clients, and a request that cannot fit is refused")
 	fs.StringVar(&f.releaseDate, "release-date", "",
@@ -280,7 +281,7 @@ func modelCmd(ctx context.Context, args []string) error {
 	r.fs.BoolVar(&r.f.disabled, "disabled", false, disabledUsage)
 	r.reword("set", "display-name", "the model's name for people; an empty one clears it, "+
 		"or goes back to the provider's")
-	r.reword("set", "description", "what this model is for, in a sentence; an empty one clears it")
+	r.reword("set", "description", "what the model is for, in a sentence; an empty one clears it")
 	r.reword("set", "kind", "chat, completion, embedding, rerank, transcription or decision")
 	r.reword("set", "release-date", "the day the model came out, as YYYY-MM-DD")
 	r.reword("set", "location", "where the model runs, such as ch, usa or onprem")
@@ -322,8 +323,24 @@ func modelCmd(ctx context.Context, args []string) error {
 	}
 }
 
+// loadModels reads a template file, or stdin for -, as router --file does.
+func loadModels(path string) ([]policy.Model, error) {
+	if path != "-" {
+		return catalog.LoadModels(path)
+	}
+	raw, err := io.ReadAll(os.Stdin)
+	if err != nil {
+		return nil, fmt.Errorf("reading stdin: %w", err)
+	}
+	models, err := catalog.ParseModels(raw)
+	if err != nil {
+		return nil, fmt.Errorf("stdin: %w", err)
+	}
+	return models, nil
+}
+
 func (r *modelRun) validate() error {
-	models, err := catalog.LoadModels(r.fs.Arg(0))
+	models, err := loadModels(r.fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -411,7 +428,7 @@ func (r *modelRun) check(ctx context.Context) error {
 }
 
 func (r *modelRun) apply(ctx context.Context) error {
-	models, err := catalog.LoadModels(r.fs.Arg(0))
+	models, err := loadModels(r.fs.Arg(0))
 	if err != nil {
 		return err
 	}
