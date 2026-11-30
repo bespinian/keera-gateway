@@ -3,25 +3,18 @@ package gateway
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"slices"
 
 	"github.com/bespinian/keera-gateway/internal/policy"
 )
 
-// textDoc is the text of one request body that filters and routers read: the
-// strings a filter may rewrite, and how to put them back. Only prose counts.
-// Tool-call arguments and audio are left out, since rewriting them could
-// produce a request the plane rejects. That is a real limit of this guardrail.
-//
-// images are the request's images as URLs, inline ones as data URLs. They are
-// never rewritten: only a gate whose model reads images is shown them.
-type textDoc interface {
-	texts() []string
-	images() []string
-	apply(b *body, replaced []string) error
-}
-
-func extractText(b *body, kind policy.Kind) (textDoc, error) {
+// extractText is the text of one request body that filters and routers read:
+// the strings a filter may rewrite, and how to put them back. Only prose
+// counts. Tool-call arguments and audio are left out, since rewriting them
+// could produce a request the plane rejects. That is a real limit of this
+// guardrail.
+func extractText(b *body, kind policy.Kind) (*treeDoc, error) {
 	switch kind {
 	case policy.KindChat:
 		return extractChat(b)
@@ -158,10 +151,10 @@ func extractRerank(b *body) (*treeDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	switch s := query.(type) {
+	switch query.(type) {
 	case nil:
 	case string:
-		d.add(s, func(r string) { d.roots["query"] = r })
+		d.addField(d.roots, "query")
 	default:
 		return nil, errors.New("the 'query' field must be a string")
 	}
@@ -243,9 +236,7 @@ func extractScalar(b *body, fields ...string) *treeDoc {
 	d := newTreeDoc()
 	for _, field := range fields {
 		v, _ := d.root(b, field)
-		if s, ok := v.(string); ok {
-			d.add(s, func(r string) { d.roots[field] = r })
-		}
+		d.addField(d.roots, field)
 		arr, _ := v.([]any)
 		for i, e := range arr {
 			if s, ok := e.(string); ok {
@@ -254,4 +245,52 @@ func extractScalar(b *body, fields ...string) *treeDoc {
 		}
 	}
 	return d
+}
+
+// addStrings collects every string in a decoded value. Keys are sorted, so a
+// filter sees the same order each time.
+//
+// A built-in tool's result comes in many shapes, all read by the model, so
+// with result set it reads every string but the opaque ones. A document in it
+// is read as one in a message is, and an image or inline file is no text.
+func addStrings(d *treeDoc, v any, result bool) {
+	switch v := v.(type) {
+	case map[string]any:
+		if result {
+			switch v["type"] {
+			case "document":
+				addTextBlock(d, v)
+				return
+			case "image", "base64":
+				return
+			}
+		}
+		for _, k := range slices.Sorted(maps.Keys(v)) {
+			if result && opaqueKeys[k] {
+				continue
+			}
+			e := v[k]
+			if s, ok := e.(string); ok {
+				d.add(s, func(n string) { v[k] = n })
+				continue
+			}
+			addStrings(d, e, result)
+		}
+	case []any:
+		for i, e := range v {
+			if s, ok := e.(string); ok {
+				d.add(s, func(n string) { v[i] = n })
+				continue
+			}
+			addStrings(d, e, result)
+		}
+	}
+}
+
+// opaqueKeys hold what no model reads as text in a built-in tool's result:
+// encrypted content, names a rewrite would break, and fixed values.
+var opaqueKeys = map[string]bool{
+	"type": true, "encrypted_content": true, "encrypted_index": true,
+	"file_id": true, "tool_use_id": true, "call_id": true, "id": true,
+	"media_type": true, "error_code": true, "retrieved_at": true, "page_age": true,
 }

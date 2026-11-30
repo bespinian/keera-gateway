@@ -495,8 +495,7 @@ func (s *Server) probeCall(ctx context.Context, m policy.Model, path string,
 		return nil
 	}
 	output, _ := request["max_tokens"].(int)
-	most := policy.Tokens{Input: len(payload) / bytesPerToken, Output: output}
-	return s.probeSend(ctx, m, outbound{path: path, payload: payload}, most, p)
+	return s.probeSend(ctx, m, outbound{path: path, payload: payload}, mostTokens(len(payload), output), p)
 }
 
 // probeSend is probeCall for a request already encoded. A check is billed

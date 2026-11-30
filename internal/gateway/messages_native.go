@@ -39,7 +39,7 @@ func (anthropicDialect) opening(b *body) (json.RawMessage, bool) {
 // text is the system prompt, and the text and tool results of every turn.
 // Thinking blocks are left alone, since they are signed. A block it cannot
 // read is refused.
-func (d anthropicDialect) text(b *body) (textDoc, error) { return strict(d.read(b)) }
+func (d anthropicDialect) text(b *body) (*treeDoc, error) { return strict(d.read(b)) }
 
 func (anthropicDialect) read(b *body) (*treeDoc, error) {
 	d := newTreeDoc()
@@ -47,9 +47,7 @@ func (anthropicDialect) read(b *body) (*treeDoc, error) {
 	if err != nil {
 		return nil, err
 	}
-	if s, ok := system.(string); ok {
-		d.add(s, func(v string) { d.roots["system"] = v })
-	}
+	d.addField(d.roots, "system")
 	for _, block := range d.objects(system) {
 		addTextBlock(d, block)
 	}
@@ -127,7 +125,7 @@ func addTextBlock(d *treeDoc, block map[string]any) {
 		// from the client on the next turn, and the model reads them.
 		case strings.HasSuffix(typ, "_tool_result"):
 			d.addField(block, "content")
-			addResultStrings(d, block["content"])
+			addStrings(d, block["content"], true)
 		default:
 			d.cannotRead("a content block", typ)
 		}

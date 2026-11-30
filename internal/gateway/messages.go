@@ -763,15 +763,12 @@ func anthropicErrorType(status int) string {
 }
 
 func anthropicErrorBody(status int, msg string) []byte {
-	body, err := json.Marshal(map[string]any{
+	body, _ := json.Marshal(map[string]any{
 		"type": "error",
 		"error": map[string]string{
 			"type": anthropicErrorType(status), "message": msg,
 		},
 	})
-	if err != nil {
-		return []byte(`{"type":"error","error":{"type":"api_error","message":"internal error"}}`)
-	}
 	return body
 }
 

@@ -183,7 +183,7 @@ const guardrailFilters = "a guardrail on this key"
 // returned, not written, so serve records it like any other. by names who
 // applies the chain, and extract finds the text in b.
 func (s *Server) applyFilters(ctx context.Context, orgID string, aliases []string, by string,
-	b *body, extract func(*body) (textDoc, error), tr *trace,
+	b *body, extract func(*body) (*treeDoc, error), tr *trace,
 ) (filterRun, *refusal) {
 	var run filterRun
 	if len(aliases) == 0 {

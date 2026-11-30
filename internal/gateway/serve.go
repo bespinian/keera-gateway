@@ -753,7 +753,7 @@ func (s *Server) useFilters(c *call, b *body) bool {
 // client's own if still untranslated. It charges their spend, answers the
 // client on a refusal or hang-up, and says whether the request goes on.
 func (s *Server) runFilters(c *call, b *body, aliases []string, by string) bool {
-	target, extract := b, func(b *body) (textDoc, error) { return extractText(b, c.surf.kind) }
+	target, extract := b, func(b *body) (*treeDoc, error) { return extractText(b, c.surf.kind) }
 	if c.native != nil {
 		target, extract = c.native, c.surf.dialect.text
 	}

@@ -29,7 +29,7 @@ type dialect interface {
 	path() string
 	// text is what filters read in a body, and how to put it back. A part it
 	// cannot read is refused.
-	text(b *body) (textDoc, error)
+	text(b *body) (*treeDoc, error)
 	// read is the same text, skipping what it cannot read, for an estimate.
 	read(b *body) (*treeDoc, error)
 	// addSystem puts the system prompt ahead of the client's own.
@@ -239,7 +239,9 @@ type treeDoc struct {
 	raws   map[string][]byte
 	values []string
 	set    []func(string)
-	// imgs are the images the walk met, as URLs. See textDoc.
+	// imgs are the images the walk met, as URLs, inline ones as data URLs.
+	// They are never rewritten: only a gate whose model reads images is
+	// shown them.
 	imgs []string
 	// err is the first misspelled key the walk met. See checkKeys.
 	err error
@@ -261,7 +263,7 @@ func (d *treeDoc) cannotRead(what, typ string) {
 }
 
 // strict is a walk a filter may read, or why it cannot be.
-func strict(d *treeDoc, err error) (textDoc, error) {
+func strict(d *treeDoc, err error) (*treeDoc, error) {
 	if err != nil {
 		return nil, err
 	}

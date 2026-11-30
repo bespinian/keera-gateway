@@ -56,24 +56,19 @@ func (responsesDialect) opening(b *body) (json.RawMessage, bool) {
 // text is the instructions and the text of every message and tool output.
 // Call arguments and custom tool input are not text, as on the chat surface.
 // An item or part it cannot read is refused.
-func (d responsesDialect) text(b *body) (textDoc, error) { return strict(d.read(b)) }
+func (d responsesDialect) text(b *body) (*treeDoc, error) { return strict(d.read(b)) }
 
 func (responsesDialect) read(b *body) (*treeDoc, error) {
 	d := newTreeDoc()
-	instructions, err := d.root(b, "instructions")
-	if err != nil {
+	if _, err := d.root(b, "instructions"); err != nil {
 		return nil, err
 	}
-	if s, ok := instructions.(string); ok {
-		d.add(s, func(v string) { d.roots["instructions"] = v })
-	}
+	d.addField(d.roots, "instructions")
 	input, err := d.root(b, "input")
 	if err != nil {
 		return nil, err
 	}
-	if s, ok := input.(string); ok {
-		d.add(s, func(v string) { d.roots["input"] = v })
-	}
+	d.addField(d.roots, "input")
 	if err := addPromptVariables(d, b); err != nil {
 		return nil, err
 	}
@@ -86,7 +81,7 @@ func (responsesDialect) read(b *body) (*treeDoc, error) {
 			field = "output"
 		case len(builtInResults[typ]) > 0:
 			for _, f := range builtInResults[typ] {
-				addResultStrings(d, item[f])
+				addStrings(d, item[f], true)
 				d.addField(item, f)
 			}
 			continue
