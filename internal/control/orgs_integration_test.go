@@ -26,6 +26,16 @@ type tenants struct {
 	ctx context.Context
 }
 
+// oldestProject is the project a key issued without one goes to.
+func oldestProject(t *testing.T, ctx context.Context, st *store.Store, orgID string) string {
+	t.Helper()
+	projects, err := st.Projects(ctx, orgID)
+	if err != nil || len(projects) == 0 {
+		t.Fatalf("the oldest project of %s: %v", orgID, err)
+	}
+	return projects[0].ID
+}
+
 func twoTenants(t *testing.T) tenants {
 	t.Helper()
 	st, ctx := testStore(t)

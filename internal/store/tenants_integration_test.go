@@ -120,10 +120,11 @@ func TestTenancyLookupsUsedForAuthorisation(t *testing.T) {
 		t.Fatalf("CreateKey: %v", err)
 	}
 	// A key issued without a project is in the organisation's oldest one.
-	firstID, err := st.FirstProject(ctx, f.orgID)
-	if err != nil {
-		t.Fatalf("FirstProject: %v", err)
+	projects, err := st.Projects(ctx, f.orgID)
+	if err != nil || len(projects) == 0 {
+		t.Fatalf("Projects: %v", err)
 	}
+	firstID := projects[0].ID
 	want = KeyOwner{
 		OrgID: f.orgID, ProjectID: firstID, UserID: person.ID,
 		Kind: policy.KeyStandard,
@@ -472,9 +473,6 @@ func TestAKeyWithoutAProjectGoesInTheOldestOne(t *testing.T) {
 	}
 	if _, err := st.DeleteProject(ctx, AnyOrg, "project_zz"); err != nil {
 		t.Fatal(err)
-	}
-	if _, err := st.FirstProject(ctx, "org_1"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("FirstProject with none = %v, want ErrNotFound", err)
 	}
 	if _, err := newKey("key_3"); !errors.Is(err, ErrNoProject) {
 		t.Errorf("CreateKey with no projects = %v, want ErrNoProject", err)

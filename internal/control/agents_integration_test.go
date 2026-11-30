@@ -86,10 +86,7 @@ func TestKeeraAgentsIssuesAKeyInAPersonsName(t *testing.T) {
 	if code != http.StatusCreated {
 		t.Fatalf("issuing: %d %s", code, body)
 	}
-	oldest, err := g.st.FirstProject(g.ctx, "org_a")
-	if err != nil {
-		t.Fatal(err)
-	}
+	oldest := oldestProject(t, g.ctx, g.st, "org_a")
 	if k.Key == "" || k.IssuedBy != store.IssuedByAgents || k.UserID != "user_alice" ||
 		k.ProjectID != oldest || k.Kind != policy.KeyStandard || k.Prefix == "" {
 		t.Errorf("issued %+v; want alice's standard key in the oldest project, marked agents", k)
@@ -200,10 +197,7 @@ func TestAKeyForAnAgentIsRefusedWhereItWouldNotBelong(t *testing.T) {
 	if _, err := g.st.DisableUser(g.ctx, "org_a", "user_bob"); err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := g.st.FirstProject(g.ctx, "org_b")
-	if err != nil {
-		t.Fatal(err)
-	}
+	theirs := oldestProject(t, g.ctx, g.st, "org_b")
 	for _, tc := range []struct {
 		name, body string
 		code       int
@@ -376,7 +370,7 @@ func TestTheServiceCatalogueFollowsTheProjectsGuardrails(t *testing.T) {
 	if code, body := g.service("GET", "/v1/service/catalog?org_id=org_a", "", &all); code != http.StatusOK {
 		t.Fatalf("the oldest project: %d %s", code, body)
 	}
-	oldest, _ := g.st.FirstProject(g.ctx, "org_a")
+	oldest := oldestProject(t, g.ctx, g.st, "org_a")
 	if all.ProjectID != oldest || len(all.Projects) != 2 || len(all.Models) != 2 ||
 		len(all.MCPServers) != 1 {
 		t.Errorf("the oldest project's catalogue = %+v", all)

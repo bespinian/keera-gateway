@@ -426,14 +426,6 @@ func (s *Store) Projects(ctx context.Context, orgID string) ([]Project, error) {
 		WHERE org_id = $1 ORDER BY created_at, id`, orgID)
 }
 
-// FirstProject returns the id of an organisation's oldest project.
-// ErrNotFound means there is no project.
-func (s *Store) FirstProject(ctx context.Context, orgID string) (string, error) {
-	var id string
-	err := s.pool.QueryRow(ctx, oldestProject("$1"), orgID).Scan(&id)
-	return id, notFound(err)
-}
-
 // DeleteProject removes a project that no live key uses, since a live key
 // would move to another project's guardrails, budget and rate limit. The check
 // runs on the row locked FOR UPDATE, so a key issued meanwhile cannot slip by.

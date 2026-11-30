@@ -447,10 +447,7 @@ func TestRevokingIsRecordedAgainstWhoTheKeyBelongedTo(t *testing.T) {
 func TestAKeyWithoutAProjectGoesInTheOldestOne(t *testing.T) {
 	tn := twoTenants(t)
 	st := tn.srv.st
-	firstID, err := st.FirstProject(tn.ctx, "org_a")
-	if err != nil {
-		t.Fatalf("FirstProject: %v", err)
-	}
+	firstID := oldestProject(t, tn.ctx, st, "org_a")
 	if _, err := st.CreateProject(tn.ctx, store.Project{ID: "project_a", OrgID: "org_a", Name: "Payments"}); err != nil {
 		t.Fatal(err)
 	}
