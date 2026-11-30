@@ -306,16 +306,8 @@ func (r *agentRun) set(ctx context.Context, a *agents) error {
 	if err != nil {
 		return err
 	}
-	if given(r.fs, "cpu") || given(r.fs, "memory") {
-		// The whole class is sent, so the isolation and disk stay as they are.
-		c := e.Class
-		if given(r.fs, "cpu") {
-			c.CPU = r.cpu
-		}
-		if given(r.fs, "memory") {
-			c.Memory = r.memory
-		}
-		b["class"] = c
+	if r.resizing() {
+		b["class"] = r.resized(e.Class, r.cpu, r.memory)
 	}
 	return doOut(ctx, a, "PATCH", agentPath(e.ID), b, r.asJSON, oneAgent)
 }

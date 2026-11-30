@@ -236,12 +236,17 @@ func resolveOrg(ctx context.Context, c *client, given string) (string, error) {
 	if given == "" {
 		return theOnlyOrg(ctx, c, "choose one with: keera org switch <org>")
 	}
+	o, err := findOrg(ctx, c, given)
+	return o.ID, err
+}
+
+// findOrg is the organisation given names, by its name or id.
+func findOrg(ctx context.Context, c *client, given string) (store.Org, error) {
 	orgs, err := list[store.Org](ctx, c, "/v1/orgs")
 	if err != nil {
-		return "", err
+		return store.Org{}, err
 	}
-	o, err := pickOne(orgs, given, "organisation", "org list", orgIDName)
-	return o.ID, err
+	return pickOne(orgs, given, "organisation", "org list", orgIDName)
 }
 
 func orgIDName(o store.Org) (string, string) { return o.ID, o.Name }

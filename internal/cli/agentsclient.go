@@ -134,6 +134,23 @@ type machineClass struct {
 	Disk      string `json:"disk"`
 }
 
+// resizing says --cpu or --memory was given.
+func (r *cmdRun) resizing() bool {
+	return given(r.fs, "cpu") || given(r.fs, "memory")
+}
+
+// resized is c with the --cpu and --memory given. The whole class is sent,
+// so the isolation and disk stay as they are.
+func (r *cmdRun) resized(c machineClass, cpu, memory string) machineClass {
+	if given(r.fs, "cpu") {
+		c.CPU = cpu
+	}
+	if given(r.fs, "memory") {
+		c.Memory = memory
+	}
+	return c
+}
+
 func (c machineClass) String() string {
 	parts := []string{}
 	if c.CPU != "" {

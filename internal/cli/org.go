@@ -200,11 +200,7 @@ func (r *orgRun) switchTo(ctx context.Context) error {
 	}
 
 	if me.Unrestricted {
-		orgs, err := list[store.Org](ctx, r.c, "/v1/orgs")
-		if err != nil {
-			return err
-		}
-		org, err := pickOne(orgs, given, "organisation", "org list", orgIDName)
+		org, err := findOrg(ctx, r.c, given)
 		if err != nil {
 			return err
 		}
@@ -323,11 +319,7 @@ type deletedOrg struct {
 // confirmOrgDelete asks for the name, not the id: an id is easy to paste from
 // the wrong row.
 func confirmOrgDelete(ctx context.Context, c *client, orgID string) error {
-	orgs, err := list[store.Org](ctx, c, "/v1/orgs")
-	if err != nil {
-		return err
-	}
-	org, err := pickOne(orgs, orgID, "organisation", "org list", orgIDName)
+	org, err := findOrg(ctx, c, orgID)
 	if err != nil {
 		return err
 	}

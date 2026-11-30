@@ -72,18 +72,14 @@ func loginCmd(ctx context.Context, args []string) error {
 		return err
 	}
 
-	var token struct {
-		Token     string    `json:"token"`
-		ExpiresAt time.Time `json:"expires_at"`
-	}
+	var cred signIn
 	if err := c.anon(ctx, "POST", "/auth/cli/token", map[string]string{
 		"code": handed, "verifier": verifier, "label": machineLabel(),
-	}, &token); err != nil {
+	}, &cred); err != nil {
 		return err
 	}
 
 	// Stored before anything else can fail.
-	cred := signIn{Token: token.Token, ExpiresAt: token.ExpiresAt}
 	if err := saveSignIn(c.base, cred); err != nil {
 		return fmt.Errorf("storing the sign-in: %w", err)
 	}
@@ -102,7 +98,7 @@ func loginCmd(ctx context.Context, args []string) error {
 	// saveSignIn made this the default gateway.
 	fmt.Printf("Commands on this machine now talk to it; 'keera whoami' says which.\n")
 	fmt.Printf("This sign-in expires on %s. 'keera logout' ends it sooner.\n",
-		token.ExpiresAt.Local().Format("2 January 2006"))
+		cred.ExpiresAt.Local().Format("2 January 2006"))
 	if env("KEERA_OPERATOR_KEY") != "" && env("KEERA_CONTROL_URL") != "" {
 		// Otherwise nothing they run next uses the sign-in.
 		fmt.Fprintln(os.Stderr, styleErr.warn("\nNote: KEERA_OPERATOR_KEY and "+

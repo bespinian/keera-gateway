@@ -562,19 +562,12 @@ func (r *workspaceRun) set(ctx context.Context, a *agents) error {
 		body["experience"] = experience
 	}
 	path := workspacePath(r.fs.Arg(0))
-	if given(r.fs, "cpu") || given(r.fs, "memory") {
-		// The whole class is sent, so the isolation and disk stay as they are.
+	if r.resizing() {
 		var ws workspace
 		if err := a.do(ctx, "GET", path, nil, &ws); err != nil {
 			return err
 		}
-		if given(r.fs, "cpu") {
-			ws.Class.CPU = r.cpu
-		}
-		if given(r.fs, "memory") {
-			ws.Class.Memory = r.memory
-		}
-		body["class"] = ws.Class
+		body["class"] = r.resized(ws.Class, r.cpu, r.memory)
 	}
 	return doOut(ctx, a, "PATCH", path, body, r.asJSON, oneWorkspace)
 }
