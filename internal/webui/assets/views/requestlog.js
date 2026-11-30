@@ -2,7 +2,7 @@
 // and ends each project's, key's and model's screen. Those are already
 // narrowed, so they offer only the outcome buttons, not the filters.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   table,
@@ -28,6 +28,7 @@ import {
   throttled,
   when,
   link,
+  timeKey,
 } from "../ui.js";
 import { userFact } from "./detail.js";
 import { outcomeMeaning, oneLine } from "../status.js";
@@ -329,7 +330,7 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
       label: "When",
       shrink: true,
       rank: "",
-      sortKey: (q) => new Date(q.created_at).getTime(),
+      sortKey: (q) => timeKey(q.created_at),
       sortDir: "desc",
       cell: (q) => when(q.created_at),
     },
@@ -485,11 +486,7 @@ export function showRequest(ctx, q, names) {
     [
       "Key",
       q.key_id
-        ? link(
-            ctx,
-            "/keys/" + encodeURIComponent(q.key_id),
-            names.keys[q.key_id] || q.key_id,
-          )
+        ? link(ctx, path`/keys/${q.key_id}`, names.keys[q.key_id] || q.key_id)
         : "No key",
     ],
     [
@@ -497,7 +494,7 @@ export function showRequest(ctx, q, names) {
       q.project_id
         ? link(
             ctx,
-            "/projects/" + encodeURIComponent(q.project_id),
+            path`/projects/${q.project_id}`,
             names.projects[q.project_id] || q.project_id,
           )
         : "-",
@@ -550,8 +547,7 @@ export function showRequest(ctx, q, names) {
           {
             class: "btn",
             title: "All requests in the same session",
-            onClick: () =>
-              ctx.navigate("/sessions/" + encodeURIComponent(q.id)),
+            onClick: () => ctx.navigate(path`/sessions/${q.id}`),
           },
           "View its session",
         )

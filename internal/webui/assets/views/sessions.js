@@ -8,7 +8,7 @@
 // and are split wherever the agent was idle longer than the gap. No prompt is
 // kept.
 
-import { api, ApiError } from "../api.js";
+import { api, ApiError, path } from "../api.js";
 import {
   h,
   table,
@@ -42,6 +42,7 @@ import {
   agentsPill,
   when,
   link,
+  timeKey,
 } from "../ui.js";
 import { placeTip } from "../chart.js";
 import { outcomeMeaning, outcomeOf, oneLine } from "../status.js";
@@ -185,7 +186,7 @@ async function namedSessionView(ctx, named) {
   });
   const rows = res.data || [];
   if (rows.length === 1) {
-    history.replaceState({}, "", "/sessions/" + encodeURIComponent(rows[0].id));
+    history.replaceState({}, "", path`/sessions/${rows[0].id}`);
     ctx.reload();
     return h("div");
   }
@@ -354,7 +355,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
       label: "Started",
       shrink: true,
       rank: "",
-      sortKey: (a) => new Date(a.started_at).getTime(),
+      sortKey: (a) => timeKey(a.started_at),
       sortDir: "desc",
       cell: (a) => when(a.started_at),
     },
@@ -453,7 +454,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
     rank,
     emptyTitle: "Nothing here",
     ctx,
-    open: (a) => "/sessions/" + encodeURIComponent(a.id),
+    open: (a) => path`/sessions/${a.id}`,
   });
 }
 
@@ -534,7 +535,7 @@ export async function sessionDetailView(ctx) {
         s.key_id
           ? link(
               ctx,
-              "/keys/" + encodeURIComponent(s.key_id),
+              path`/keys/${s.key_id}`,
               names.keys[s.key_id] || s.key_id,
               "Open this key",
             )
@@ -545,7 +546,7 @@ export async function sessionDetailView(ctx) {
             "Project",
             link(
               ctx,
-              "/projects/" + encodeURIComponent(s.project_id),
+              path`/projects/${s.project_id}`,
               names.projects[s.project_id] || s.project_id,
               "Open this project",
             ),
@@ -559,12 +560,7 @@ export async function sessionDetailView(ctx) {
               "div",
               { class: "stack" },
               s.models.map((m) =>
-                link(
-                  ctx,
-                  "/models/" + encodeURIComponent(m),
-                  m,
-                  "Open this model",
-                ),
+                link(ctx, path`/models/${m}`, m, "Open this model"),
               ),
             ),
           ]

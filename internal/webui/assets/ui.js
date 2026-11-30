@@ -1570,6 +1570,12 @@ function cellClass(c) {
   );
 }
 
+/** timeKey sorts a timestamp by its time, not its text, whose fraction of a
+ *  second varies in length. A missing one stays missing, for order(). */
+export function timeKey(iso) {
+  return iso ? Date.parse(iso) : null;
+}
+
 /** order keeps rows with no value at the bottom in either direction: a key
  *  never used is not the oldest. */
 function order(key, dir) {
@@ -1969,7 +1975,10 @@ export function deleteButton(
   );
 }
 
-async function confirmDelete(name, { body, confirmLabel, remove, done }) {
+export async function confirmDelete(
+  name,
+  { body, confirmLabel, remove, done },
+) {
   confirm({
     title: `Delete ${name}?`,
     body: typeof body === "function" ? await body() : body,

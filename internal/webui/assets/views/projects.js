@@ -1,11 +1,11 @@
 // Projects: where an administrator sets guardrails per project.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   table,
   confirm,
-  toast,
+  confirmDelete,
   money,
   num,
   meter,
@@ -79,7 +79,7 @@ export async function projectsView(ctx) {
             { class: "stack" },
             rowLink(
               ctx,
-              "/projects/" + encodeURIComponent(t.id),
+              path`/projects/${t.id}`,
               t.name,
               "This project's traffic, cost and requests",
             ),
@@ -196,7 +196,7 @@ export async function projectsView(ctx) {
       search: (t) => [t.name, t.id, t.description || ""].join(" "),
       searchLabel: "projects",
       ctx,
-      open: (t) => "/projects/" + encodeURIComponent(t.id),
+      open: (t) => path`/projects/${t.id}`,
     },
   );
 
@@ -315,18 +315,13 @@ export function deleteProject(ctx, project, done = () => ctx.reload()) {
     });
     return;
   }
-  confirm({
-    title: `Delete ${project.name}?`,
+  confirmDelete(project.name, {
     body:
       "Its guardrails and budget counters are deleted. Its revoked keys " +
       "stay, without a project. Usage history and the audit log are kept.",
     confirmLabel: "Delete project",
-    danger: true,
-    onConfirm: async () => {
-      await api.deleteProject(project.id);
-      toast(`${project.name} deleted`, "good");
-      done();
-    },
+    remove: () => api.deleteProject(project.id),
+    done,
   });
 }
 

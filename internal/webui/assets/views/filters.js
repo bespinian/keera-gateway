@@ -2,7 +2,7 @@
 // A filter that cannot run refuses what it covers, so a broken one must show
 // at a glance. Check runs it to show what it does.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   table,
@@ -88,7 +88,7 @@ export async function filtersView(ctx) {
             { class: "stack" },
             rowLink(
               ctx,
-              "/filters/" + encodeURIComponent(f.alias),
+              path`/filters/${f.alias}`,
               h("strong", {}, f.alias),
               "What this filter did to real requests",
             ),
@@ -153,7 +153,7 @@ export async function filtersView(ctx) {
         "Filters can block or rewrite prompts for improved privacy and " +
         "security.",
       ctx,
-      open: (f) => "/filters/" + encodeURIComponent(f.alias),
+      open: (f) => path`/filters/${f.alias}`,
     },
   );
 
@@ -556,12 +556,7 @@ export async function filterDetailView(ctx) {
             ["Mode", h("div", { class: "row-tight" }, modePills(f))],
             usesModel(f) && [
               "Deciding model",
-              link(
-                ctx,
-                "/models/" + encodeURIComponent(f.model),
-                f.model,
-                "Open this model",
-              ),
+              link(ctx, path`/models/${f.model}`, f.model, "Open this model"),
             ],
             inGuardrails.length > 0 && [
               "In guardrails",
@@ -676,7 +671,7 @@ function projectTable(ctx, projects, names) {
           t.project_id
             ? rowLink(
                 ctx,
-                "/projects/" + encodeURIComponent(t.project_id),
+                path`/projects/${t.project_id}`,
                 names[t.project_id] || t.project_id,
                 "This project's traffic",
               )
@@ -728,8 +723,7 @@ function projectTable(ctx, projects, names) {
     {
       emptyTitle: "Nobody yet",
       ctx,
-      open: (t) =>
-        t.project_id ? "/projects/" + encodeURIComponent(t.project_id) : null,
+      open: (t) => (t.project_id ? path`/projects/${t.project_id}` : null),
     },
   );
 }

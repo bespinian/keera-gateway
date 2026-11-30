@@ -1,7 +1,7 @@
 // The organisation's models. Administrators manage them; everyone can read
 // them.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import { orgNameOf } from "./orgs.js";
 import { steps } from "./router-tree.js";
 import {
@@ -128,7 +128,7 @@ export async function modelsView(ctx) {
             { class: "stack" },
             rowLink(
               ctx,
-              "/models/" + encodeURIComponent(m.alias),
+              path`/models/${m.alias}`,
               m.alias,
               "This model's traffic and latency",
             ),
@@ -246,7 +246,7 @@ export async function modelsView(ctx) {
       searchLabel: "models",
       choices: narrowing([kindChoice(models, (m) => m)], models),
       ctx,
-      open: (m) => "/models/" + encodeURIComponent(m.alias),
+      open: (m) => path`/models/${m.alias}`,
     },
   );
 
@@ -608,9 +608,7 @@ function chf(micros) {
 
 // aliasLinks links each alias a catalogue model is in use as.
 function aliasLinks(ctx, aliases) {
-  return aliases.map((a) =>
-    rowLink(ctx, "/models/" + encodeURIComponent(a), a),
-  );
+  return aliases.map((a) => rowLink(ctx, path`/models/${a}`, a));
 }
 
 export function locationCell(loc) {

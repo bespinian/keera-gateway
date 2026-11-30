@@ -4,7 +4,7 @@
 // No call content is kept. Tool, outcome, time and bytes are enough to spot
 // an agent looping on one tool.
 
-import { h, table, pill, ms, bytes, capitalise, when } from "../ui.js";
+import { h, table, pill, ms, bytes, capitalise, when, timeKey } from "../ui.js";
 import { statusCell } from "./requestlog.js";
 
 const OUTCOMES = {
@@ -35,7 +35,7 @@ export function toolCallTable(rows, opts = {}) {
     [
       {
         label: "When",
-        sortKey: (t) => t.created_at,
+        sortKey: (t) => timeKey(t.created_at),
         cell: (t) => when(t.created_at),
       },
       {

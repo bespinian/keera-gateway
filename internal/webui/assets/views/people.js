@@ -1,6 +1,6 @@
 // Users: who can sign in, and what they may do.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   table,
@@ -17,6 +17,7 @@ import {
   dash,
   formModal,
   when,
+  timeKey,
 } from "../ui.js";
 import { orgNameOf } from "./orgs.js";
 import { managePasskeys, userPasskeys, showPasskeyLink } from "./passkeys.js";
@@ -120,7 +121,7 @@ export async function peopleView(ctx) {
               { class: "row", style: { gap: "8px" } },
               rowLink(
                 ctx,
-                "/users/" + encodeURIComponent(u.id),
+                path`/users/${u.id}`,
                 u.email,
                 "This user's traffic, cost and keys",
               ),
@@ -165,8 +166,7 @@ export async function peopleView(ctx) {
         // an agent working all week counts.
         label: "Last active",
         shrink: true,
-        sortKey: (u) =>
-          u.last_active_at ? new Date(u.last_active_at).getTime() : null,
+        sortKey: (u) => timeKey(u.last_active_at),
         sortDir: "desc",
         cell: (u) =>
           u.last_active_at
@@ -178,8 +178,7 @@ export async function peopleView(ctx) {
       {
         label: "Added",
         shrink: true,
-        sortKey: (u) =>
-          u.created_at ? new Date(u.created_at).getTime() : null,
+        sortKey: (u) => timeKey(u.created_at),
         sortDir: "desc",
         cell: (u) => when(u.created_at),
       },
@@ -257,7 +256,7 @@ export async function peopleView(ctx) {
         ].join(" "),
       searchLabel: "users",
       ctx,
-      open: (u) => "/users/" + encodeURIComponent(u.id),
+      open: (u) => path`/users/${u.id}`,
       // Off by default: a disabled person has left, and is kept only so their
       // usage and audit entries have a name.
       toggles: [

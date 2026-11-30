@@ -1,7 +1,7 @@
 // The MCP servers: the tools an agent calls, behind the same keys and
 // guardrails as the models. A server belongs to one organisation.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import { orgNameOf } from "./orgs.js";
 import {
   h,
@@ -73,7 +73,7 @@ export async function mcpView(ctx) {
           { class: "stack" },
           rowLink(
             ctx,
-            "/mcp/" + encodeURIComponent(m.alias),
+            path`/mcp/${m.alias}`,
             m.alias,
             "This server's calls and tools",
           ),
@@ -126,7 +126,7 @@ export async function mcpView(ctx) {
           "fulfilling your tasks."
         : "An administrator adds them.",
       ctx,
-      open: (m) => "/mcp/" + encodeURIComponent(m.alias),
+      open: (m) => path`/mcp/${m.alias}`,
     }),
   );
 }

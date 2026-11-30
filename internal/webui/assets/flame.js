@@ -163,8 +163,8 @@ export function flameChart(spans, latencyMS) {
       GROUPS.filter((g) => spent[g.key]).map((g) =>
         h(
           "span",
-          { class: "flame-key" },
-          h("span", { class: "flame-swatch " + g.key }),
+          { class: "chart-key" },
+          h("span", { class: "chart-swatch flame-swatch " + g.key }),
           h("span", { class: "muted" }, g.label),
           h("span", { class: "mono" }, micros(spent[g.key])),
         ),

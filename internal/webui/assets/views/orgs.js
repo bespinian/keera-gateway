@@ -19,6 +19,7 @@ import {
   banner,
   controlID,
   when,
+  timeKey,
 } from "../ui.js";
 import { orgChoices, noteRecent, pickOrg } from "../orgpicker.js";
 
@@ -87,8 +88,7 @@ export async function orgsView(ctx) {
       {
         label: "Created",
         shrink: true,
-        sortKey: (o) =>
-          o.created_at ? new Date(o.created_at).getTime() : null,
+        sortKey: (o) => timeKey(o.created_at),
         sortDir: "desc",
         cell: (o) => when(o.created_at),
       },

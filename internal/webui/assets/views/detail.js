@@ -2,7 +2,7 @@
 // requests or sessions behind the numbers. All four are one screen with a
 // different scope, so their totals cannot drift apart.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   stat,
@@ -54,15 +54,8 @@ import {
   servesCell,
 } from "./models.js";
 import {
-  activateButton,
-  canActivate,
-  canRevoke,
-  canRotate,
-  confirmRevoke,
-  confirmRotate,
-  renameKey,
+  keyActions,
   inPeriod,
-  canBeRevoked,
   NO_USER,
   openKey,
   prefixOf,
@@ -195,58 +188,14 @@ export async function keyDetailView(ctx) {
     // Both columns would repeat the key.
     hide: { key: true, project: true },
     titleChip: state === "revoked" ? statePill(state) : null,
-    actions: [
-      busyButton(
-        { title: "Guardrails for this key" },
-        [icon(icons.shield), "Guardrails"],
-        () => openKey(ctx, key, models, project ? project.name : "", canEdit),
-      ),
-      canRevoke(ctx, key)
-        ? h(
-            "button",
-            {
-              class: "btn",
-              title: "Rename this key",
-              onClick: () => renameKey(ctx, key),
-            },
-            "Rename",
-          )
-        : null,
-      state === "pending" && canActivate(ctx, key)
-        ? activateButton(ctx, key)
-        : null,
-      // Rotation revokes the old key, so the screen moves to the new one.
-      canRotate(ctx, key)
-        ? h(
-            "button",
-            {
-              class: "btn",
-              title: "Replace this key with a new one",
-              onClick: () =>
-                confirmRotate(ctx, key, {
-                  done: (created) =>
-                    ctx.navigate("/keys/" + encodeURIComponent(created.id)),
-                }),
-            },
-            "Rotate",
-          )
-        : null,
-      canRevoke(ctx, key) && canBeRevoked(key)
-        ? h(
-            "button",
-            {
-              class: "btn btn-danger",
-              onClick: () =>
-                confirmRevoke(
-                  key,
-                  () => ctx.navigate("/keys"),
-                  inPeriod(since),
-                ),
-            },
-            "Revoke",
-          )
-        : null,
-    ],
+    // Rotation revokes the old key, so the screen moves to the new one.
+    actions: keyActions(ctx, key, {
+      guardrails: () =>
+        openKey(ctx, key, models, project ? project.name : "", canEdit),
+      rotated: (created) => ctx.navigate(path`/keys/${created.id}`),
+      revoked: () => ctx.navigate("/keys"),
+      since,
+    }),
     panels: (o) => [
       card(
         "This key",
@@ -256,7 +205,7 @@ export async function keyDetailView(ctx) {
             key.project_id
               ? link(
                   ctx,
-                  "/projects/" + encodeURIComponent(key.project_id),
+                  path`/projects/${key.project_id}`,
                   project ? project.name : key.project_id,
                 )
               : h("span", { class: "faint" }, "Deleted project"),
@@ -455,9 +404,7 @@ export async function userDetailView(ctx) {
           ? h(
               "div",
               { class: "stack" },
-              keys.map((k) =>
-                link(ctx, "/keys/" + encodeURIComponent(k.id), k.name),
-              ),
+              keys.map((k) => link(ctx, path`/keys/${k.id}`, k.name)),
             )
           : h("span", { class: "faint" }, "None"),
       ],
@@ -667,14 +614,14 @@ export function facts(rows) {
 // guardrailLinks opens the screen each guardrail is changed on. The
 // organisation's opens from the Projects screen.
 export function guardrailLinks(ctx, refs) {
-  const path = (g) =>
+  const hrefOf = (g) =>
     ({
       org: "/projects",
-      project: "/projects/" + encodeURIComponent(g.scope_id),
-      key: "/keys/" + encodeURIComponent(g.scope_id),
+      project: path`/projects/${g.scope_id}`,
+      key: path`/keys/${g.scope_id}`,
     })[g.scope_type];
   const kind = { org: "organisation", project: "project", key: "key" };
-  return pillLinks(ctx, refs, path, (g) => `${kind[g.scope_type]} ${g.name}`);
+  return pillLinks(ctx, refs, hrefOf, (g) => `${kind[g.scope_type]} ${g.name}`);
 }
 
 export function routerLinks(ctx, routers) {
@@ -682,7 +629,7 @@ export function routerLinks(ctx, routers) {
   return pillLinks(
     ctx,
     routers,
-    (p) => "/routers/" + encodeURIComponent(p.alias),
+    (p) => path`/routers/${p.alias}`,
     (p) => p.alias,
   );
 }
@@ -704,7 +651,7 @@ function pillLinks(ctx, items, pathOf, labelOf) {
 /** userFact names a user. Only an administrator has a user's page to open. */
 export function userFact(ctx, id, name) {
   return isAdmin(ctx)
-    ? link(ctx, "/users/" + encodeURIComponent(id), name, "Open this user")
+    ? link(ctx, path`/users/${id}`, name, "Open this user")
     : h("span", { class: "muted" }, name);
 }
 

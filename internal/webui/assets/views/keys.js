@@ -1,6 +1,6 @@
 // API keys: issue, list, rename, rotate and revoke.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   table,
@@ -11,6 +11,7 @@ import {
   date,
   money,
   num,
+  icon,
   icons,
   iconButton,
   rowLink,
@@ -30,6 +31,7 @@ import {
   locationName,
   when,
   agentsPill,
+  timeKey,
 } from "../ui.js";
 import { openGuardrails, ceilingsFor, summarise } from "./guardrails.js";
 import { budgetText } from "./limits.js";
@@ -95,7 +97,7 @@ export async function keysView(ctx) {
               { class: "row-tight" },
               rowLink(
                 ctx,
-                "/keys/" + encodeURIComponent(k.id),
+                path`/keys/${k.id}`,
                 k.name,
                 "This key's traffic, cost and requests",
               ),
@@ -150,8 +152,7 @@ export async function keysView(ctx) {
         // Says whether revoking the key would break someone.
         label: "Last used",
         shrink: true,
-        sortKey: (k) =>
-          k.last_used_at ? new Date(k.last_used_at).getTime() : null,
+        sortKey: (k) => timeKey(k.last_used_at),
         sortDir: "desc",
         cell: (k) =>
           k.last_used_at
@@ -204,8 +205,7 @@ export async function keysView(ctx) {
       {
         label: "Expires",
         shrink: true,
-        sortKey: (k) =>
-          k.expires_at ? new Date(k.expires_at).getTime() : null,
+        sortKey: (k) => timeKey(k.expires_at),
         cell: (k) =>
           k.expires_at
             ? when(k.expires_at)
@@ -219,46 +219,13 @@ export async function keysView(ctx) {
           h(
             "div",
             { class: "row-tight" },
-            busyButton(
-              { class: "btn btn-sm", title: "Guardrails for this key" },
-              "Guardrails",
-              () =>
+            keyActions(ctx, k, {
+              small: true,
+              guardrails: () =>
                 openKey(ctx, k, models, projectNames[k.project_id], canEdit),
-            ),
-            // Revoked keys can be renamed too: the name heads their usage.
-            canRevoke(ctx, k)
-              ? iconButton(
-                  icons.pencil,
-                  "Rename this key",
-                  () => renameKey(ctx, k),
-                  { label: `Rename ${k.name}` },
-                )
-              : null,
-            canActivate(ctx, k) && stateOf(k) === "pending"
-              ? activateButton(ctx, k, "btn btn-sm")
-              : null,
-            canRotate(ctx, k)
-              ? h(
-                  "button",
-                  {
-                    class: "btn btn-sm",
-                    title: "Replace this key with a new one",
-                    onClick: () => confirmRotate(ctx, k),
-                  },
-                  "Rotate",
-                )
-              : null,
-            canRevoke(ctx, k) && canBeRevoked(k)
-              ? h(
-                  "button",
-                  {
-                    class: "btn btn-sm btn-danger",
-                    onClick: () =>
-                      confirmRevoke(k, ctx.reload, inPeriod(since)),
-                  },
-                  "Revoke",
-                )
-              : null,
+              revoked: ctx.reload,
+              since,
+            }),
           ),
       },
     ].filter(Boolean),
@@ -278,7 +245,7 @@ export async function keysView(ctx) {
         ].join(" "),
       searchLabel: "keys",
       ctx,
-      open: (k) => "/keys/" + encodeURIComponent(k.id),
+      open: (k) => path`/keys/${k.id}`,
       choices: [
         {
           label: "Projects",
@@ -439,9 +406,62 @@ export function prefixOf(k) {
   return k.pending ? "No secret yet" : k.prefix + "…";
 }
 
-// The person a pending key is for, or an admin, who could rotate it anyway.
-export function canActivate(ctx, k) {
-  return canRevoke(ctx, k);
+// keyActions are a key's buttons: small in its row on the list, full size on
+// its own screen. rotated gets the new key; revoked runs once it is gone.
+export function keyActions(
+  ctx,
+  k,
+  { small, guardrails, rotated, revoked, since },
+) {
+  const cls = small ? "btn btn-sm" : "btn";
+  // The person a key is for, or an admin. Revoked keys can be renamed too: the
+  // name heads their usage.
+  const own = canRevoke(ctx, k);
+  return [
+    busyButton(
+      { class: cls, title: "Guardrails for this key" },
+      small ? "Guardrails" : [icon(icons.shield), "Guardrails"],
+      guardrails,
+    ),
+    own && small
+      ? iconButton(icons.pencil, "Rename this key", () => renameKey(ctx, k), {
+          label: `Rename ${k.name}`,
+        })
+      : null,
+    own && !small
+      ? h(
+          "button",
+          {
+            class: cls,
+            title: "Rename this key",
+            onClick: () => renameKey(ctx, k),
+          },
+          "Rename",
+        )
+      : null,
+    own && stateOf(k) === "pending" ? activateButton(ctx, k, cls) : null,
+    canRotate(ctx, k)
+      ? h(
+          "button",
+          {
+            class: cls,
+            title: "Replace this key with a new one",
+            onClick: () => confirmRotate(ctx, k, { done: rotated }),
+          },
+          "Rotate",
+        )
+      : null,
+    own && canBeRevoked(k)
+      ? h(
+          "button",
+          {
+            class: cls + " btn-danger",
+            onClick: () => confirmRevoke(k, revoked, inPeriod(since)),
+          },
+          "Revoke",
+        )
+      : null,
+  ];
 }
 
 export async function activateKey(ctx, k, button) {

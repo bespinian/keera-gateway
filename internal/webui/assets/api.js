@@ -117,7 +117,7 @@ function query(params) {
 }
 
 // path encodes each value put into it, so an id or a name is one segment.
-const path = (strings, ...values) =>
+export const path = (strings, ...values) =>
   strings.reduce((s, part, i) => s + encodeURIComponent(values[i - 1]) + part);
 
 // inOrg names one of an organisation's things, such as a model.

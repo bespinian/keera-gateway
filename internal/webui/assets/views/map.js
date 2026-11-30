@@ -5,7 +5,7 @@
 // A canvas rather than SVG: hundreds of packets a minute as DOM nodes
 // stutter. It draws only when something moved.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import { orgNameOf } from "./orgs.js";
 import { kindName } from "./models.js";
 import { outcomeOf } from "../status.js";
@@ -636,8 +636,7 @@ function paint(ctx, canvas, tip, scene) {
 
 /** target is where a box leads, or null for a folded box. */
 function target(n) {
-  if (n.kind === "model" && !n.folded)
-    return "/models/" + encodeURIComponent(n.key);
+  if (n.kind === "model" && !n.folded) return path`/models/${n.key}`;
   if (n.kind === "gateway") return "/requests";
   return null;
 }
@@ -1152,8 +1151,7 @@ function modelReport(ctx, scene) {
         {
           label: "Model",
           sortKey: (m) => m.label,
-          cell: (m) =>
-            rowLink(ctx, "/models/" + encodeURIComponent(m.key), m.label),
+          cell: (m) => rowLink(ctx, path`/models/${m.key}`, m.label),
         },
         {
           label: "Prompts",

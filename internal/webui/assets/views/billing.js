@@ -26,6 +26,7 @@ import {
   capitalise,
   loadMore,
   when,
+  timeKey,
 } from "../ui.js";
 
 // Keera Agents' items, in the order its table shows them.
@@ -488,7 +489,7 @@ async function creditSection(ctx) {
       {
         label: "When",
         cell: (p) => when(p.created_at, { cls: "nowrap" }),
-        sortKey: (p) => p.created_at,
+        sortKey: (p) => timeKey(p.created_at),
         sortDir: "desc",
       },
       {

@@ -1772,6 +1772,7 @@ button.pill:hover {
   background: var(--bad);
 }
 
+/* Its keys and swatches are the charts'. */
 .flame-legend {
   display: flex;
   align-items: center;
@@ -1784,17 +1785,6 @@ button.pill:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-}
-.flame-key {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.flame-swatch {
-  width: 9px;
-  height: 9px;
-  border-radius: 2px;
-  flex: none;
 }
 
 @media (max-width: 560px) {

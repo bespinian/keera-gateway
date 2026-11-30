@@ -3,7 +3,7 @@
 // The tree is sent whole on Save, so a half-drawn router never answers a
 // request. See policy.Router.
 
-import { api } from "../api.js";
+import { api, path } from "../api.js";
 import {
   h,
   icon,
@@ -148,7 +148,7 @@ export async function routersView(ctx) {
             { class: "stack" },
             rowLink(
               ctx,
-              "/routers/" + encodeURIComponent(p.alias),
+              path`/routers/${p.alias}`,
               h("strong", {}, p.alias),
               canEdit ? "Open the editor" : "See its steps",
             ),
@@ -197,8 +197,7 @@ export async function routersView(ctx) {
         cell: (p) =>
           rowActions(ctx, p.alias, {
             editTitle: "Open the editor",
-            onEdit: () =>
-              ctx.navigate("/routers/" + encodeURIComponent(p.alias)),
+            onEdit: () => ctx.navigate(path`/routers/${p.alias}`),
             deleteTitle: "Delete this router",
             body: DELETE_WARNING,
             confirmLabel: "Delete router",
@@ -214,7 +213,7 @@ export async function routersView(ctx) {
         "the order you draw them, and ends at a model. Clients name it like " +
         "a model.",
       ctx,
-      open: (p) => "/routers/" + encodeURIComponent(p.alias),
+      open: (p) => path`/routers/${p.alias}`,
     },
   );
 
@@ -298,7 +297,7 @@ async function createRouter(ctx, routers) {
         display_name: displayName.value.trim(),
         description: description.value.trim(),
       });
-      ctx.navigate("/routers/" + encodeURIComponent(name));
+      ctx.navigate(path`/routers/${name}`);
     },
   });
   alias.focus();
