@@ -5658,71 +5658,10 @@ paths:
         - $ref: "#/components/parameters/KeeraClient"
         - $ref: "#/components/parameters/ContentEncoding"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - model
-                - query
-                - documents
-              additionalProperties: true
-              properties:
-                model:
-                  type: string
-                  description: A rerank model's alias from `GET /api/v1/models`.
-                query:
-                  type: string
-                documents:
-                  type: array
-                  description: Strings, or objects with a `text`.
-                  items:
-                    oneOf:
-                      - type: string
-                      - type: object
-                top_n:
-                  type: integer
-                  minimum: 1
+        $ref: "#/components/requestBodies/Rerank"
       responses:
         "200":
-          description: The provider's answer, in this API's format.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/X-Request-Id"
-            X-Keera-Model:
-              $ref: "#/components/headers/X-Keera-Model"
-            X-Keera-Router:
-              $ref: "#/components/headers/X-Keera-Router"
-            X-Keera-Filters:
-              $ref: "#/components/headers/X-Keera-Filters"
-            X-Keera-Removed-Tools:
-              $ref: "#/components/headers/X-Keera-Removed-Tools"
-            X-Keera-Removed-Fields:
-              $ref: "#/components/headers/X-Keera-Removed-Fields"
-            X-Keera-Budget-Remaining:
-              $ref: "#/components/headers/X-Keera-Budget-Remaining"
-            X-Keera-Budget-Limit:
-              $ref: "#/components/headers/X-Keera-Budget-Limit"
-            X-Keera-Budget-Reset:
-              $ref: "#/components/headers/X-Keera-Budget-Reset"
-            X-Keera-Budget-Scope:
-              $ref: "#/components/headers/X-Keera-Budget-Scope"
-            X-RateLimit-Limit-Requests:
-              $ref: "#/components/headers/X-RateLimit-Limit-Requests"
-            X-RateLimit-Remaining-Requests:
-              $ref: "#/components/headers/X-RateLimit-Remaining-Requests"
-            X-Keera-RateLimit-Scope:
-              $ref: "#/components/headers/X-Keera-RateLimit-Scope"
-            Retry-After:
-              $ref: "#/components/headers/Retry-After"
-            X-Should-Retry:
-              $ref: "#/components/headers/X-Should-Retry"
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
+          $ref: "#/components/responses/Rerank"
         "400":
           $ref: "#/components/responses/InferenceBadRequest"
         "401":
@@ -5765,71 +5704,10 @@ paths:
         - $ref: "#/components/parameters/KeeraClient"
         - $ref: "#/components/parameters/ContentEncoding"
       requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - model
-                - query
-                - documents
-              additionalProperties: true
-              properties:
-                model:
-                  type: string
-                  description: A rerank model's alias from `GET /api/v1/models`.
-                query:
-                  type: string
-                documents:
-                  type: array
-                  description: Strings, or objects with a `text`.
-                  items:
-                    oneOf:
-                      - type: string
-                      - type: object
-                top_n:
-                  type: integer
-                  minimum: 1
+        $ref: "#/components/requestBodies/Rerank"
       responses:
         "200":
-          description: The provider's answer, in this API's format.
-          headers:
-            X-Request-Id:
-              $ref: "#/components/headers/X-Request-Id"
-            X-Keera-Model:
-              $ref: "#/components/headers/X-Keera-Model"
-            X-Keera-Router:
-              $ref: "#/components/headers/X-Keera-Router"
-            X-Keera-Filters:
-              $ref: "#/components/headers/X-Keera-Filters"
-            X-Keera-Removed-Tools:
-              $ref: "#/components/headers/X-Keera-Removed-Tools"
-            X-Keera-Removed-Fields:
-              $ref: "#/components/headers/X-Keera-Removed-Fields"
-            X-Keera-Budget-Remaining:
-              $ref: "#/components/headers/X-Keera-Budget-Remaining"
-            X-Keera-Budget-Limit:
-              $ref: "#/components/headers/X-Keera-Budget-Limit"
-            X-Keera-Budget-Reset:
-              $ref: "#/components/headers/X-Keera-Budget-Reset"
-            X-Keera-Budget-Scope:
-              $ref: "#/components/headers/X-Keera-Budget-Scope"
-            X-RateLimit-Limit-Requests:
-              $ref: "#/components/headers/X-RateLimit-Limit-Requests"
-            X-RateLimit-Remaining-Requests:
-              $ref: "#/components/headers/X-RateLimit-Remaining-Requests"
-            X-Keera-RateLimit-Scope:
-              $ref: "#/components/headers/X-Keera-RateLimit-Scope"
-            Retry-After:
-              $ref: "#/components/headers/Retry-After"
-            X-Should-Retry:
-              $ref: "#/components/headers/X-Should-Retry"
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: true
+          $ref: "#/components/responses/Rerank"
         "400":
           $ref: "#/components/responses/InferenceBadRequest"
         "401":
@@ -9740,6 +9618,34 @@ components:
             message:
               type: string
             data: {}
+  requestBodies:
+    Rerank:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - model
+              - query
+              - documents
+            additionalProperties: true
+            properties:
+              model:
+                type: string
+                description: A rerank model's alias from `GET /api/v1/models`.
+              query:
+                type: string
+              documents:
+                type: array
+                description: Strings, or objects with a `text`.
+                items:
+                  oneOf:
+                    - type: string
+                    - type: object
+              top_n:
+                type: integer
+                minimum: 1
   responses:
     BadRequest:
       description: The request is not valid.
@@ -9877,6 +9783,44 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
+    Rerank:
+      description: The provider's answer, in this API's format.
+      headers:
+        X-Request-Id:
+          $ref: "#/components/headers/X-Request-Id"
+        X-Keera-Model:
+          $ref: "#/components/headers/X-Keera-Model"
+        X-Keera-Router:
+          $ref: "#/components/headers/X-Keera-Router"
+        X-Keera-Filters:
+          $ref: "#/components/headers/X-Keera-Filters"
+        X-Keera-Removed-Tools:
+          $ref: "#/components/headers/X-Keera-Removed-Tools"
+        X-Keera-Removed-Fields:
+          $ref: "#/components/headers/X-Keera-Removed-Fields"
+        X-Keera-Budget-Remaining:
+          $ref: "#/components/headers/X-Keera-Budget-Remaining"
+        X-Keera-Budget-Limit:
+          $ref: "#/components/headers/X-Keera-Budget-Limit"
+        X-Keera-Budget-Reset:
+          $ref: "#/components/headers/X-Keera-Budget-Reset"
+        X-Keera-Budget-Scope:
+          $ref: "#/components/headers/X-Keera-Budget-Scope"
+        X-RateLimit-Limit-Requests:
+          $ref: "#/components/headers/X-RateLimit-Limit-Requests"
+        X-RateLimit-Remaining-Requests:
+          $ref: "#/components/headers/X-RateLimit-Remaining-Requests"
+        X-Keera-RateLimit-Scope:
+          $ref: "#/components/headers/X-Keera-RateLimit-Scope"
+        Retry-After:
+          $ref: "#/components/headers/Retry-After"
+        X-Should-Retry:
+          $ref: "#/components/headers/X-Should-Retry"
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
   headers:
     X-Request-Id:
       description: "The request's id. One the client sent is kept if it is up to 64 of `A-Z a-z 0-9 . _ : -`."
