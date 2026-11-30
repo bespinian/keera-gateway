@@ -17,6 +17,7 @@ import {
   personName,
   initials,
   menu,
+  cliURL,
   docsURL,
   closeDialogs,
   num,
@@ -846,6 +847,11 @@ function accountMenu(anchor) {
       me.agents_url
         ? { label: "Keera Agents", icon: icons.agents, href: me.agents_url }
         : null,
+      {
+        label: "Keera CLI",
+        icon: icons.terminal,
+        href: cliURL,
+      },
       { label: "Documentation", icon: icons.docs, href: docsURL({ state }) },
       { separator: true },
       { label: "Sign out", icon: icons.signout, onClick: signOut },

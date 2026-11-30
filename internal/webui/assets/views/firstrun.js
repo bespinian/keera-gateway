@@ -11,6 +11,7 @@ import {
   pill,
   isAdmin,
   docsURL,
+  cliLink,
   brandMark,
   providerMark,
   clientMark,
@@ -169,7 +170,9 @@ export function memberRun(ctx, access, providers) {
             h("strong", {}, pending.name),
             ". Activate it to see its secret, once. For Claude Code, ",
             h("code", {}, "keera connect claude-code"),
-            " activates it and sets Claude Code up in one step.",
+            " activates it and sets Claude Code up in one step. ",
+            cliLink(),
+            ".",
           ],
           action: {
             label: "Activate key",

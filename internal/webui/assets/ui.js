@@ -268,6 +268,20 @@ export function docsURL(ctx) {
     : "https://docs.keera.ch/use";
 }
 
+/** cliURL says how to install the keera command. The docs pick the archive
+ *  for each platform and check it, so the panel need not follow releases. */
+export const cliURL = "https://docs.keera.ch/use/sign-in/#in-the-terminal";
+
+/** cliLink points to where the keera command is installed from, for text
+ *  that tells the reader to run it. */
+export function cliLink() {
+  return h(
+    "a",
+    { href: cliURL, target: "_blank", rel: "noopener" },
+    "Get the Keera CLI",
+  );
+}
+
 export const icons = {
   dashboard: "M3 13h5v8H3zM10 3h5v18h-5zM17 9h4v12h-4z",
   // A rocket, while the first-run checklist stands in for the dashboard.

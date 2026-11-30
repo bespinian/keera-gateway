@@ -4,6 +4,7 @@
 import { api, chatTargets } from "../api.js";
 import {
   h,
+  cliLink,
   icons,
   empty,
   emptyState,
@@ -372,7 +373,16 @@ function instructions(ctx, state, block, placeholder) {
             : "Run this in a shell.",
         ),
         code(config),
-        client.note ? h("p", { class: "muted" }, prose(client.note)) : null,
+        client.note
+          ? h(
+              "p",
+              { class: "muted" },
+              prose(client.note),
+              // `keera connect` prints the same note, so the link to install
+              // the command is added here and not to the note.
+              client.note.includes("`keera ") ? [" ", cliLink(), "."] : null,
+            )
+          : null,
       ),
     ),
 
