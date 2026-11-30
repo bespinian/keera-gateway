@@ -104,13 +104,13 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-11-24.
+// 2026-11-30.
 //
-// Capabilities come from each provider's own pages, checked on 2026-11-24, and
-// reasoning on 2026-11-28. A model is marked only where its provider says so
-// for that model: a wrong vision mark makes a gate fail, a wrong reasoning
-// mark fails each chat message that sets an effort, and a model that does
-// more than it says is only missing from a filter.
+// Capabilities come from each provider's own pages, checked on 2026-11-30. A
+// model is marked only where its provider says so for that model: a wrong
+// vision mark makes a gate fail, a wrong reasoning mark fails each chat
+// message that sets an effort, and a model that does more than it says is
+// only missing from a filter.
 //
 // Release dates come from each maker's announcement. An FP8 build takes the
 // date of its base model. Retired models are dropped before they retire.
@@ -463,7 +463,7 @@ var providers = []Provider{{
 		// Google lists no cache price for it. Its image, audio and video rates
 		// are left out: the OpenAI-compatible route is shown with text only.
 		ID: "gemini-embedding-2", DisplayName: "Gemini Embedding 2",
-		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2026-03-10",
+		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2026-04-22",
 		InputMicrosPerMTok: 192_000,
 		Description:        "embedding, 3072 dimensions by default - search and RAG in over 100 languages",
 	}},
@@ -499,7 +499,9 @@ var providers = []Provider{{
 	// The models and prices are those on Mistral's pricing page,
 	// https://docs.mistral.ai/inference/pricing: a model not listed there is
 	// dropped. Each model's page there gives its API id, release date and
-	// context. Mistral publishes no price for a cache write.
+	// context. Where the pricing page shows no cached price, it is the tenth
+	// of the input price that Mistral's prompt caching page states for every
+	// model. Mistral publishes no price for a cache write.
 	Endpoint:    "https://api.mistral.ai/v1",
 	CachedInput: true,
 	Location:    "eu",
@@ -650,8 +652,6 @@ var providers = []Provider{{
 		Description:  "mid-size and quick - documents and answers from search results",
 		Capabilities: readsImages,
 	}, {
-		// PeakPrivacy says Qwen3 runs in Europe in one place and in
-		// Switzerland in another, and does not mark it Swiss in its price list.
 		ID: "qwen-3-fast", DisplayName: "Qwen3 Fast",
 		MaxContext: 262_000, Location: "eu",
 		InputMicrosPerMTok: 450_000, OutputMicrosPerMTok: 1_350_000,
@@ -661,7 +661,7 @@ var providers = []Provider{{
 		ID: "qwen-3", DisplayName: "Qwen3",
 		MaxContext: 256_000, Location: "eu",
 		InputMicrosPerMTok: 300_000, OutputMicrosPerMTok: 900_000,
-		Description:  "mid-size, with a thinking mode - reasoning in many languages",
+		Description:  "large - harder questions and writing in many languages",
 		Capabilities: callsTools,
 	}},
 }, {
@@ -773,6 +773,12 @@ var providers = []Provider{{
 		Description:  "large reasoning model - hard problems",
 		Capabilities: callsTools,
 	}, {
+		ID: "deepseek-ai/DeepSeek-V4.1-Flash-1017", DisplayName: "DeepSeek V4.1 Flash",
+		MaxContext: 524_288, ReleaseDate: "2026-10-17",
+		InputMicrosPerMTok: 470_000, OutputMicrosPerMTok: 1_950_000,
+		Description:  "large and quick - coding, agent work and long documents",
+		Capabilities: callsTools,
+	}, {
 		ID: "deepseek-ai/DeepSeek-V4-Flash-0731", DisplayName: "DeepSeek V4 Flash",
 		MaxContext: 524_288, ReleaseDate: "2026-07-31",
 		InputMicrosPerMTok: 450_000, OutputMicrosPerMTok: 1_800_000,
@@ -785,7 +791,7 @@ var providers = []Provider{{
 		Description: "made for code - edits, code questions and agent tool calls",
 	}, {
 		ID: "zai-org/GLM-5.3-Flash", DisplayName: "GLM-5.3 Flash",
-		MaxContext: 262_144, ReleaseDate: "2026-08-26",
+		MaxContext: 524_288, ReleaseDate: "2026-08-26",
 		InputMicrosPerMTok: 300_000, OutputMicrosPerMTok: 1_500_000,
 		Description:  "mid-size, quick all-rounder - code, reasoning and tool use",
 		Capabilities: readsImagesCallsTools,
@@ -816,7 +822,7 @@ var providers = []Provider{{
 		Description: "small and fast, light on reasoning - high-volume, simple tasks",
 	}, {
 		ID: "apertus-ai/Apertus-v1.5-8B", DisplayName: "Apertus v1.5 8B",
-		MaxContext: 131_072, ReleaseDate: "2026-07-24",
+		MaxContext: 262_144, ReleaseDate: "2026-07-24",
 		InputMicrosPerMTok: 20_000, OutputMicrosPerMTok: 100_000,
 		Description:  "small, open training data - simple tasks",
 		Capabilities: callsTools,
