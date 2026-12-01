@@ -980,6 +980,7 @@ const PROVIDER_NAMES = {
   google: "Google",
   deepseek: "DeepSeek",
   mistral: "Mistral",
+  hetzner: "Hetzner",
   peakprivacy: "PeakPrivacy",
   infomaniak: "Infomaniak",
   "stepping-stone": "stepping stone",
