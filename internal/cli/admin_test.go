@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -1511,6 +1512,51 @@ func TestANegativeBudgetFlagIsLeftUnset(t *testing.T) {
 		if lim.Budgets != nil {
 			t.Errorf("--budget %v set a budget: %v", amount, lim.Budgets)
 		}
+	}
+}
+
+func TestABudgetsThrottleIsSetClearedAndKept(t *testing.T) {
+	apply := func(lim *policy.Limits, args ...string) error {
+		t.Helper()
+		fs := flag.NewFlagSet("budget", flag.ContinueOnError)
+		f := registerGuardrailFlags(fs)
+		if err := fs.Parse(args); err != nil {
+			t.Fatal(err)
+		}
+		return f.apply(lim)
+	}
+	var lim policy.Limits
+	if err := apply(&lim, "--throttle-requests", "5"); err == nil {
+		t.Error("a throttle without a budget to throttle was accepted")
+	}
+	if err := apply(&lim, "--budget", "0", "--throttle-requests", "5"); err == nil {
+		t.Error("a throttle on a budget being removed was accepted")
+	}
+	if err := apply(&lim, "--budget", "500", "--throttle-requests", "5"); err != nil {
+		t.Fatal(err)
+	}
+	if err := apply(&lim, "--throttle-tokens", "50000"); err != nil {
+		t.Fatal(err)
+	}
+	// A new amount keeps the throttle.
+	if err := apply(&lim, "--budget", "600"); err != nil {
+		t.Fatal(err)
+	}
+	want := policy.Budget{
+		BudgetMicros: 600_000_000, Period: policy.PeriodMonth,
+		Throttle: &policy.Throttle{Requests: 5, Tokens: 50_000},
+	}
+	if len(lim.Budgets) != 1 || !reflect.DeepEqual(lim.Budgets[0], want) {
+		t.Fatalf("budgets = %+v, want %+v", lim.Budgets, want)
+	}
+	if got := budgetText(lim.Budgets[0]); !strings.Contains(got, "then 5 requests and 50000 tokens per minute") {
+		t.Errorf("budgetText = %q, want it to name the throttle", got)
+	}
+	if err := apply(&lim, "--throttle-requests", "0", "--throttle-tokens", "0"); err != nil {
+		t.Fatal(err)
+	}
+	if lim.Budgets[0].Throttle != nil {
+		t.Errorf("throttle = %+v, want none once both counts are 0", lim.Budgets[0].Throttle)
 	}
 }
 

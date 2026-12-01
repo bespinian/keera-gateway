@@ -25,6 +25,8 @@ type guardrailFlags struct {
 	per            string
 	budget         float64
 	period         string
+	throttleReqs   int64
+	throttleTokens int64
 	systemPrompt   string
 	noSystemPrompt bool
 	filters        stringList
@@ -48,6 +50,10 @@ func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 	fs.Float64Var(&f.budget, "budget", -1, "budget per --period, in CHF (0 clears it)")
 	fs.StringVar(&f.period, "period", "",
 		"which budget to set, by when it resets: day or month (default month)")
+	fs.Int64Var(&f.throttleReqs, "throttle-requests", -1,
+		"requests per minute once the --period budget is spent, instead of none (0 clears it)")
+	fs.Int64Var(&f.throttleTokens, "throttle-tokens", -1,
+		"tokens per minute once the --period budget is spent, instead of none (0 clears it)")
 	fs.StringVar(&f.systemPrompt, "system-prompt", "",
 		"standing instruction sent ahead of every chat request; @path reads a file and @- reads stdin")
 	fs.BoolVar(&f.noSystemPrompt, "no-system-prompt", false, "remove this scope's system prompt")
@@ -136,7 +142,9 @@ func (f *guardrailFlags) applyRate(lim *policy.Limits) error {
 	return nil
 }
 
-// applyBudget changes the --period budget only. A budget of 0 is removed.
+// applyBudget changes the --period budget only. A budget of 0 is removed,
+// and a new amount keeps the throttle. A throttle left with neither count is
+// removed.
 func (f *guardrailFlags) applyBudget(lim *policy.Limits) error {
 	period := policy.PeriodMonth
 	if f.period != "" {
@@ -145,17 +153,53 @@ func (f *guardrailFlags) applyBudget(lim *policy.Limits) error {
 			return fmt.Errorf("--period must be day or month")
 		}
 	}
-	if f.budget < 0 {
+	throttling := f.throttleReqs >= 0 || f.throttleTokens >= 0
+	if f.budget < 0 && !throttling {
 		if f.period != "" {
 			return fmt.Errorf("--period says which budget to set; give --budget too")
 		}
 		return nil
 	}
-	lim.Budgets = slices.DeleteFunc(lim.Budgets, func(b policy.Budget) bool { return b.Per() == period })
-	if m := micros(f.budget); m > 0 {
-		lim.Budgets = append(lim.Budgets, policy.Budget{BudgetMicros: m, Period: period})
+	isPeriod := func(b policy.Budget) bool { return b.Per() == period }
+	if f.budget >= 0 && micros(f.budget) <= 0 {
+		if throttling {
+			return fmt.Errorf("--budget 0 removes the budget, so there is nothing to throttle")
+		}
+		lim.Budgets = slices.DeleteFunc(lim.Budgets, isPeriod)
+		return nil
+	}
+	i := slices.IndexFunc(lim.Budgets, isPeriod)
+	if i < 0 {
+		if f.budget < 0 {
+			return fmt.Errorf("there is no budget per %s to throttle; give --budget too", period)
+		}
+		lim.Budgets = append(lim.Budgets, policy.Budget{Period: period})
+		i = len(lim.Budgets) - 1
+	}
+	if f.budget >= 0 {
+		lim.Budgets[i].BudgetMicros = micros(f.budget)
+	}
+	if throttling {
+		f.applyThrottle(&lim.Budgets[i])
 	}
 	return nil
+}
+
+func (f *guardrailFlags) applyThrottle(b *policy.Budget) {
+	t := policy.Throttle{}
+	if b.Throttle != nil {
+		t = *b.Throttle
+	}
+	if f.throttleReqs >= 0 {
+		t.Requests = f.throttleReqs
+	}
+	if f.throttleTokens >= 0 {
+		t.Tokens = f.throttleTokens
+	}
+	b.Throttle = nil
+	if t.Requests > 0 || t.Tokens > 0 {
+		b.Throttle = &t
+	}
 }
 
 func guardrailCmd(ctx context.Context, args []string) error {
@@ -400,7 +444,11 @@ func rateText(rl policy.RateLimit) string {
 }
 
 func budgetText(b policy.Budget) string {
-	return policy.FormatMoney(b.BudgetMicros) + " per " + string(b.Per())
+	text := policy.FormatMoney(b.BudgetMicros) + " per " + string(b.Per())
+	if t := b.Throttle; t != nil {
+		text += ", then " + rateText(policy.RateLimit{Requests: t.Requests, Tokens: t.Tokens})
+	}
+	return text
 }
 
 func budgetsOf(lim policy.Limits) []string {

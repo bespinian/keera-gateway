@@ -514,8 +514,8 @@ var commands = []command{
 				name: "set", args: "<scope> [<id>]", summary: "change what a scope may do",
 				flags: []string{
 					"models", "no-models", "locations", "no-locations", "requests", "tokens", "per",
-					"budget", "period", "system-prompt", "no-system-prompt", "filters", "no-filters",
-					"tools", "no-tools", "json",
+					"budget", "period", "throttle-requests", "throttle-tokens", "system-prompt",
+					"no-system-prompt", "filters", "no-filters", "tools", "no-tools", "json",
 				},
 				prose: "--locations allows models by where they run instead of by name, such as " +
 					"ch for Switzerland, eu for the European Union or onprem for models the " +
@@ -555,17 +555,22 @@ var commands = []command{
 		aliases: []string{"budgets"},
 		summary: "a scope's budgets, on their own",
 		args:    "<scope> [<id>] [flags]",
-		flags:   []string{"budget", "period", "json"},
+		flags:   []string{"budget", "period", "throttle-requests", "throttle-tokens", "json"},
 		prose: "The spending part of 'guardrail set', and nothing else. Spend past a budget " +
 			"is refused with 402, not 429: a client reading it as \"slow down\" would retry " +
 			"against a limit that only moves when the period rolls over.\n\n" +
 			"A scope may have one budget per day and one per month. --period says which one " +
 			"--budget sets, and is month when left out; the other stays.\n\n" +
+			"--throttle-requests and --throttle-tokens slow requests down instead, once the " +
+			"budget is spent: they still go through at that rate per minute, and get a 429 " +
+			"over it, until the budget resets. Spend then goes past the budget, as fast as " +
+			"the throttle allows. Set both to 0 to refuse again.\n\n" +
 			"Budgets do not merge. An organisation's and a project's are two limits, and both " +
 			"have to hold. With no flags this prints every budget above the scope.",
 		examples: []string{
 			"keera budget project payments --budget 500",
 			"keera budget project payments --budget 30 --period day",
+			"keera budget project payments --throttle-requests 5 --throttle-tokens 50000",
 			"keera budget org",
 		},
 	},

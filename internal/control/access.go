@@ -51,6 +51,8 @@ type AccessBudget struct {
 	SpendMicros  int64         `json:"spend_micros"`
 	Period       policy.Period `json:"period"`
 	ResetsAt     time.Time     `json:"resets_at"`
+	// Throttle is what requests may still use once the budget is spent.
+	Throttle *policy.Throttle `json:"throttle,omitempty"`
 }
 
 // accessKey is one of the caller's keys with everything that decides whether
@@ -232,6 +234,7 @@ func (s *Server) scopeStates(res *policy.Resolved, orgName string,
 				BudgetMicros: sc.BudgetMicros, Period: sc.Period,
 				SpendMicros: s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now),
 				ResetsAt:    sc.Period.Next(now),
+				Throttle:    sc.Throttle(),
 			})
 		}
 	}

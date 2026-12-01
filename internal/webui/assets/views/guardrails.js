@@ -678,12 +678,17 @@ function blockFields(env, kind, b) {
     const periods = freePeriods(d.budgets, BUDGET_PERIODS, "month", b && b.item)
       .slice()
       .reverse();
-    return budgetFields((b && b.item) || {}, periods, [
-      "Past this, requests get a 402 until the period resets, at " +
-        "midnight UTC or on the 1st. A busy scope can overshoot slightly. " +
-        "A scope has one budget per day and one per month.",
-      ceilingsOf(env.ceilings, budgetTexts),
-    ]);
+    return budgetFields(
+      (b && b.item) || {},
+      periods,
+      [
+        "Past this, requests get a 402, or are throttled, until the period resets, at " +
+          "midnight UTC or on the 1st. A busy scope can overshoot slightly. " +
+          "A scope has one budget per day and one per month.",
+        ceilingsOf(env.ceilings, budgetTexts),
+      ],
+      { throttle: true },
+    );
   }
   if (kind === "system_prompt") {
     const prompt = h("textarea", {

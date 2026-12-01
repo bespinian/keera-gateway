@@ -185,6 +185,55 @@ func (s *Server) checkQuotas(scopes []policy.Scope, now time.Time) (refusal, boo
 	return refusal{}, true
 }
 
+// checkThrottles holds requests to the throttles of spent budgets. It answers
+// 429, not 402: the throttle lifts by waiting, while the budget does not.
+func (s *Server) checkThrottles(scopes []policy.Scope, now time.Time) (refusal, bool) {
+	reqs := make([]ratelimit.Requirement, 0, len(scopes)*2)
+	for _, sc := range scopes {
+		reqs = append(reqs, throttleBuckets(sc)...)
+	}
+	i := s.limiter.Admit(reqs, now)
+	if i < 0 {
+		return refusal{}, true
+	}
+	// Each scope has two buckets, requests then tokens; see throttleBuckets.
+	sc := scopes[i/2]
+	limit, unit, code := sc.ThrottleRPM, "requests", "budget_throttled"
+	if i%2 == 1 {
+		limit, unit, code = sc.ThrottleTPM, "tokens", "budget_token_throttled"
+	}
+	return refusal{
+		status: http.StatusTooManyRequests,
+		typ:    "rate_limit_error", code: code,
+		msg: fmt.Sprintf("%s has spent its %s budget, so until it resets on %s (UTC) "+
+			"it is throttled to %d %s per minute",
+			sc.Type.Possessive(), sc.Period,
+			sc.Period.Next(now).UTC().Format("2 January 2006"), limit, unit),
+		advise: true,
+		retry:  s.limiter.Retry(reqs[i].Key, limit, now),
+	}, false
+}
+
+// throttleBuckets are the request and token buckets of a spent budget's
+// throttle, in that order. They are apart from the scope's own rate limit,
+// and from each other's period: a day's and a month's throttle both hold.
+func throttleBuckets(sc policy.Scope) []ratelimit.Requirement {
+	return []ratelimit.Requirement{
+		{Key: throttleKey(sc, "rpm"), PerMinute: sc.ThrottleRPM, Take: true},
+		throttleTPMBucket(sc),
+	}
+}
+
+// throttleTPMBucket is a spent budget's token bucket. Like tpmBucket, it is
+// checked before sending and charged once the tokens are counted.
+func throttleTPMBucket(sc policy.Scope) ratelimit.Requirement {
+	return ratelimit.Requirement{Key: throttleKey(sc, "tpm"), PerMinute: sc.ThrottleTPM}
+}
+
+func throttleKey(sc policy.Scope, unit string) string {
+	return bucketKey(sc, "throttle-"+string(sc.Period)+"-"+unit)
+}
+
 // tpmBucket is a scope's token bucket, checked before sending and charged
 // once the tokens are counted.
 func tpmBucket(sc policy.Scope) ratelimit.Requirement {

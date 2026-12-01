@@ -18,6 +18,8 @@ type ProjectSummary struct {
 	BudgetMicros int64         `json:"budget_micros"`
 	Period       policy.Period `json:"period"`
 	ResetsAt     time.Time     `json:"resets_at"`
+	// Throttle is that budget's, for once it is spent.
+	Throttle *policy.Throttle `json:"throttle,omitempty"`
 }
 
 // ProjectSummaries lists an organisation's projects with their guardrails and
@@ -69,7 +71,7 @@ func scanProjectSummary(r row) (ProjectSummary, error) {
 		}
 		if f := float64(spent) / float64(b.BudgetMicros); f > used {
 			used = f
-			p.BudgetMicros, p.Period, p.SpendMicros = b.BudgetMicros, b.Per(), spent
+			p.BudgetMicros, p.Period, p.SpendMicros, p.Throttle = b.BudgetMicros, b.Per(), spent, b.Throttle
 		}
 	}
 	return p, nil

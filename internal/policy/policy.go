@@ -649,6 +649,28 @@ type Budget struct {
 	BudgetMicros int64 `json:"budget_micros"`
 	// Period is day or month. Empty is a month.
 	Period Period `json:"period,omitempty"`
+	// Throttle lets requests through slowly once the budget is spent, until
+	// it resets, so work slows down rather than stops. Nil refuses them.
+	// Spend then goes past the budget, as fast as the throttle allows.
+	Throttle *Throttle `json:"throttle,omitempty"`
+}
+
+// Throttle is a rate limit per minute for a spent budget. Zero means no limit
+// on that count.
+type Throttle struct {
+	Requests int64 `json:"requests,omitempty"`
+	Tokens   int64 `json:"tokens,omitempty"`
+}
+
+// Problem says what is wrong, in words that follow "a throttle", or "".
+func (t Throttle) Problem() string {
+	switch {
+	case t.Requests < 0 || t.Tokens < 0 || t.Requests == 0 && t.Tokens == 0:
+		return "needs a positive 'requests', 'tokens' or both"
+	case max(t.Requests, t.Tokens) > MaxPerMinute:
+		return fmt.Sprintf("allows more than %d a minute", MaxPerMinute)
+	}
+	return ""
 }
 
 func (b Budget) Per() Period {
@@ -681,6 +703,10 @@ func (b Budget) Problem() string {
 		return "has the period '" + string(b.Period) + "'; use day or month"
 	case b.BudgetMicros <= 0:
 		return "needs a positive 'budget_micros'"
+	case b.Throttle != nil:
+		if why := b.Throttle.Problem(); why != "" {
+			return "has a throttle that " + why
+		}
 	}
 	return ""
 }
@@ -714,6 +740,22 @@ type Scope struct {
 	// for a daily or monthly rate limit. Quota is the most; zero is no limit.
 	Meter Meter `json:"meter,omitempty"`
 	Quota int64 `json:"quota,omitempty"`
+	// ThrottleRPM and ThrottleTPM let requests through at this rate once the
+	// budget is spent. Both zero refuses them.
+	ThrottleRPM int `json:"throttle_rpm,omitempty"`
+	ThrottleTPM int `json:"throttle_tpm,omitempty"`
+}
+
+// Throttled says a spent budget on this scope slows requests down rather
+// than refusing them.
+func (sc Scope) Throttled() bool { return sc.ThrottleRPM > 0 || sc.ThrottleTPM > 0 }
+
+// Throttle is the throttle of this scope's budget, or nil without one.
+func (sc Scope) Throttle() *Throttle {
+	if !sc.Throttled() {
+		return nil
+	}
+	return &Throttle{Requests: int64(sc.ThrottleRPM), Tokens: int64(sc.ThrottleTPM)}
 }
 
 // Meter is what a scope's window counts.
@@ -870,10 +912,15 @@ func Resolve(key Key, org, project, own *Limits) *Resolved {
 				r.Quotas = append(r.Quotas, rl.count(&month)...)
 			}
 			for _, b := range lv.lim.Budgets {
+				sc := &month
 				if b.Per() == PeriodDay {
-					day = &Scope{Type: lv.typ, ID: lv.id, Period: PeriodDay, BudgetMicros: b.BudgetMicros}
-				} else {
-					month.BudgetMicros = b.BudgetMicros
+					day = &Scope{Type: lv.typ, ID: lv.id, Period: PeriodDay}
+					sc = day
+				}
+				sc.BudgetMicros = b.BudgetMicros
+				if t := b.Throttle; t != nil {
+					sc.ThrottleRPM = int(min(t.Requests, MaxPerMinute))
+					sc.ThrottleTPM = int(min(t.Tokens, MaxPerMinute))
 				}
 			}
 		}

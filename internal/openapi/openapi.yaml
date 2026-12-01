@@ -6846,6 +6846,8 @@ components:
         resets_at:
           type: string
           format: date-time
+        throttle:
+          $ref: "#/components/schemas/Throttle"
     Refusal:
       type: object
       description: |
@@ -6933,6 +6935,8 @@ components:
               type: string
               format: date-time
               description: When the period starts again.
+            throttle:
+              $ref: "#/components/schemas/Throttle"
     KeyKind:
       type: string
       enum: [standard, subscription]
@@ -7110,6 +7114,26 @@ components:
           type: string
           enum: [day, month]
           default: month
+        throttle:
+          $ref: "#/components/schemas/Throttle"
+    Throttle:
+      type: object
+      additionalProperties: false
+      description: |
+        What a scope may still use per minute once its budget is spent, until
+        the budget resets. Over it, requests get a 429 (`budget_throttled` or
+        `budget_token_throttled`). Without a throttle they get a 402. Spend
+        goes past the budget, as fast as the throttle allows. Set `requests`,
+        `tokens` or both.
+      properties:
+        requests:
+          type: integer
+          format: int64
+          minimum: 1
+        tokens:
+          type: integer
+          format: int64
+          minimum: 1
     Scope:
       type: object
       description: One level's limits as the gateway enforces them.
@@ -7139,6 +7163,12 @@ components:
           type: integer
           format: int64
           description: The most `meter` may count. 0 is no limit.
+        throttle_rpm:
+          type: integer
+          description: Requests per minute once the budget is spent. 0 is none.
+        throttle_tpm:
+          type: integer
+          description: Tokens per minute once the budget is spent. 0 is none.
     EffectiveLevel:
       type: object
       description: One level above a scope, with what it sets on its own.
@@ -9712,7 +9742,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     InferencePaymentRequired:
-      description: "A budget is spent (`budget_exceeded`), the organisation's prepaid credit for the deployment's provider keys is (`credit_exhausted`), or a recurring charge is due that no saved card can pay (`charge_due`). Not 429: it does not lift by waiting."
+      description: "A budget without a throttle is spent (`budget_exceeded`), the organisation's prepaid credit for the deployment's provider keys is (`credit_exhausted`), or a recurring charge is due that no saved card can pay (`charge_due`). Not 429: it does not lift by waiting."
       content:
         application/json:
           schema:

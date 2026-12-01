@@ -94,6 +94,12 @@ func TestCountProblem(t *testing.T) {
 		{"two budgets per month", budgets(policy.Budget{BudgetMicros: 1},
 			policy.Budget{BudgetMicros: 2, Period: policy.PeriodMonth}), "two budgets reset per month"},
 		{"a budget of nothing", budgets(policy.Budget{}), "positive 'budget_micros'"},
+		{"a budget that throttles", budgets(policy.Budget{
+			BudgetMicros: 1, Throttle: &policy.Throttle{Requests: 5},
+		}), ""},
+		{"a throttle of nothing", budgets(policy.Budget{
+			BudgetMicros: 1, Throttle: &policy.Throttle{},
+		}), "a budget has a throttle that needs a positive"},
 		{
 			"a budget per minute", budgets(policy.Budget{BudgetMicros: 1, Period: policy.PeriodMinute}),
 			"use day or month",

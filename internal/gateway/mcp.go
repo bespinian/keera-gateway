@@ -529,8 +529,10 @@ func (x *mcpExchange) admit(argBytes int) (held int64, why string) {
 	if len(x.res.Filters) == 0 {
 		return 0, ""
 	}
-	if err := x.s.budgets.Allow(x.res.Scopes, now); err != nil {
-		return 0, err.Error()
+	// A tool call's filters write few tokens, so only the throttle's
+	// requests are counted.
+	if ref, _, ok := x.s.checkSpend(x.r.Context(), x.res.Scopes, now); !ok {
+		return 0, ref.msg
 	}
 	if !x.s.filtersBilled(x.res.Key.OrgID, x.res.Filters) {
 		return 0, ""

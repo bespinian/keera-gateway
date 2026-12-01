@@ -14,14 +14,30 @@ export function rateShort(rl) {
   return bits;
 }
 
-/** budgetShort is one budget on a card, such as "CHF 50.00 / month". */
+/** budgetShort is one budget on a card, such as "CHF 50.00 / month",
+ *  with its throttle, such as "then 5 req/min". */
 export function budgetShort(b) {
-  return `${money(b.budget_micros)} / ${b.period || "month"}`;
+  return withThrottle(`${money(b.budget_micros)} / ${b.period || "month"}`, b);
 }
 
-/** budgetText is one budget, such as "CHF 50.00 per month". */
+/** budgetText is one budget, such as "CHF 50.00 per month", with its
+ *  throttle like budgetShort. */
 export function budgetText(b) {
-  return `${money(b.budget_micros)} per ${b.period || "month"}`;
+  return withThrottle(
+    `${money(b.budget_micros)} per ${b.period || "month"}`,
+    b,
+  );
+}
+
+function withThrottle(text, b) {
+  return b.throttle ? `${text}, then ${throttleShort(b.throttle)}` : text;
+}
+
+/** throttleShort is what a spent budget still lets through, such as
+ *  "5 req/min · 50k tok/min". A throttle has no period, so it reads as per
+ *  minute. */
+function throttleShort(t) {
+  return rateShort(t).join(" · ");
 }
 
 /** budgetUse is a meter that warns from 80%, the amounts, and when it
@@ -37,7 +53,11 @@ export function budgetUse(b) {
       { class: "muted small" },
       `${money(b.spend_micros)} of ${budgetText(b)}`,
       b.resets_at ? resetsAt(b.resets_at) : "",
-      frac >= 1 ? " · used up, so requests are refused until it resets" : "",
+      frac < 1
+        ? ""
+        : b.throttle
+          ? " · used up, so requests are slowed until it resets"
+          : " · used up, so requests are refused until it resets",
     ),
   );
 }
@@ -120,10 +140,13 @@ export function rateFields(cur, periods, hint) {
 }
 
 /** budgetFields edits a budget, like rateFields. hint goes under both
- *  fields. */
-export function budgetFields(cur, periods, hint) {
+ *  fields. With throttle, a choice below says whether a spent budget refuses
+ *  or throttles requests, and shows what it still lets through per minute
+ *  only when it throttles; a router step's budget has no throttle. */
+export function budgetFields(cur, periods, hint, { throttle = false } = {}) {
   const amount = amountInput(cur.budget_micros);
   const period = periodSelect(periods, cur.period || periods[0]);
+  const t = throttle ? throttleFields(cur.throttle) : null;
   return {
     el: h(
       "div",
@@ -135,8 +158,72 @@ export function budgetFields(cur, periods, hint) {
         field("Per", period),
       ),
       h("div", { class: "hint" }, hint),
+      t && t.el,
     ),
-    read: () => ({ budget_micros: amountOf(amount), period: period.value }),
+    read: () => {
+      const out = { budget_micros: amountOf(amount), period: period.value };
+      const th = t && t.read();
+      if (th) out.throttle = th;
+      return out;
+    },
+  };
+}
+
+/** throttleFields is the choice and the counts of a budget's throttle.
+ *  read returns null when it refuses, and throws when it throttles with
+ *  neither count. */
+function throttleFields(cur) {
+  const mode = h(
+    "select",
+    { class: "select" },
+    h("option", { value: "refuse", selected: !cur }, "Refuse requests"),
+    h("option", { value: "throttle", selected: !!cur }, "Throttle requests"),
+  );
+  const requests = numberInput(cur && cur.requests, "5");
+  const tokens = numberInput(cur && cur.tokens, "50000");
+  const counts = h(
+    "div",
+    { style: { marginTop: "12px" } },
+    h(
+      "div",
+      { class: "field-row" },
+      field("Requests per minute", requests),
+      field("Tokens per minute", tokens),
+    ),
+    h(
+      "div",
+      { class: "hint" },
+      "What may still go through once the budget is spent, until it " +
+        "resets. Spend then goes past the budget. Empty for no limit on " +
+        "that count.",
+    ),
+  );
+  const throttles = () => mode.value === "throttle";
+  const sync = () => {
+    counts.hidden = !throttles();
+  };
+  mode.addEventListener("change", sync);
+  sync();
+  return {
+    el: h(
+      "div",
+      { style: { marginTop: "20px" } },
+      field("When used up", mode),
+      counts,
+    ),
+    read: () => {
+      if (!throttles()) return null;
+      const out = {};
+      const r = whole(requests);
+      const k = whole(tokens);
+      if (r) out.requests = r;
+      if (k) out.tokens = k;
+      if (!r && !k)
+        throw new Error(
+          "Set requests or tokens per minute, or choose to refuse requests.",
+        );
+      return out;
+    },
   };
 }
 

@@ -79,6 +79,51 @@ func TestResolveKeepsBudgetsPerScope(t *testing.T) {
 	}
 }
 
+func TestResolveCarriesABudgetsThrottle(t *testing.T) {
+	got := Resolve(
+		Key{ID: "key_1", OrgID: "org_1"},
+		&Limits{Budgets: []Budget{
+			{BudgetMicros: 10_000_000, Throttle: &Throttle{Requests: 5, Tokens: 50_000}},
+			{BudgetMicros: 1_000_000, Period: PeriodDay},
+		}},
+		nil, nil,
+	)
+	want := []Scope{
+		{
+			Type: ScopeOrg, ID: "org_1", Period: PeriodMonth, BudgetMicros: 10_000_000,
+			ThrottleRPM: 5, ThrottleTPM: 50_000,
+		},
+		{Type: ScopeOrg, ID: "org_1", Period: PeriodDay, BudgetMicros: 1_000_000},
+		{Type: ScopeKey, ID: "key_1", Period: PeriodMonth},
+	}
+	if !slices.Equal(got.Scopes, want) {
+		t.Errorf("Scopes = %+v, want %+v", got.Scopes, want)
+	}
+	if !got.Scopes[0].Throttled() || got.Scopes[1].Throttled() {
+		t.Error("only the monthly budget throttles")
+	}
+}
+
+func TestABudgetsThrottleMustLimitSomething(t *testing.T) {
+	tests := []struct {
+		throttle Throttle
+		want     string
+	}{
+		{Throttle{Requests: 5}, ""},
+		{Throttle{Tokens: 50_000}, ""},
+		{Throttle{}, "needs a positive"},
+		{Throttle{Requests: -1}, "needs a positive"},
+		{Throttle{Tokens: MaxPerMinute + 1}, "more than"},
+	}
+	for _, tt := range tests {
+		b := Budget{BudgetMicros: 1_000_000, Throttle: &tt.throttle}
+		got := b.Problem()
+		if tt.want == "" && got != "" || !strings.Contains(got, tt.want) {
+			t.Errorf("%+v: Problem() = %q, want %q", tt.throttle, got, tt.want)
+		}
+	}
+}
+
 func TestResolveCountsARateLimitPerDayOrMonth(t *testing.T) {
 	// Per minute is a token bucket. Per day or month is counted like spend,
 	// apart from the budget.

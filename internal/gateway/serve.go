@@ -54,6 +54,9 @@ type call struct {
 	// scopes is every scope the request is charged to: the key's levels, then
 	// each limit of a router it passed.
 	scopes []policy.Scope
+	// throttled is the scopes whose budget is spent and that let the request
+	// through on their throttle. Its tokens are charged to the throttles too.
+	throttled []policy.Scope
 	// prompts are the system prompts of the router steps passed, in order.
 	prompts []string
 
@@ -552,18 +555,51 @@ func (s *Server) admitted(c *call, b *body) bool {
 	return true
 }
 
-// checkBudgets checks the budgets of scopes. Like checkRates, it only decides.
+// checkBudgets checks the budgets of scopes. A spent budget with a throttle
+// lets the request through at the throttle's rate. Like checkRates, it only
+// decides.
 func (s *Server) checkBudgets(c *call, scopes []policy.Scope) (refusal, bool) {
-	err := s.budgets.Allow(scopes, c.now)
-	if err == nil {
-		return refusal{}, true
+	ref, throttled, ok := s.checkSpend(c.r.Context(), scopes, c.now)
+	if !ok {
+		return ref, false
 	}
-	if _, ok := errors.AsType[*policy.ErrBudgetExceeded](err); !ok {
-		// Any other error from the budgeter is a bug.
-		s.log.Error("unexpected budget error", "error", err,
-			httpx.LogIDs(c.r.Context()))
+	c.throttled = append(c.throttled, throttled...)
+	for _, sc := range throttled {
+		// A note, so the request log says why spend went past the budget.
+		c.ev.Note = appendNote(c.ev.Note, "the "+string(sc.Type)+"'s "+string(sc.Period)+
+			" budget is spent, so the request went through its throttle")
 	}
-	return paymentRefusal("budget_exceeded", err), false
+	return refusal{}, true
+}
+
+// checkSpend checks the budgets of scopes, and returns the spent ones that
+// let the request through on their throttle. Each scope is asked on its own,
+// so a spent budget without a throttle refuses whatever the others allow.
+func (s *Server) checkSpend(ctx context.Context, scopes []policy.Scope, now time.Time,
+) (_ refusal, throttled []policy.Scope, _ bool) {
+	for i := range scopes {
+		err := s.budgets.Allow(scopes[i:i+1], now)
+		if err == nil {
+			continue
+		}
+		over, ok := errors.AsType[*policy.ErrBudgetExceeded](err)
+		if !ok {
+			// Any other error from the budgeter is a bug.
+			s.log.Error("unexpected budget error", "error", err, httpx.LogIDs(ctx))
+			return paymentRefusal("budget_exceeded", err), nil, false
+		}
+		if !over.Scope.Throttled() {
+			return paymentRefusal("budget_exceeded", err), nil, false
+		}
+		throttled = append(throttled, over.Scope)
+	}
+	if len(throttled) == 0 {
+		return refusal{}, nil, true
+	}
+	if ref, ok := s.checkThrottles(throttled, now); !ok {
+		return ref, nil, false
+	}
+	return refusal{}, throttled, true
 }
 
 // checkAccess runs the checks every model call and tool call passes, in this
@@ -1273,6 +1309,9 @@ func (s *Server) finish(c *call) {
 		reqs := make([]ratelimit.Requirement, 0, len(c.scopes))
 		for _, sc := range c.scopes {
 			reqs = append(reqs, tpmBucket(sc))
+		}
+		for _, sc := range c.throttled {
+			reqs = append(reqs, throttleTPMBucket(sc))
 		}
 		// Charged as of now, not the start: a stream can run for minutes, and
 		// an old timestamp would refill the bucket too much.
