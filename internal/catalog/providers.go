@@ -391,9 +391,8 @@ var providers = []Provider{{
 	Name:    "google",
 	Summary: "Google's own Gemini models, on the Gemini API.",
 	// The Gemini API's OpenAI-compatible surface. Gemini caches prompts
-	// without charging for the write. Gemini 4 Carbon and Argon hold the
-	// prices from 2026-12-01, twice those before, so a budget never runs over.
-	// Gemini 3.8 and 3.6 Flash's prices double on 2027-01-01.
+	// without charging for the write. Gemini 3.8 and 3.6 Flash's prices
+	// double on 2027-01-01.
 	Endpoint:    "https://generativelanguage.googleapis.com/v1beta/openai",
 	CachedInput: true,
 	Location:    "usa",
@@ -522,12 +521,6 @@ var providers = []Provider{{
 		CachedInputMicrosPerMTok: 14_400,
 		Description:              "small and fast, with reasoning - everyday chat, coding and agent tasks",
 		Capabilities:             readsImagesCallsTools,
-	}, {
-		ID: "codestral-2508", DisplayName: "Codestral 25.08",
-		MaxContext: 128_000, ReleaseDate: "2025-07-30",
-		InputMicrosPerMTok: 288_000, OutputMicrosPerMTok: 864_000,
-		CachedInputMicrosPerMTok: 28_800,
-		Description:              "small, made for code - quick code generation",
 	}, {
 		ID: "zai-glm-5-3", DisplayName: "GLM-5.3",
 		MaxContext: 1_000_000, ReleaseDate: "2026-08-14",

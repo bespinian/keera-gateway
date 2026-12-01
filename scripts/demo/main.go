@@ -251,7 +251,7 @@ var hosted = []struct{ alias, provider, model, description string }{
 		"Design, architecture, multi-step reasoning and whole-system questions.",
 	},
 	{"qwen3-coder-next", "stepping-stone", "Qwen/Qwen3-Coder-Next", ""},
-	{"codestral-2508", "mistral", "codestral-2508", ""},
+	{"mistral-small-4", "mistral", "mistral-small-2603", ""},
 	{"bge-m3", "stepping-stone", "BAAI/bge-m3", ""},
 }
 
@@ -407,7 +407,7 @@ func (d *demo) routers(ctx context.Context) error {
 		return err
 	}
 	_, err = d.keera(ctx, "router", "add", "swiss-first", "--mode", "fallback",
-		"--destinations", "qwen3-coder-next,codestral-2508", "--display-name", "Swiss first",
+		"--destinations", "qwen3-coder-next,mistral-small-4", "--display-name", "Swiss first",
 		"--description", "Stays in Switzerland, and goes to the EU only when that is down.")
 	return err
 }
@@ -429,7 +429,7 @@ func (d *demo) guardrails(ctx context.Context) error {
 			"Answer in the language of the question. Never promise a refund; offer to open a ticket.",
 		},
 		{
-			"project", "data-science", "--models", "codestral-2508,qwen3-coder-next,bge-m3,keera-speed",
+			"project", "data-science", "--models", "mistral-small-4,qwen3-coder-next,bge-m3,keera-speed",
 			"--budget", "50",
 		},
 	} {

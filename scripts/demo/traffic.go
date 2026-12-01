@@ -50,7 +50,7 @@ var team = []member{
 	},
 	{
 		name: "Jonas Weber", project: "customer-portal", client: "opencode", sessions: 4,
-		uses: []weighted{{"qwen3-coder-next", 5}, {"codestral-2508", 5}},
+		uses: []weighted{{"qwen3-coder-next", 5}, {"mistral-small-4", 5}},
 	},
 	{
 		name: "Mia Schneider", project: "customer-portal", client: "pi", sessions: 3,
@@ -62,7 +62,7 @@ var team = []member{
 	},
 	{
 		name: "Nina Frei", project: "data-science", client: "codex", sessions: 3,
-		uses: []weighted{{"codestral-2508", 6}, {"qwen3-coder-next", 4}},
+		uses: []weighted{{"mistral-small-4", 6}, {"qwen3-coder-next", 4}},
 	},
 }
 
@@ -109,7 +109,7 @@ var speeds = map[string]speed{
 		700 * time.Millisecond, 25, 75, 503,
 		"upstream connect error or disconnect/reset before headers. reset reason: connection timeout",
 	},
-	"codestral-2508": {500 * time.Millisecond, 30, 95, 0, ""},
+	"mistral-small-4": {500 * time.Millisecond, 30, 95, 0, ""},
 	"bge-m3": {
 		60 * time.Millisecond, 200, 0, 503,
 		"upstream connect error or disconnect/reset before headers. reset reason: connection timeout",
@@ -362,7 +362,7 @@ func (t *traffic) notebooks(a actor, day time.Time, weekend bool) {
 	at := time.Date(day.Year(), day.Month(), day.Day(), 2, t.rnd.IntN(20), 0, 0, t.zone)
 	for range t.poisson(60) {
 		e := t.chat(a, call{
-			target: "codestral-2508", at: at,
+			target: "mistral-small-4", at: at,
 			input: int(t.jitter(1800, 0.5)), output: int(t.jitter(450, 0.5)),
 		})
 		at = at.Add(e.Latency + 200*time.Millisecond)
@@ -467,7 +467,7 @@ func (t *traffic) chat(a actor, c call) store.Event {
 	if r.e.Router == "swiss-first" && t.fails("qwen3-coder-next", c.at) {
 		// Switzerland was down, so the EU answered.
 		r.step(store.SpanUpstream, "qwen3-coder-next", t.us(2_000_000, 10_000_000), "answered 503")
-		r.e.Alias, r.e.RouterOutcome = "codestral-2508", store.RouterFellBack
+		r.e.Alias, r.e.RouterOutcome = "mistral-small-4", store.RouterFellBack
 		r.e.Note = "tried before this one: qwen3-coder-next answered 503"
 	}
 	return t.add(t.answer(r, c, routerScope))
