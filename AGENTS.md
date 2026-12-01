@@ -7,10 +7,8 @@ models behind it. See [README.md](README.md).
 The repository is one Go module: a gateway (`cmd/keera-gateway`), a CLI
 (`cmd/keera`), and the packages under `internal/`. `vendor/` is gitignored - run
 `go mod vendor` after cloning and again whenever `go.mod` changes, and do not
-edit what it writes.
-
-This repository holds what is built from this source tree: the gateway's
-image and the compose deployment, which is also the development loop.
+edit what it writes. The repository also holds the gateway's image
+(`Containerfile`) and the compose deployment (`compose`).
 
 ## Layout
 
@@ -61,19 +59,22 @@ make image             # the gateway image, tagged localhost/keera-gateway:lates
 make sbom              # rebuild the image and write build/sbom/keera-gateway.cdx.json
 make notices           # the licences of what is compiled in, to build/THIRD_PARTY_NOTICES
 make dist              # the keera command for every release platform, to build/dist
-nix build .#keera -o build/result  # vendorHash in flake.nix follows go.mod
+nix build .#keera -o build/result  # update vendorHash in flake.nix when go.mod changes
 ```
 
 Everything those write goes to `build/`, except `compose/.env`; `make clean`
 removes `build/` and keeps `.env`.
 
-Run `make check` before handing work back.
+Run `make check` before handing work back. Never add yourself to commits or
+commit messages.
 
 ## Conventions
 
 - Format with `golangci-lint fmt`, which runs gofumpt; `make lint` checks it.
-  Standard library first, no extra dependencies unless asked.
+- Standard library first, no extra dependencies unless asked.
 - Comments explain why something is the way it is, not what the code does.
+- Keep comments, docs and user-facing text short, easy to read and in simple
+  language.
 - Tests live beside the code. Tests that need Postgres or Redis skip without
   `KEERA_TEST_DATABASE_URL` / `KEERA_TEST_REDIS_URL`.
 - Secrets are never logged and keys are never stored in plaintext.
@@ -99,8 +100,3 @@ The docs are at https://docs.keera.ch, from the keera-docs repository: how to
 install, run, use and manage Keera, and every setting. This repository has no
 docs folder. Comments, CLI help, errors, the panel and `openapi.yaml` link
 there. When behaviour changes, update keera-docs too.
-
-## Instructions
-
-- Always keep code comments, documentation, and user-facing texts concise, easy to read, and in simple language
-- Never add yourself to commits or commit messages

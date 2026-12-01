@@ -51,7 +51,7 @@ Everything runs on one port, `:8080`, split by path: inference under `/api`,
 administration under `/control`, and the control panel at `/`. See
 [Publish it](https://docs.keera.ch/operate/install/#publish-it).
 
-The gateway speaks three APIs, all with the same guardrails, accounting and
+The gateway speaks these APIs, all with the same guardrails, accounting and
 audit:
 
 - the OpenAI API: `/api/v1/chat/completions`, `/api/v1/completions` and
@@ -77,15 +77,14 @@ podman compose up -d --build
 
 That runs the gateway, Postgres, a CPU model and a decision model on one host.
 [compose/README.md](compose/README.md) covers the GPU tier and what the CPU tier
-cannot do. [First run](https://docs.keera.ch/operate/install/#first-run) issues a first key
-and sends a request, and [Settings](https://docs.keera.ch/operate/settings/) covers every
-setting. `make dev` is the development loop.
-
-How to install, use and manage Keera is in the
-[documentation](https://docs.keera.ch).
+cannot do. [First run](https://docs.keera.ch/operate/install/#first-run) issues
+a first key and sends a request, and
+[Settings](https://docs.keera.ch/operate/settings/) covers every setting.
 
 `keera doctor` checks the deployment and says what to fix; see
 [Troubleshooting](https://docs.keera.ch/operate/troubleshooting/).
+
+## Connect your editor
 
 A developer signs in with one command, which also makes that deployment the
 default for later commands
@@ -98,9 +97,9 @@ keera login --url https://keera.example.ch
 `keera connect claude-code` sets Claude Code up in one step. It gives this
 machine a key of its own and writes it into `~/.claude/settings.json`, with
 every model the key may use
-([Claude Code](https://docs.keera.ch/use/connect/#claude-code)). For other editors,
-`keera connect` prints the configuration to stdout and the instructions to
-stderr:
+([Claude Code](https://docs.keera.ch/use/connect/#claude-code)). For other
+editors, `keera connect` prints the configuration to stdout and the
+instructions to stderr:
 
 ```sh
 keera connect claude-code         # Claude Code, ready to run
@@ -112,9 +111,10 @@ keera connect opencode --key laptop
 
 **Guardrails, budgets and rate limits** attach to an organisation, a project or
 a key, and a level can narrow what it inherits but never widen it
-([organisations, projects and keys](https://docs.keera.ch/get-started/concepts/#organisations-projects-and-keys)). Clients name an alias
-like `keera-speed`, so you can swap the model behind it without developers
-changing anything ([the alias](https://docs.keera.ch/manage/models/#the-alias)).
+([organisations, projects and keys](https://docs.keera.ch/get-started/concepts/#organisations-projects-and-keys)).
+Clients name an alias like `keera-speed`, so you can swap the model behind it
+without developers changing anything
+([the alias](https://docs.keera.ch/manage/models/#the-alias)).
 
 ```sh
 keera guardrail set project <project-id> --models keera-speed --requests 120 --budget 500 --period month
@@ -132,9 +132,10 @@ traffic before it enforces. [Filters](https://docs.keera.ch/manage/filters/)
 would name a model. They chain filters, route steps, rate limits, budgets and
 system prompts in the order you draw them, each branch ending at a model. A
 route step changes where a request goes: small tasks to the local model and
-heavy reasoning to a large one, or to the next model when one is down. Around it, a router can
-redact only what goes to a hosted model, or fall back to the local one once the
-hosted budget is spent. [Routers](https://docs.keera.ch/manage/routers/)
+heavy reasoning to a large one, or to the next model when one is down. Around
+it, a router can redact only what goes to a hosted model, or fall back to the
+local one once the hosted budget is spent.
+[Routers](https://docs.keera.ch/manage/routers/)
 
 **Keera Agents** runs agents that people start from a chat, such as Slack. It
 is a separate app: each agent works with a key in its owner's name, so their
@@ -154,7 +155,8 @@ keera mcp calls --summary
 
 **Hosted models** get the same allow-lists, budgets, rate limits and audit as
 any other model. Prompts sent to them leave your infrastructure, so put a
-guardrail on them. [Add a hosted model](https://docs.keera.ch/manage/models/#add-a-hosted-model)
+guardrail on them.
+[Add a hosted model](https://docs.keera.ch/manage/models/#add-a-hosted-model)
 
 **Claude subscriptions** let a Claude Team or Enterprise plan pay for Claude
 Code, while Keera applies the guardrails and shows each person's usage. They
@@ -173,14 +175,10 @@ each month, or in advance by card through PostFinance Checkout.
 - **Sessions** - the same log, grouped into tasks.
 - **My access** - the developer's own view.
 
-Every project, key, model, user, filter and router has its own screen with the same four
-numbers. `keera usage`, `keera failures`, `keera session list`,
+Every project, key, model, user, filter and router has its own screen with the
+same four numbers. `keera usage`, `keera failures`, `keera session list`,
 `keera filter report` and `keera router report` show the same reports in a
 terminal.
-
-## Documentation
-
-The detailed documentation is in the [docs](./docs) directory.
 
 ## Contributing
 

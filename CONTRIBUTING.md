@@ -23,15 +23,9 @@ Run `make check` before you open a pull request; CI also runs the linter. If
 your change touches the database, Redis, rate limiting or the control plane,
 run `make test-integration` as well.
 
-Follow the existing style:
-
-- Format with `golangci-lint fmt`, which runs gofumpt. Use the standard
-  library; do not add a dependency without asking first.
-- Comments explain why the code is the way it is, not what it does.
-- Tests live next to the code they test.
-- Never log a secret, and never store a key in plaintext.
-- When behaviour changes, update the matching page in `docs/`.
-- Keep comments, docs and messages short and in plain language.
+Follow the [conventions in AGENTS.md](AGENTS.md#conventions). When behaviour
+changes, update the matching page in the
+[keera-docs](https://github.com/bespinian/keera-docs) repository too.
 
 Write commit messages in the imperative: "Add size router", not "Added size
 router".
