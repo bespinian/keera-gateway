@@ -638,11 +638,14 @@ models:
   - alias: keera-china
     provider: deepseek
     backend_model: deepseek-flash
+  - alias: keera-europe
+    provider: hetzner
+    backend_model: Aleph-Alpha/Kolibri-1
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
-	for i, want := range []string{"usa", "ch", "onprem", "ch", "ch", "eu", "ch", "cn"} {
+	for i, want := range []string{"usa", "ch", "onprem", "ch", "ch", "eu", "ch", "cn", "eu"} {
 		if got := models[i].Location; got != want {
 			t.Errorf("%s: location = %q, want %q", models[i].Alias, got, want)
 		}

@@ -588,6 +588,47 @@ var providers = []Provider{{
 		Description: "code embedding, 1536 dimensions by default - code search and retrieval",
 	}},
 }, {
+	Name:    "hetzner",
+	Summary: "Open-weight models, on Hetzner's API in its own data centres in the EU.",
+	// The models and prices are those on https://www.hetzner.com/ai/inference-api/,
+	// and the rest is from https://docs.hetzner.com/ai/inference-api/. Prices
+	// are the USD ones, without VAT, converted at 0.96 CHF per USD.
+	// Hetzner caches every prompt and publishes no price for a cache write.
+	// Hetzner names no country, only its own data centres in Europe.
+	Endpoint:    "https://inference.hetzner.com/v1",
+	CachedInput: true,
+	Location:    "eu",
+	// Hetzner's API takes tools for every model. The GLM models take a
+	// reasoning effort of low, high or max and run medium as max, so they are
+	// not marked as reasoning.
+	ChatCapabilities: callsTools,
+	Models: []ProviderModel{{
+		ID: "zai-org/GLM-5.3", DisplayName: "GLM-5.3",
+		MaxContext: 1_048_576, ReleaseDate: "2026-08-14",
+		InputMicrosPerMTok: 710_400, OutputMicrosPerMTok: 2_851_200,
+		CachedInputMicrosPerMTok: 178_560,
+		Description:              "large - hard coding, agent and security work over very long inputs",
+	}, {
+		ID: "zai-org/GLM-5.3-Flash", DisplayName: "GLM-5.3 Flash",
+		MaxContext: 1_048_576, ReleaseDate: "2026-08-26",
+		InputMicrosPerMTok: 115_200, OutputMicrosPerMTok: 451_200,
+		CachedInputMicrosPerMTok: 28_800,
+		Description:              "mid-size, quick all-rounder - code, reasoning and tool use",
+		Capabilities:             readsImagesCallsTools,
+	}, {
+		ID: "Aleph-Alpha/Kolibri-1", DisplayName: "Kolibri 1",
+		MaxContext: 262_144, ReleaseDate: "2026-10-03",
+		InputMicrosPerMTok: 76_800, OutputMicrosPerMTok: 316_800,
+		CachedInputMicrosPerMTok: 20_160,
+		Description:              "mid-size and quick, made for German and English - everyday chat and code",
+		Capabilities:             reasonsCallsTools,
+	}, {
+		ID: "BAAI/bge-m3", DisplayName: "BGE M3",
+		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2024-01-30",
+		InputMicrosPerMTok: 11_520,
+		Description:        "embedding, 1024 dimensions - search and RAG in over 100 languages",
+	}},
+}, {
 	Name:    "peakprivacy",
 	Summary: "Swiss and EU models, on PeakPrivacy's API in Switzerland.",
 	// The OpenAI-compatible path is /chat/completions. PeakPrivacy resells
