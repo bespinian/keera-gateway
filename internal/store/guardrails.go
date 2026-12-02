@@ -158,17 +158,18 @@ func (s *Store) MCPServerUsers(ctx context.Context, orgID, alias string) ([]Guar
 		orgID, alias)
 }
 
-const filterColumns = `SELECT org_id, alias, model, mode, shadow, prompt, rules, description,
-	created_at, updated_at`
+const filterColumns = `SELECT org_id, alias, model, mode, shadow, prompt, rules, endpoint,
+	api_key_ct, description, created_at, updated_at`
 
 func scanFilter(r row) (policy.Filter, error) {
 	var f policy.Filter
 	err := r.Scan(&f.OrgID, &f.Alias, &f.Model, &f.Mode, &f.Shadow, &f.Prompt, &f.Rules,
-		&f.Description, &f.CreatedAt, &f.UpdatedAt)
+		&f.Endpoint, &f.APIKeyCiphertext, &f.Description, &f.CreatedAt, &f.UpdatedAt)
 	// No rules is always nil, so callers see one form of "none".
 	if len(f.Rules) == 0 {
 		f.Rules = nil
 	}
+	f.HasAPIKey = len(f.APIKeyCiphertext) > 0
 	return f, notFound(err)
 }
 
@@ -188,7 +189,10 @@ func (s *Store) Filter(ctx context.Context, orgID, alias string) (policy.Filter,
 		filterColumns+" FROM filters WHERE org_id = $1 AND alias = $2", orgID, alias))
 }
 
-func (s *Store) UpsertFilter(ctx context.Context, f policy.Filter) (policy.Filter, error) {
+// UpsertFilter creates or replaces a filter, and does with its stored
+// credential what cred says. A filter that is no longer an endpoint filter
+// loses its credential, since nothing would use it.
+func (s *Store) UpsertFilter(ctx context.Context, f policy.Filter, cred Credential) (policy.Filter, error) {
 	// The one place a missing mode gets its default.
 	if f.Mode == "" {
 		f.Mode = policy.FilterModeRewrite
@@ -202,16 +206,29 @@ func (s *Store) UpsertFilter(ctx context.Context, f policy.Filter) (policy.Filte
 	if err != nil {
 		return f, err
 	}
+	// Nil is SQL NULL, which the other modes must have.
+	var endpoint []byte
+	if f.Mode == policy.FilterModeEndpoint && f.Endpoint != nil {
+		if endpoint, err = json.Marshal(f.Endpoint); err != nil {
+			return f, err
+		}
+	}
+	if f.Mode != policy.FilterModeEndpoint {
+		cred = ReplaceCredential(nil)
+	}
 	err = s.pool.QueryRow(ctx, `INSERT INTO filters
-		(org_id, alias, model, mode, shadow, prompt, rules, description)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+		(org_id, alias, model, mode, shadow, prompt, rules, endpoint, api_key_ct, description)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$10,$11)
 		ON CONFLICT (org_id, alias) DO UPDATE SET model = EXCLUDED.model,
 			mode = EXCLUDED.mode, shadow = EXCLUDED.shadow, prompt = EXCLUDED.prompt,
-			rules = EXCLUDED.rules,
+			rules = EXCLUDED.rules, endpoint = EXCLUDED.endpoint,
+			api_key_ct = CASE WHEN $9 THEN EXCLUDED.api_key_ct ELSE filters.api_key_ct END,
 			description = EXCLUDED.description, updated_at = now()
-		RETURNING created_at, updated_at`,
-		f.OrgID, f.Alias, f.Model, string(f.Mode), f.Shadow, f.Prompt, rules, f.Description,
-	).Scan(&f.CreatedAt, &f.UpdatedAt)
+		RETURNING created_at, updated_at, api_key_ct`,
+		f.OrgID, f.Alias, f.Model, string(f.Mode), f.Shadow, f.Prompt, rules, endpoint,
+		cred.set, cred.sealed, f.Description,
+	).Scan(&f.CreatedAt, &f.UpdatedAt, &f.APIKeyCiphertext)
+	f.HasAPIKey = len(f.APIKeyCiphertext) > 0
 	return f, err
 }
 

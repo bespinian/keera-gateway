@@ -1,4 +1,5 @@
-// Filters rewrite, gate or pattern-match a request before it is forwarded.
+// Filters rewrite, gate, pattern-match or send a request to an endpoint
+// before it is forwarded.
 // A filter that cannot run refuses what it covers, so a broken one must show
 // at a glance. Check runs it to show what it does.
 
@@ -41,6 +42,7 @@ import {
   deleteButton,
   card,
   when,
+  storedSecret,
 } from "../ui.js";
 import { areaChart } from "../chart.js";
 import { orgNameOf } from "./orgs.js";
@@ -106,7 +108,10 @@ export async function filtersView(ctx) {
         shrink: true,
         sortKey: (f) => (usesModel(f) ? f.model : null),
         cell: (f) => {
-          // A pattern filter runs no model, so show what it holds.
+          // A pattern or endpoint filter runs no model, so show what it holds.
+          if (mode(f) === "endpoint") {
+            return h("span", { class: "faint nowrap" }, "Endpoint, no model");
+          }
           if (!usesModel(f)) {
             const rules = (f.rules || []).length;
             return h(
@@ -173,11 +178,34 @@ export async function filtersView(ctx) {
 
 // A filter from before modes existed has none, and it rewrote.
 function mode(f) {
-  return f.mode === "gate" || f.mode === "pattern" ? f.mode : "rewrite";
+  return ["gate", "pattern", "endpoint"].includes(f.mode) ? f.mode : "rewrite";
 }
 
 function usesModel(f) {
-  return mode(f) !== "pattern";
+  return mode(f) !== "pattern" && mode(f) !== "endpoint";
+}
+
+// What an endpoint filter looks for, in one line.
+function endpointWhat(e) {
+  const what = (e.entities || []).length
+    ? e.entities.join(", ")
+    : "everything the endpoint knows";
+  return `${what} (${e.language})`;
+}
+
+// What a filter does, as its screen and the try dialog show it.
+function filterText(f) {
+  if (usesModel(f)) return { label: "Instruction", text: f.prompt };
+  if (mode(f) === "endpoint") {
+    const e = f.endpoint || {};
+    return {
+      label: "Looks for",
+      text:
+        endpointWhat(e) +
+        ((e.refuse || []).length ? `\nRefuses on ${e.refuse.join(", ")}` : ""),
+    };
+  }
+  return { label: "Rules", text: formatRules(f.rules) };
 }
 
 function modeName(f) {
@@ -186,7 +214,8 @@ function modeName(f) {
 
 // A gate in shadow enforces nothing, so Shadow gets its own pill.
 export function modePills(f) {
-  const tone = { gate: "accent", pattern: "good" }[mode(f)] || "";
+  const tone =
+    { gate: "accent", pattern: "good", endpoint: "good" }[mode(f)] || "";
   return [
     pill(modeName(f), tone),
     f.shadow ? pill("Shadow", "warn") : null,
@@ -222,11 +251,15 @@ function report(probe) {
       : probe.mode === "gate"
         ? "The gate judged two requests: one it should stop, one it should not."
         : probe.refused
-          ? "A rule refused the sample. Nothing would be forwarded."
+          ? probe.mode === "endpoint"
+            ? "The endpoint found a type that refuses. Nothing would be forwarded."
+            : "A rule refused the sample. Nothing would be forwarded."
           : probe.mode === "pattern"
             ? "The rules ran on the sample. Real requests with the same text " +
               "get the same result."
-            : "The filter ran and returned every segment. Check what it changed.",
+            : probe.mode === "endpoint"
+              ? "The endpoint read the sample. Check what it found."
+              : "The filter ran and returned every segment. Check what it changed.",
     body: h(
       "div",
       {},
@@ -247,8 +280,10 @@ function report(probe) {
               h(
                 "div",
                 {},
-                "A rule refused the sample. A request like this would be " +
-                  "dropped with a 403 and this reason:",
+                (probe.mode === "endpoint"
+                  ? "The endpoint found a type that refuses. "
+                  : "A rule refused the sample. ") +
+                  "A request like this would be dropped with a 403 and this reason:",
               ),
               h(
                 "div",
@@ -259,13 +294,15 @@ function report(probe) {
                 "div",
                 { class: "hint" },
                 "The samples contain a credential and a client name, so a " +
-                  "refusal may be right. But this run cannot show what the " +
-                  "other rules replace.",
+                  "refusal may be right. But this run cannot show what else " +
+                  "would be replaced.",
               ),
             )
           : banner(
               "good",
-              "It answered in the expected format and returned the whole sample.",
+              probe.mode === "endpoint"
+                ? "It answered in the expected format."
+                : "It answered in the expected format and returned the whole sample.",
             ),
       (probe.warnings || []).map((w) => banner("warn", w)),
       (probe.verdicts || []).map((v) =>
@@ -345,6 +382,14 @@ function report(probe) {
             ),
           )
         : null,
+      (probe.found || []).length
+        ? h(
+            "div",
+            { class: "field" },
+            h("label", {}, "What the endpoint found"),
+            foundList(probe.found),
+          )
+        : null,
       (probe.segments || []).map((seg, i) =>
         h(
           "div",
@@ -369,13 +414,14 @@ function report(probe) {
               "second check matters most: a gate that refuses ordinary code " +
               "blocks everyone the guardrail covers.",
           )
-        : probe.mode === "pattern" && !probe.refused
+        : (probe.mode === "pattern" || probe.mode === "endpoint") &&
+            !probe.refused
           ? h(
               "div",
               { class: "hint", style: { marginTop: "14px" } },
-              "The third sample is ordinary code no filter should touch. A " +
-                "rule that matches it will also change real source code, and " +
-                "nothing will report it.",
+              "The third sample is ordinary code no filter should touch. " +
+                "Anything found in it will also be changed in real source " +
+                "code, and nothing will report it.",
             )
           : probe.refused
             ? null
@@ -444,11 +490,7 @@ export async function filterDetailView(ctx) {
               class: "btn",
               title:
                 "Send your own prompts through this filter and see why it decided",
-              onClick: () =>
-                tryFilter(ctx, f, {
-                  label: usesModel(f) ? "Instruction" : "Rules",
-                  text: usesModel(f) ? f.prompt : formatRules(f.rules),
-                }),
+              onClick: () => tryFilter(ctx, f, filterText(f)),
             },
             "Try",
           )
@@ -558,6 +600,16 @@ export async function filterDetailView(ctx) {
               "Deciding model",
               link(ctx, path`/models/${f.model}`, f.model, "Open this model"),
             ],
+            // Members are not shown where the endpoint is.
+            f.endpoint?.url && [
+              "Endpoint",
+              h("span", { class: "mono" }, f.endpoint.url),
+            ],
+            f.endpoint && ["Runs in", f.endpoint.location || "Not stated"],
+            f.endpoint?.score_threshold > 0 && [
+              "Ignores below",
+              `a score of ${f.endpoint.score_threshold}`,
+            ],
             inGuardrails.length > 0 && [
               "In guardrails",
               guardrailLinks(ctx, inGuardrails),
@@ -567,12 +619,8 @@ export async function filterDetailView(ctx) {
           ]),
         ),
         card(
-          usesModel(f) ? "Instruction" : "Rules",
-          h(
-            "div",
-            { class: "prompt-text" },
-            usesModel(f) ? f.prompt : formatRules(f.rules),
-          ),
+          filterText(f).label,
+          h("div", { class: "prompt-text" }, filterText(f).text),
         ),
       ),
     );
@@ -645,7 +693,9 @@ function detailBanners(rep, f) {
             ? "In shadow those requests were still forwarded, but they are " +
               "missing from these numbers."
             : "Those requests were refused, not sent unfiltered. Check " +
-              "this filter's deciding model."),
+              (f && mode(f) === "endpoint"
+                ? "this filter's endpoint."
+                : "this filter's deciding model.")),
       ),
     );
   }
@@ -747,6 +797,12 @@ const MODES = [
     name: "Pattern",
     what: "Regular expressions over the text. No model, no cost.",
   },
+  {
+    value: "endpoint",
+    icon: icons.endpoint,
+    name: "Endpoint",
+    what: "A service such as Presidio finds names and numbers to replace.",
+  },
 ];
 
 /** For another screen, such as the router editor. onSaved gets the new alias
@@ -813,6 +869,120 @@ function editFilter(ctx, existing, readers, { onSaved } = {}) {
       "Or 'REFUSE: reason' to drop the request.",
   );
   rules.value = formatRules(f.rules);
+
+  // An endpoint filter's settings.
+  const e = f.endpoint || {};
+  // Monospace, since these hold addresses, codes and type names.
+  const input = (value, props = {}) =>
+    h("input", { class: "input mono", value: value ?? "", ...props });
+  const endpointURL = input(e.url, {
+    placeholder: "http://presidio-analyzer:3000/analyze",
+  });
+  const language = input(e.language, {
+    placeholder: "de",
+    maxlength: "2",
+  });
+  const location = input(e.location, {
+    placeholder: "onprem",
+  });
+  const entities = input((e.entities || []).join(", "), {
+    placeholder: "PERSON, IBAN_CODE, CREDIT_CARD",
+  });
+  const refuse = input((e.refuse || []).join(", "), {
+    placeholder: "CREDIT_CARD",
+  });
+  const threshold = input(e.score_threshold || "", {
+    class: "input",
+    type: "number",
+    min: "0",
+    max: "1",
+    step: "0.05",
+    placeholder: "0.5",
+  });
+  // No placeholder: naming Authorization here sends the value without
+  // "Bearer ", which is not what an empty field does.
+  const authHeader = input(e.auth_header);
+  const apiKey = storedSecret(
+    f.has_api_key,
+    "the endpoint's token",
+    "credential",
+  );
+  const endpointFields = h(
+    "div",
+    {},
+    field(
+      "Endpoint",
+      endpointURL,
+      "Where the gateway sends each request's text, as to Presidio's /analyze. " +
+        "It answers where each finding is, and the gateway replaces it with " +
+        "its type, such as <PERSON>.",
+    ),
+    h(
+      "div",
+      { class: "field-row" },
+      field(
+        "Language",
+        language,
+        "Two letters. The endpoint finds names only in languages it has models for.",
+      ),
+      field(
+        "Runs in",
+        location,
+        "Such as ch or onprem. Location limits apply to it as to a model.",
+      ),
+    ),
+    h(
+      "div",
+      { class: "field-row" },
+      field(
+        "Looks for",
+        entities,
+        "Entity types. Empty asks for all it knows.",
+      ),
+      field("Refuses on", refuse, "Types that drop the request instead."),
+    ),
+    // Presidio needs none of these, so they start folded unless one is set.
+    h(
+      "details",
+      {
+        class: "fold",
+        open: !!(e.score_threshold || e.auth_header || f.has_api_key),
+      },
+      h("summary", {}, "Advanced options"),
+      h(
+        "div",
+        {},
+        field(
+          "Ignore below",
+          threshold,
+          "A score from 0 to 1. Findings the endpoint is less sure of are " +
+            "left in. Empty keeps all.",
+        ),
+        field(
+          "Credential",
+          apiKey.input,
+          h(
+            "span",
+            {},
+            "Only if the endpoint asks for one. The gateway sends it to the " +
+              "endpoint. Stored encrypted.",
+            apiKey.remove,
+          ),
+        ),
+        field(
+          "Header",
+          authHeader,
+          "For the credential. Empty sends it as a bearer token.",
+        ),
+      ),
+    ),
+  );
+  const listOf = (el) =>
+    el.value
+      .split(",")
+      .map((v) => v.trim())
+      .filter(Boolean);
+
   // The mode comes first: it decides what the rest of the form means.
   let chosen = creating ? null : mode(f);
 
@@ -847,10 +1017,13 @@ function editFilter(ctx, existing, readers, { onSaved } = {}) {
     if (chosen === null) return;
     const gate = chosen === "gate";
     const pattern = chosen === "pattern";
+    const endpoint = chosen === "endpoint";
+    const noModel = pattern || endpoint;
     const shadow = enforceSelect.value === "shadow";
-    modelField.style.display = pattern ? "none" : "";
-    promptField.style.display = pattern ? "none" : "";
+    modelField.style.display = noModel ? "none" : "";
+    promptField.style.display = noModel ? "none" : "";
     rulesField.style.display = pattern ? "" : "none";
+    endpointFields.style.display = endpoint ? "" : "none";
     // A decision model writes no text, so the API refuses it for a rewrite.
     for (const opt of model.options) {
       const decision =
@@ -866,8 +1039,18 @@ function editFilter(ctx, existing, readers, { onSaved } = {}) {
       prompt.value = gate ? GATE_EXAMPLE : PROMPT_EXAMPLE;
     }
     if (rules.value.trim() === "") rules.value = RULES_EXAMPLE;
-    // No model runs for a pattern filter, so there is no cost to warn of.
-    costBanner.hidden = pattern;
+    // No model runs for a pattern or endpoint filter, so there is no cost to
+    // warn of.
+    costBanner.hidden = noModel;
+    if (endpoint) {
+      enforceHint.textContent = shadow
+        ? "Shadow mode just reports and doesn't actually replace or block. " +
+          "For testing."
+        : "What the endpoint finds is replaced before it reaches the model, " +
+          "and a type that refuses drops the request. An endpoint that " +
+          "cannot answer refuses too.";
+      return;
+    }
     if (pattern) {
       enforceHint.textContent = shadow
         ? "Shadow mode just reports and doesn't actually rewrite or block. " +
@@ -931,6 +1114,7 @@ function editFilter(ctx, existing, readers, { onSaved } = {}) {
     field("Mode", enforceSelect, enforceHint),
     promptField,
     rulesField,
+    endpointFields,
     costBanner,
   );
 
@@ -969,19 +1153,51 @@ function editFilter(ctx, existing, readers, { onSaved } = {}) {
         throw new Error(problem);
       }
       const pattern = chosen === "pattern";
+      const endpoint = chosen === "endpoint";
+      const noModel = pattern || endpoint;
+      const credential = endpoint ? apiKey.read() : undefined;
       // Only this mode's fields are sent; the others stay in the form.
       await api.putFilter(ctx.orgID, alias.value.trim(), {
-        model: pattern ? "" : model.value,
+        model: noModel ? "" : model.value,
         mode: chosen,
         shadow: enforceSelect.value === "shadow",
-        prompt: pattern ? "" : prompt.value,
+        prompt: noModel ? "" : prompt.value,
         rules: pattern ? parseRules(rules.value) : [],
+        endpoint: endpoint
+          ? {
+              url: endpointURL.value.trim(),
+              language: language.value.trim(),
+              location: location.value.trim(),
+              entities: listOf(entities),
+              refuse: listOf(refuse),
+              score_threshold: Number(threshold.value) || 0,
+              auth_header: authHeader.value.trim(),
+            }
+          : null,
+        ...(credential === undefined ? {} : { api_key: credential }),
         description: description.value.trim(),
       });
     },
   }));
   syncMode(); // again, now that Save is there
   if (creating) tiles.firstChild.focus();
+}
+
+// foundList shows which types an endpoint found, and which refused.
+function foundList(found) {
+  return h(
+    "div",
+    { class: "stack", style: { gap: "4px" } },
+    found.map((hit) =>
+      h(
+        "div",
+        { class: "row-tight" },
+        h("code", { class: "mono" }, hit.type),
+        pill(`${hit.count}×`, hit.refused ? "bad" : "accent"),
+        hit.refused ? pill("Refused the request", "bad") : null,
+      ),
+    ),
+  );
 }
 
 // Same form as `keera filter add --rules`, so a list in a file pastes in

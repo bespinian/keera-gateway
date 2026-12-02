@@ -277,6 +277,8 @@ type FilterTrial struct {
 	Read string `json:"read,omitempty"`
 	// Hits is which pattern rules matched.
 	Hits []patternHit `json:"hits,omitempty"`
+	// Found is which entity types an endpoint found.
+	Found []EntityHit `json:"found,omitempty"`
 	Asked
 }
 
@@ -286,14 +288,24 @@ func (s *Server) TryFilter(ctx context.Context, f policy.Filter, prompts []strin
 	t := FilterTry{Alias: f.Alias, Mode: f.Mode, Model: f.Model, Shadow: f.Shadow, Trials: []FilterTrial{}}
 	if !f.UsesModel() {
 		t.Free = true
-		rules := s.patterns.rulesFor(f)
+		if why := endpointProblem(f); why != "" {
+			t.Error = why + ", so this filter cannot run"
+			return t
+		}
 		for _, prompt := range prompts {
-			start := time.Now()
-			out, hits, err := runPattern(rules, []string{prompt})
-			tr := FilterTrial{
-				Prompt: prompt, Hits: hits,
-				MS: time.Since(start).Milliseconds(),
+			if ctx.Err() != nil {
+				break
 			}
+			start := time.Now()
+			tr := FilterTrial{Prompt: prompt}
+			var out []string
+			var err error
+			if f.Mode == policy.FilterModeEndpoint {
+				out, tr.Found, err = s.runEndpoint(ctx, f, []string{prompt})
+			} else {
+				out, tr.Hits, err = runPattern(s.patterns.rulesFor(f), []string{prompt})
+			}
+			tr.MS = time.Since(start).Milliseconds()
 			tr.settle(out, err)
 			t.Trials = append(t.Trials, tr)
 		}

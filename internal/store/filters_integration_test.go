@@ -18,7 +18,7 @@ func TestFilterRoundTripAndTheGuardrailsThatNameOne(t *testing.T) {
 		Prompt:      "Replace every credential with [CREDENTIAL].",
 		Description: "Takes credentials out of anything leaving the cluster",
 	}
-	saved, err := st.UpsertFilter(ctx, redact)
+	saved, err := st.UpsertFilter(ctx, redact, Credential{})
 	if err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
@@ -34,7 +34,7 @@ func TestFilterRoundTripAndTheGuardrailsThatNameOne(t *testing.T) {
 	gate := redact
 	gate.Alias, gate.Mode = "no-exports", policy.FilterModeGate
 	gate.Prompt = "Refuse a request whose purpose is to move data out of this organisation."
-	if _, err := st.UpsertFilter(ctx, gate); err != nil {
+	if _, err := st.UpsertFilter(ctx, gate, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter for a gate: %v", err)
 	}
 	read, err := st.Filter(ctx, f.orgID, gate.Alias)
@@ -54,7 +54,7 @@ func TestFilterRoundTripAndTheGuardrailsThatNameOne(t *testing.T) {
 	}
 	other := redact
 	other.OrgID, other.Prompt = "org_2", "Something else entirely."
-	if _, err := st.UpsertFilter(ctx, other); err != nil {
+	if _, err := st.UpsertFilter(ctx, other, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter for a second org: %v", err)
 	}
 
@@ -124,7 +124,7 @@ func TestDeletingAnOrgTakesItsFiltersWithIt(t *testing.T) {
 
 	if _, err := st.UpsertFilter(ctx, policy.Filter{
 		OrgID: f.orgID, Alias: "redact", Model: "keera-guard", Prompt: "…",
-	}); err != nil {
+	}, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
 	if _, err := st.DeleteOrg(ctx, f.orgID); err != nil {
@@ -285,7 +285,7 @@ func TestAFiltersHistoryOutlivesTheFilter(t *testing.T) {
 	// The log has no foreign key into filters, so it outlives a removed filter.
 	if _, err := st.UpsertFilter(ctx, policy.Filter{
 		OrgID: f.orgID, Alias: "redact", Model: "keera-guard", Prompt: "Redact.",
-	}); err != nil {
+	}, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
 	if err := st.DeleteFilter(ctx, f.orgID, "redact"); err != nil {
@@ -339,7 +339,7 @@ func TestAFilterRemembersWhetherItEnforces(t *testing.T) {
 	// existed.
 	saved, err := st.UpsertFilter(ctx, policy.Filter{
 		OrgID: f.orgID, Alias: "redact", Model: "keera-guard", Prompt: "Redact.",
-	})
+	}, Credential{})
 	if err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
@@ -349,7 +349,7 @@ func TestAFilterRemembersWhetherItEnforces(t *testing.T) {
 
 	shadowed := saved
 	shadowed.Shadow = true
-	if _, err := st.UpsertFilter(ctx, shadowed); err != nil {
+	if _, err := st.UpsertFilter(ctx, shadowed, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter into shadow: %v", err)
 	}
 	read, err := st.Filter(ctx, f.orgID, "redact")
@@ -361,7 +361,7 @@ func TestAFilterRemembersWhetherItEnforces(t *testing.T) {
 	}
 	// And out again, with the instruction and mode untouched.
 	read.Shadow = false
-	if _, err := st.UpsertFilter(ctx, read); err != nil {
+	if _, err := st.UpsertFilter(ctx, read, Credential{}); err != nil {
 		t.Fatalf("UpsertFilter out of shadow: %v", err)
 	}
 	if back, err := st.Filter(ctx, f.orgID, "redact"); err != nil || back.Shadow {

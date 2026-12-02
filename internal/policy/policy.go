@@ -318,6 +318,17 @@ type Filter struct {
 	Prompt string     `json:"prompt"`
 	// Rules define a pattern filter, applied in order. Other modes have none.
 	Rules []FilterRule `json:"rules,omitempty"`
+	// Endpoint defines an endpoint filter. Other modes have none.
+	Endpoint *FilterEndpoint `json:"endpoint,omitempty"`
+	// The credential fields work as a Model's do. Only an endpoint filter has
+	// one.
+	APIKeyCiphertext []byte `json:"-"`
+	APIKey           string `json:"-"`
+	HasAPIKey        bool   `json:"has_api_key,omitempty"`
+	// Limited, Locked and OrgName work as an MCPServer's do, for the endpoint.
+	Limited bool   `json:"-"`
+	Locked  bool   `json:"-"`
+	OrgName string `json:"-"`
 	// Shadow runs the filter but enforces nothing: the request goes on as sent
 	// and the outcome is recorded, to test on real traffic. It costs the same.
 	Shadow      bool      `json:"shadow,omitempty"`
@@ -326,36 +337,150 @@ type Filter struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
+// FilterEndpoint is a service that finds sensitive text, such as Presidio's
+// analyzer. The gateway sends it the segments in the shape of Presidio's POST
+// /analyze, and it answers where each finding starts and ends. The gateway
+// then replaces each finding with its type, such as <PERSON>, or refuses the
+// request. The service never writes text back, so it cannot drop or garble a
+// segment. See https://docs.keera.ch/manage/filters/.
+type FilterEndpoint struct {
+	// URL is where POST /analyze goes, such as http://presidio:3000/analyze.
+	URL string `json:"url"`
+	// AuthHeader carries the credential, as an MCPServer's does.
+	AuthHeader string `json:"auth_header,omitempty"`
+	// Language is sent with every call. Presidio needs one, and finds names
+	// only in the languages it has models for.
+	Language string `json:"language"`
+	// Entities are the types to look for. Empty asks for all the service knows.
+	Entities []string `json:"entities,omitempty"`
+	// ScoreThreshold drops findings with a lower score, from 0 to 1. The
+	// gateway applies it too, in case the service ignores it.
+	ScoreThreshold float64 `json:"score_threshold,omitempty"`
+	// Refuse are the types that refuse a request instead of being replaced,
+	// such as CREDIT_CARD.
+	Refuse []string `json:"refuse,omitempty"`
+	// Location is where the service runs, as a model's location is. The
+	// request reaches it in full, so location limits apply to it.
+	Location string `json:"location,omitempty"`
+}
+
+// maxEntityTypes bounds the entity lists of an endpoint filter.
+const maxEntityTypes = 64
+
+// maxEntityTypeLen keeps a type short enough to show in a refusal.
+const maxEntityTypeLen = 64
+
+// ValidEntityType reports whether s can name an entity type, such as PERSON or
+// IBAN_CODE. Presidio's own and custom types use these characters.
+func ValidEntityType(s string) bool {
+	if s == "" || len(s) > maxEntityTypeLen {
+		return false
+	}
+	for i := range len(s) {
+		c := s[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9',
+			c == '_', c == '-', c == '.':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// validLanguage reports whether s is a two-letter ISO 639-1 code, as Presidio
+// takes.
+func validLanguage(s string) bool {
+	return len(s) == 2 && s[0] >= 'a' && s[0] <= 'z' && s[1] >= 'a' && s[1] <= 'z'
+}
+
+// Valid says what is wrong with the endpoint's settings, other than its URL
+// and header, which the control plane tidies first.
+func (e FilterEndpoint) Valid() error {
+	switch {
+	case !validLanguage(e.Language):
+		return fmt.Errorf("'language' is %q; it must be a two-letter ISO 639-1 code, such "+
+			"as en or de", e.Language)
+	case math.IsNaN(e.ScoreThreshold) || e.ScoreThreshold < 0 || e.ScoreThreshold > 1:
+		return errors.New("'score_threshold' must be between 0 and 1")
+	case e.Location != "" && !ValidLocation(e.Location):
+		return fmt.Errorf("'location' is %q; it is a short lowercase name, such as ch or onprem",
+			e.Location)
+	}
+	for _, list := range []struct {
+		name  string
+		types []string
+	}{{"entities", e.Entities}, {"refuse", e.Refuse}} {
+		if len(list.types) > maxEntityTypes {
+			return fmt.Errorf("'%s' has %d types; the limit is %d",
+				list.name, len(list.types), maxEntityTypes)
+		}
+		for _, t := range list.types {
+			if !ValidEntityType(t) {
+				return fmt.Errorf("'%s' has %q, which is not an entity type such as PERSON",
+					list.name, t)
+			}
+		}
+	}
+	// A type that refuses but is never asked for would never refuse.
+	if len(e.Entities) > 0 {
+		for _, t := range e.Refuse {
+			if !slices.Contains(e.Entities, t) {
+				return fmt.Errorf("'refuse' has %s, which 'entities' does not ask for, so it "+
+					"would never be found; add it to 'entities' too", t)
+			}
+		}
+	}
+	return nil
+}
+
 // FilterMode is what a filter does with a request. Every mode can stop one:
 //   - rewrite writes the conversation back, the only way to take a credential
 //     out of free text. It costs a second generation as long as the request.
 //   - gate answers with one word and never edits. It is cheap and more reliable.
 //   - pattern runs no model: regular expressions replace or refuse. It suits
 //     keys and card numbers but cannot recognise a name.
+//   - endpoint asks a service such as Presidio where the names, addresses and
+//     numbers are, and replaces or refuses them. It runs no model either.
 //
 // The zero value is rewrite. See https://docs.keera.ch/manage/filters/.
 type FilterMode string
 
 const (
-	FilterModeRewrite FilterMode = "rewrite"
-	FilterModeGate    FilterMode = "gate"
-	FilterModePattern FilterMode = "pattern"
+	FilterModeRewrite  FilterMode = "rewrite"
+	FilterModeGate     FilterMode = "gate"
+	FilterModePattern  FilterMode = "pattern"
+	FilterModeEndpoint FilterMode = "endpoint"
 )
 
-var filterModes = []FilterMode{FilterModeRewrite, FilterModeGate, FilterModePattern}
+var filterModes = []FilterMode{FilterModeRewrite, FilterModeGate, FilterModePattern, FilterModeEndpoint}
 
 // Valid reports whether m names a mode. Empty means rewrite.
 func (m FilterMode) Valid() bool { return m == "" || slices.Contains(filterModes, m) }
 
 func (m FilterMode) Gates() bool { return m == FilterModeGate }
 
-// Rewrites reports whether the filter may edit the request. A pattern filter
-// counts, whatever its rules say.
+// Rewrites reports whether the filter may edit the request. A pattern or
+// endpoint filter counts, whatever it finds.
 func (m FilterMode) Rewrites() bool { return !m.Gates() }
 
-func (m FilterMode) UsesModel() bool { return m != FilterModePattern }
+func (m FilterMode) UsesModel() bool { return m != FilterModePattern && m != FilterModeEndpoint }
 
 func (f Filter) UsesModel() bool { return f.Mode.UsesModel() }
+
+// SendsOut reports whether the filter sends the request somewhere, a model or
+// an endpoint, before anything is redacted from it. Location limits apply to
+// those.
+func (f Filter) SendsOut() bool { return f.Mode != FilterModePattern }
+
+// EndpointLocation is where an endpoint filter sends the request, or "" when
+// it does not say.
+func (f Filter) EndpointLocation() string {
+	if f.Endpoint == nil {
+		return ""
+	}
+	return f.Endpoint.Location
+}
 
 // ReadsWith is the model the filter reads with, or "" for a pattern filter.
 // The allow-list and subscription checks use it.

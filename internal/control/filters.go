@@ -2,16 +2,19 @@ package control
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
+	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -21,7 +24,8 @@ import (
 const maxFilterPromptBytes = 16 << 10
 
 // listFilters is readable by every member, instruction and all: it is text
-// added to their own requests, not a credential.
+// added to their own requests, not a credential. An endpoint's address is
+// for administrators, as an MCP server's is.
 func (s *Server) listFilters(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	orgID, ok := s.queryOrg(w, r, p)
 	if !ok {
@@ -33,8 +37,9 @@ func (s *Server) listFilters(w http.ResponseWriter, r *http.Request, p *authn.Pr
 		return
 	}
 	aliases := make([]string, len(filters))
-	for i, f := range filters {
-		aliases[i] = f.Alias
+	for i := range filters {
+		aliases[i] = filters[i].Alias
+		hideEndpoint(&filters[i], p.CanAdminOrg(orgID))
 	}
 	s.writeHookList(w, r, filters, func(from, to time.Time) (any, error) {
 		return s.st.FilterStats(r.Context(), orgID, aliases, from, to)
@@ -47,7 +52,12 @@ func (s *Server) listFilters(w http.ResponseWriter, r *http.Request, p *authn.Pr
 // Every member may read it: members already see these counts on the Dashboard,
 // and may read every guardrail.
 func (s *Server) filterReport(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
-	out, orgID, ok := hookReport(s, w, r, p, "filter", s.st.FilterReportFor, s.st.Filter)
+	out, orgID, ok := hookReport(s, w, r, p, "filter", s.st.FilterReportFor,
+		func(ctx context.Context, orgID, alias string) (policy.Filter, error) {
+			f, err := s.st.Filter(ctx, orgID, alias)
+			hideEndpoint(&f, p.CanAdminOrg(orgID))
+			return f, err
+		})
 	if !ok {
 		return
 	}
@@ -73,12 +83,16 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 
 	var in struct {
-		Model       string              `json:"model"`
-		Mode        policy.FilterMode   `json:"mode"`
-		Shadow      bool                `json:"shadow"`
-		Prompt      string              `json:"prompt"`
-		Rules       []policy.FilterRule `json:"rules"`
-		Description string              `json:"description"`
+		Model       string                 `json:"model"`
+		Mode        policy.FilterMode      `json:"mode"`
+		Shadow      bool                   `json:"shadow"`
+		Prompt      string                 `json:"prompt"`
+		Rules       []policy.FilterRule    `json:"rules"`
+		Endpoint    *policy.FilterEndpoint `json:"endpoint"`
+		Description string                 `json:"description"`
+		// APIKey is write-only. Nil leaves the stored one alone, and "" clears
+		// it.
+		APIKey *string `json:"api_key"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -94,6 +108,7 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		Shadow:      in.Shadow,
 		Prompt:      strings.TrimSpace(in.Prompt),
 		Rules:       in.Rules,
+		Endpoint:    in.Endpoint,
 		Description: strings.TrimSpace(in.Description),
 	}
 	if !policy.ValidAlias(f.Alias) {
@@ -101,7 +116,11 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		return
 	}
 	if !f.Mode.Valid() {
-		badRequest(w, "'mode' must be rewrite, gate or pattern, not '"+string(f.Mode)+"'")
+		badRequest(w, "'mode' must be rewrite, gate, pattern or endpoint, not '"+string(f.Mode)+"'")
+		return
+	}
+	if in.APIKey != nil && f.Mode != policy.FilterModeEndpoint {
+		badRequest(w, "'api_key' is for an endpoint filter, which sends it to its endpoint")
 		return
 	}
 	// Held until the filter is saved, so its model is not deleted in between.
@@ -114,15 +133,48 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	if !s.checkFilterFields(w, r, orgID, f) {
 		return
 	}
+	var cred store.Credential
+	if f.Mode == policy.FilterModeEndpoint {
+		existing, err := s.st.Filter(r.Context(), orgID, f.Alias)
+		found, ok := s.replacing(w, err)
+		if !ok {
+			return
+		}
+		// The stored key goes only to the host it was given for.
+		if found && existing.HasAPIKey && in.APIKey == nil &&
+			(existing.Endpoint == nil ||
+				!sameOrigins([]string{existing.Endpoint.URL}, []string{f.Endpoint.URL})) {
+			badRequest(w, keyNotMoved("endpoint.url"))
+			return
+		}
+		if in.APIKey != nil {
+			cred = s.sealCredential(registry.FilterSecretName(orgID, f.Alias), trimmedCredential(in.APIKey))
+		}
+	}
 
-	saved, err := s.st.UpsertFilter(r.Context(), f)
+	saved, err := s.st.UpsertFilter(r.Context(), f, cred)
 	if err != nil {
 		s.fail(w, err)
 		return
 	}
 	s.auditf(r, p, orgID, "filter.put", "filter", f.Alias, saved)
+	if in.APIKey != nil {
+		s.auditCredential(r, p, orgID, "filter", f.Alias, trimmedCredential(in.APIKey))
+	}
 	s.changed(r, orgID)
 	httpx.WriteJSON(w, http.StatusOK, saved)
+}
+
+// hideEndpoint takes an endpoint's address and header off a filter for anyone
+// but an administrator. What it finds and where it runs stay readable.
+func hideEndpoint(f *policy.Filter, admin bool) {
+	if admin || f.Endpoint == nil {
+		return
+	}
+	e := *f.Endpoint
+	e.URL, e.AuthHeader = "", ""
+	f.Endpoint = &e
+	f.HasAPIKey = false
 }
 
 // checkFilterFields refuses a filter whose fields do not fit its mode. A model
@@ -130,6 +182,15 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 func (s *Server) checkFilterFields(w http.ResponseWriter, r *http.Request,
 	orgID string, f policy.Filter,
 ) bool {
+	if f.Mode == policy.FilterModeEndpoint {
+		return s.checkFilterEndpoint(w, r, orgID, f)
+	}
+	if f.Endpoint != nil {
+		mode := cmp.Or(f.Mode, policy.FilterModeRewrite)
+		badRequest(w, "'endpoint' only works with 'mode': 'endpoint', not on a "+string(mode)+
+			" filter")
+		return false
+	}
 	if !f.UsesModel() {
 		return checkFilterRules(w, f)
 	}
@@ -152,6 +213,74 @@ func (s *Server) checkFilterFields(w http.ResponseWriter, r *http.Request,
 		return false
 	}
 	return s.checkReaderModel(w, r, orgID, f.Model, filterReader, f.Mode.Gates())
+}
+
+// checkFilterEndpoint refuses an endpoint filter that could not run, and tidies
+// its settings in place.
+func (s *Server) checkFilterEndpoint(w http.ResponseWriter, r *http.Request,
+	orgID string, f policy.Filter,
+) bool {
+	switch {
+	case f.Model != "":
+		badRequest(w, "'model' must be empty on an endpoint filter, which runs no model")
+		return false
+	case f.Prompt != "":
+		badRequest(w, "'prompt' must be empty on an endpoint filter, which calls 'endpoint' instead")
+		return false
+	case len(f.Rules) > 0:
+		badRequest(w, "'rules' must be empty on an endpoint filter; use 'mode': 'pattern' for rules")
+		return false
+	case f.Endpoint == nil:
+		badRequest(w, "'endpoint' is required on an endpoint filter: at least its 'url' and "+
+			"'language'")
+		return false
+	}
+	e := f.Endpoint
+	u, ok := cleanURL(e.URL)
+	if !ok {
+		badRequest(w, "'endpoint.url' must be the http or https address of the analyzer, "+
+			"such as http://presidio-analyzer:3000/analyze")
+		return false
+	}
+	e.URL = u
+	if e.AuthHeader, ok = cleanHeader(e.AuthHeader); !ok {
+		badRequest(w, "'endpoint.auth_header' "+strconv.Quote(e.AuthHeader)+" is not a header name")
+		return false
+	}
+	e.Language = strings.ToLower(strings.TrimSpace(e.Language))
+	e.Location = strings.ToLower(strings.TrimSpace(e.Location))
+	e.Entities = trimmedList(e.Entities)
+	e.Refuse = trimmedList(e.Refuse)
+	if err := e.Valid(); err != nil {
+		badRequestCode(w, "invalid_endpoint", "'endpoint': "+err.Error())
+		return false
+	}
+	lim, err := s.storedLimits(r.Context(), policy.ScopeOrg, orgID)
+	if err != nil {
+		s.fail(w, err)
+		return false
+	}
+	if lim.AllowedLocations != nil && !slices.Contains(lim.AllowedLocations, e.Location) {
+		badRequestCode(w, "location_not_allowed",
+			"the endpoint runs in "+cmp.Or(e.Location, "no known location")+", but this "+
+				"organisation allows only "+strings.Join(lim.AllowedLocations, ", ")+". A "+
+				"filter reads a request before anything is redacted from it, so it would send "+
+				"every request it covers there in full. Set 'endpoint.location' to where it runs")
+		return false
+	}
+	return true
+}
+
+// trimmedList trims each entry, drops empty ones and repeats, and keeps nil
+// for none.
+func trimmedList(in []string) []string {
+	var out []string
+	for _, v := range in {
+		if v = strings.TrimSpace(v); v != "" && !slices.Contains(out, v) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // checkFilterRules refuses a pattern filter that could not be applied.
@@ -292,6 +421,9 @@ func (s *Server) checkFilter(w http.ResponseWriter, r *http.Request, p *authn.Pr
 		return
 	}
 	f, err := s.st.Filter(r.Context(), orgID, r.PathValue("alias"))
+	if err == nil {
+		f, err = s.reg.Finish(r.Context(), f)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

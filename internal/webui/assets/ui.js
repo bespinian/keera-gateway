@@ -356,6 +356,10 @@ export const icons = {
     "M5 9l-2.5 5.5a2.7 2.7 0 0 0 5 0zM19 9l-2.5 5.5a2.7 2.7 0 0 0 5 0z",
   // Brackets, for a rule. Unlike the two marks above, no model is involved.
   pattern: "M8 5H5v14h3M16 5h3v14h-3M10 9.5h4M10 14.5h4",
+  // A scan frame: a service looks through the text.
+  endpoint:
+    "M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3" +
+    "M8 21H5a2 2 0 0 1-2-2v-3M7 12h10",
   // One request in, one of several models out: a router, and its route steps.
   route:
     "M3 12h4c3.5 0 4.5-7 9-7h5M3 12h4c3.5 0 4.5 7 9 7h5M18 2l3 3-3 3M18 16l3 3-3 3",

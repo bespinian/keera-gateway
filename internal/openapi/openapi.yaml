@@ -2108,7 +2108,8 @@ paths:
       description: |
         Administrators only. A `rewrite` or `gate` filter needs `model` and
         `prompt`, and no `rules`. A `pattern` filter needs `rules`, and no
-        `model` or `prompt`. See https://docs.keera.ch/manage/filters/.
+        `model` or `prompt`. An `endpoint` filter needs `endpoint`, and none
+        of the others. See https://docs.keera.ch/manage/filters/.
       parameters:
         - $ref: "#/components/parameters/OrgID"
       requestBody:
@@ -2126,7 +2127,7 @@ paths:
                     model for a gate. The organisation must allow it.
                 mode:
                   type: string
-                  enum: [rewrite, gate, pattern]
+                  enum: [rewrite, gate, pattern, endpoint]
                   description: Empty or left out means rewrite.
                 shadow:
                   type: boolean
@@ -2140,6 +2141,14 @@ paths:
                   maxItems: 64
                   items:
                     $ref: "#/components/schemas/FilterRule"
+                endpoint:
+                  $ref: "#/components/schemas/FilterEndpoint"
+                api_key:
+                  type: string
+                  description: |
+                    Write-only, for an endpoint filter: the credential sent to
+                    the endpoint. Left out keeps the stored one, and "" removes
+                    it. A new endpoint host needs it again.
                 description:
                   type: string
       responses:
@@ -7248,18 +7257,23 @@ components:
           type: string
         model:
           type: string
-          description: The model it runs on. Empty on a pattern filter.
+          description: The model it runs on. Empty on a pattern or endpoint filter.
         mode:
           type: string
-          enum: [rewrite, gate, pattern]
+          enum: [rewrite, gate, pattern, endpoint]
         prompt:
           type: string
-          description: The instruction for its model. Empty on a pattern filter.
+          description: The instruction for its model. Empty on a pattern or endpoint filter.
         rules:
           type: array
           description: A pattern filter's rules, applied in order.
           items:
             $ref: "#/components/schemas/FilterRule"
+        endpoint:
+          $ref: "#/components/schemas/FilterEndpoint"
+        has_api_key:
+          type: boolean
+          description: An endpoint filter has a stored credential. Shown to administrators.
         shadow:
           type: boolean
           description: Runs and records, but enforces nothing.
@@ -7271,6 +7285,50 @@ components:
         updated_at:
           type: string
           format: date-time
+    FilterEndpoint:
+      type: object
+      description: |
+        The service an endpoint filter asks, such as Presidio's analyzer. The
+        gateway sends POST with `text` (one string per segment), `language`,
+        `entities`, `score_threshold` and `correlation_id`, as Presidio's
+        /analyze takes them. The service answers one list of findings per
+        text, each with `entity_type`, `start`, `end` (in Unicode code
+        points) and `score`. The gateway replaces each finding with its type,
+        such as `<PERSON>`, or refuses the request for a type in `refuse`.
+        Members see it without `url` and `auth_header`.
+      required: [url, language]
+      properties:
+        url:
+          type: string
+          format: uri
+          description: Where the POST goes, such as http://presidio-analyzer:3000/analyze.
+        auth_header:
+          type: string
+          description: The header the credential goes in. Empty sends it as a bearer token.
+        language:
+          type: string
+          pattern: "^[a-z]{2}$"
+          description: The ISO 639-1 code sent with every call.
+        entities:
+          type: array
+          maxItems: 64
+          items: { type: string }
+          description: The types to look for. Left out asks for all the service knows.
+        score_threshold:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Findings with a lower score are ignored.
+        refuse:
+          type: array
+          maxItems: 64
+          items: { type: string }
+          description: Types that refuse the request instead of being replaced.
+        location:
+          type: string
+          description: |
+            Where the service runs, such as ch or onprem. Location limits
+            apply to it as to a model.
     FilterRule:
       type: object
       description: One rule of a pattern filter. It either replaces or refuses.
@@ -7429,14 +7487,14 @@ components:
       type: object
       description: |
         What one filter check found. A rewrite filter fills `segments`, a gate
-        `verdicts`, a pattern filter `hits`.
+        `verdicts`, a pattern filter `hits`, an endpoint filter `found`.
       required: [alias, mode, model, ok]
       properties:
         alias:
           type: string
         mode:
           type: string
-          enum: [rewrite, gate, pattern]
+          enum: [rewrite, gate, pattern, endpoint]
         model:
           type: string
         shadow:
@@ -7455,7 +7513,7 @@ components:
           type: string
         refused:
           type: boolean
-          description: A pattern rule refused the sample.
+          description: A pattern rule or an endpoint's finding refused the sample.
         refusal:
           type: string
           description: Its sentence when it refused.
@@ -7467,6 +7525,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FilterPatternHit"
+        found:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterEntityHit"
         free:
           type: boolean
           description: The run cost nothing and used no GPU.
@@ -7524,6 +7586,18 @@ components:
           type: integer
         refused:
           type: boolean
+    FilterEntityHit:
+      type: object
+      description: One entity type an endpoint filter's service found.
+      required: [type, count]
+      properties:
+        type:
+          type: string
+        count:
+          type: integer
+        refused:
+          type: boolean
+          description: This type refuses the request.
     Router:
       type: object
       description: A tree of steps a request goes through. See https://docs.keera.ch/manage/routers/.
@@ -7927,7 +8001,7 @@ components:
           type: string
         mode:
           type: string
-          enum: [rewrite, gate, pattern]
+          enum: [rewrite, gate, pattern, endpoint]
         model:
           type: string
         shadow:
@@ -7976,6 +8050,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FilterPatternHit"
+        found:
+          type: array
+          items:
+            $ref: "#/components/schemas/FilterEntityHit"
         calls:
           type: array
           items:

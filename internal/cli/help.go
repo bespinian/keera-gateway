@@ -23,7 +23,11 @@ var (
 		"capabilities", "price-in", "price-out", "price-cached", "price-cache-write", "price-audio",
 	}
 	mcpFieldFlags    = []string{"endpoint", "description", "auth-header", "api-key"}
-	filterFieldFlags = []string{"mode", "model", "prompt", "rules", "description"}
+	filterFieldFlags = []string{
+		"mode", "model", "prompt", "rules", "description",
+		"endpoint", "language", "entities", "refuse", "score-threshold", "location",
+		"auth-header", "api-key",
+	}
 	// routeStepFlags let a router be written without a file.
 	routeStepFlags = []string{
 		"mode", "model", "destinations", "prompt", "fallback", "no-fallback",
@@ -581,7 +585,8 @@ var commands = []command{
 		prose: "A filter reads each request a guardrail applies it to, before it is forwarded. " +
 			"--mode rewrite (the default) uses a small model to take data out, and --mode gate " +
 			"one to refuse the request; --mode pattern applies --rules in the gateway and costs " +
-			"nothing. " +
+			"nothing. --mode endpoint asks a service such as Presidio's analyzer where the " +
+			"names and numbers are, and replaces each with its type, such as <PERSON>. " +
 			"See https://docs.keera.ch/manage/filters/.",
 		subs: []subcommand{
 			{name: "list", summary: "this organisation's filters", flags: []string{"json"}},
@@ -604,11 +609,14 @@ var commands = []command{
 					"keera filter add redact-keys --mode pattern --rules @redact.rules",
 					"keera filter add no-client-data --mode gate --model keera-speed \\\n" +
 						"    --prompt 'Refuse anything naming a client.'",
+					"keera filter add presidio --mode endpoint --language de \\\n" +
+						"    --endpoint http://presidio-analyzer:3000/analyze --location onprem \\\n" +
+						"    --entities PERSON,IBAN_CODE,CREDIT_CARD --refuse CREDIT_CARD",
 				},
 			},
 			{
 				name: "set", args: "<alias>", summary: "change an existing filter",
-				flags: slices.Concat(filterFieldFlags, []string{"shadow", "no-shadow", "json"}),
+				flags: slices.Concat(filterFieldFlags, []string{"no-api-key", "shadow", "no-shadow", "json"}),
 			},
 			{
 				name: "check", args: "<alias>", summary: "run it over a sample and show what it did",

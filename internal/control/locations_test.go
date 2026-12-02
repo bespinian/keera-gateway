@@ -59,7 +59,7 @@ func TestAGuardrailAllowsModelsByLocation(t *testing.T) {
 	if _, err := st.UpsertFilter(ctx, policy.Filter{
 		OrgID: "org_1", Alias: "redact", Model: "keera-large",
 		Mode: policy.FilterModeRewrite, Prompt: "take credentials out",
-	}); err != nil {
+	}, store.Credential{}); err != nil {
 		t.Fatal(err)
 	}
 	w = invoke(s.putGuardrails, operator(), http.MethodPut, "/v1/guardrails/project/project_1",

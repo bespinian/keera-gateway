@@ -371,7 +371,10 @@ func (r *Registry) refreshAll(ctx context.Context) error {
 		r.finishMCP(m, limited)
 		return m.OrgID, m.Alias
 	})
-	replaceAll(&r.filters, filters, func(f *policy.Filter) (string, string) { return f.OrgID, f.Alias })
+	replaceAll(&r.filters, filters, func(f *policy.Filter) (string, string) {
+		r.finishFilter(f, limited)
+		return f.OrgID, f.Alias
+	})
 	replaceAll(&r.routers, routers, func(p *policy.Router) (string, string) { return p.OrgID, p.Alias })
 	return nil
 }
@@ -413,7 +416,10 @@ func (r *Registry) refreshOrg(ctx context.Context, orgID string) error {
 		r.finishMCP(m, limited)
 		return m.Alias
 	})
-	replaceOrg(&r.filters, orgID, filters, func(f *policy.Filter) string { return f.Alias })
+	replaceOrg(&r.filters, orgID, filters, func(f *policy.Filter) string {
+		r.finishFilter(f, limited)
+		return f.Alias
+	})
 	replaceOrg(&r.routers, orgID, routers, func(p *policy.Router) string { return p.Alias })
 	return nil
 }
@@ -550,6 +556,41 @@ func (r *Registry) finishMCP(m *policy.MCPServer, limited map[string]string) {
 		m.Locked = policy.HostingOf(m.URL) != policy.HostedExternal
 	}
 }
+
+// finishFilter is finishMCP for an endpoint filter.
+func (r *Registry) finishFilter(f *policy.Filter, limited map[string]string) {
+	if f.Mode != policy.FilterModeEndpoint || f.Endpoint == nil {
+		return
+	}
+	if len(f.APIKeyCiphertext) > 0 {
+		f.APIKey = r.open(FilterSecretName(f.OrgID, f.Alias), f.APIKeyCiphertext)
+	}
+	if name, ok := limited[f.OrgID]; ok {
+		f.Limited, f.OrgName = true, name
+		f.Locked = policy.HostingOf(f.Endpoint.URL) != policy.HostedExternal
+	}
+}
+
+// Finish readies a filter read from the store, as a refresh readies the ones
+// it keeps: its credential opened and its organisation's limit applied. A
+// check or a try runs a filter just saved, before the refresh has seen it.
+func (r *Registry) Finish(ctx context.Context, f policy.Filter) (policy.Filter, error) {
+	limited := map[string]string{}
+	org, err := r.store.OrgByID(ctx, f.OrgID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		return f, err
+	case org.Limited:
+		limited[f.OrgID] = org.Name
+	}
+	r.finishFilter(&f, limited)
+	return f, nil
+}
+
+// FilterSecretName is what an endpoint filter's credential is sealed against.
+// As with MCPSecretName, the prefix keeps it from opening as anything else's.
+func FilterSecretName(orgID, alias string) string { return "filter:" + orgID + ":" + alias }
 
 // MCPSecretName is what an MCP server's credential is sealed against. The
 // organisation and prefix keep it from opening as another tenant's or as a

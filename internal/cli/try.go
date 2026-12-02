@@ -60,6 +60,7 @@ func printFilterTry(w *table, t gateway.FilterTry) {
 		for _, hit := range tr.Hits {
 			show(w, "  rule", hit.Rule+" ("+hitLabel(hit.Matches, hit.Refused)+")")
 		}
+		printFound(w, "  found", tr.Found)
 		printWhy(w, tr.Explanation, tr.ExplainError)
 		shown = printCalls(w, tr.Calls, shown)
 	}
@@ -223,4 +224,18 @@ func printText(w *table, label, text string) {
 	_, _ = fmt.Fprintln(w, style.muted(label+":"))
 	pad := strings.Repeat(" ", len(label)-len(strings.TrimLeft(label, " "))+2)
 	_, _ = fmt.Fprintln(w, indent(strings.ReplaceAll(strings.TrimRight(text, "\n"), "\t", "    "), pad))
+}
+
+// printFound lists what an endpoint filter's service found, by type.
+func printFound(w *table, name string, found []gateway.EntityHit) {
+	for _, hit := range found {
+		what := "once"
+		if hit.Count != 1 {
+			what = fmt.Sprintf("%d times", hit.Count)
+		}
+		if hit.Refused {
+			what += ", and refused the request"
+		}
+		show(w, name, hit.Type+" ("+what+")")
+	}
 }

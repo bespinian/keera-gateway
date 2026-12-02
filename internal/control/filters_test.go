@@ -10,6 +10,8 @@ import (
 
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
+	"github.com/bespinian/keera-gateway/internal/registry"
+	"github.com/bespinian/keera-gateway/internal/secret"
 )
 
 func TestReaderModelRefusal(t *testing.T) {
@@ -209,5 +211,134 @@ func TestAPatternFilterIsNotStrandedByAnAllowList(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 - a pattern filter has no model to be stranded "+
 			"outside the list: %s", w.Code, w.Body.String())
+	}
+}
+
+// endpointBody is an endpoint filter that asks a Presidio analyzer for names
+// and refuses card numbers.
+func endpointBody() map[string]any {
+	return map[string]any{
+		"mode": string(policy.FilterModeEndpoint),
+		"endpoint": map[string]any{
+			"url": " http://presidio-analyzer:3000/analyze ", "auth_header": "x-api-key",
+			"language": "DE", "entities": []string{"PERSON", "CREDIT_CARD", "PERSON"},
+			"refuse": []string{"CREDIT_CARD"}, "score_threshold": 0.5, "location": "onprem",
+		},
+		"api_key": "analyzer-secret",
+	}
+}
+
+func TestPutFilterWritesAnEndpointFilter(t *testing.T) {
+	st, ctx := routerStore(t)
+	srv := routerServer(ctx, t, st)
+	box, err := secret.New("a-test-key-long-enough-to-be-one")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.opts.Secrets = box
+
+	code, out := putTo(t, srv, "/v1/filters/presidio", endpointBody())
+	if code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", code, out)
+	}
+	if strings.Contains(out, "analyzer-secret") {
+		t.Errorf("the answer carries the credential: %s", out)
+	}
+	saved, err := st.Filter(ctx, "org_1", "presidio")
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := saved.Endpoint
+	if e == nil || e.URL != "http://presidio-analyzer:3000/analyze" || e.AuthHeader != "X-Api-Key" ||
+		e.Language != "de" || len(e.Entities) != 2 || e.ScoreThreshold != 0.5 {
+		t.Fatalf("endpoint = %+v, want it tidied and kept", e)
+	}
+	if !saved.HasAPIKey {
+		t.Fatal("the credential was not stored")
+	}
+	if got, err := box.Open(registry.FilterSecretName("org_1", "presidio"), saved.APIKeyCiphertext); err != nil ||
+		got != "analyzer-secret" {
+		t.Errorf("the stored credential opens as %q, %v", got, err)
+	}
+
+	// The key goes only to the host it was given for.
+	moved := endpointBody()
+	delete(moved, "api_key")
+	moved["endpoint"].(map[string]any)["url"] = "https://elsewhere.example.com/analyze"
+	if code, out := putTo(t, srv, "/v1/filters/presidio", moved); code != http.StatusBadRequest {
+		t.Errorf("moving the stored key got %d, want 400: %s", code, out)
+	}
+
+	// A filter that stops calling an endpoint keeps no credential.
+	if code, out := putTo(t, srv, "/v1/filters/presidio", patternBody()); code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", code, out)
+	}
+	if saved, _ := st.Filter(ctx, "org_1", "presidio"); saved.HasAPIKey || saved.Endpoint != nil {
+		t.Errorf("saved = %+v, want no endpoint and no credential left", saved)
+	}
+}
+
+func TestPutFilterRefusesAnEndpointFilterThatCouldNotRun(t *testing.T) {
+	st, ctx := routerStore(t)
+	srv := routerServer(ctx, t, st)
+
+	tests := map[string]func(map[string]any, map[string]any){
+		"no endpoint":            func(b, _ map[string]any) { delete(b, "endpoint") },
+		"no url":                 func(_, e map[string]any) { delete(e, "url") },
+		"a url of another kind":  func(_, e map[string]any) { e["url"] = "ftp://presidio/analyze" },
+		"no language":            func(_, e map[string]any) { delete(e, "language") },
+		"a long language":        func(_, e map[string]any) { e["language"] = "german" },
+		"a threshold over one":   func(_, e map[string]any) { e["score_threshold"] = 1.5 },
+		"a type with a space":    func(_, e map[string]any) { e["entities"] = []string{"PERSON NAME"} },
+		"a refusal never sought": func(_, e map[string]any) { e["refuse"] = []string{"IBAN_CODE"} },
+		"a bad header":           func(_, e map[string]any) { e["auth_header"] = "x api key" },
+		"a model":                func(b, _ map[string]any) { b["model"] = "keera-small" },
+		"rules": func(b, _ map[string]any) {
+			b["rules"] = []map[string]any{{"pattern": "x", "replace": "y"}}
+		},
+	}
+	for name, edit := range tests {
+		t.Run(name, func(t *testing.T) {
+			b := endpointBody()
+			delete(b, "api_key")
+			edit(b, b["endpoint"].(map[string]any))
+			if code, out := putTo(t, srv, "/v1/filters/presidio", b); code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400: %s", code, out)
+			}
+		})
+	}
+
+	t.Run("an endpoint on a pattern filter", func(t *testing.T) {
+		b := patternBody()
+		b["endpoint"] = endpointBody()["endpoint"]
+		if code, out := putTo(t, srv, "/v1/filters/presidio", b); code != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400: %s", code, out)
+		}
+	})
+	t.Run("a key on a pattern filter", func(t *testing.T) {
+		b := patternBody()
+		b["api_key"] = "x"
+		if code, out := putTo(t, srv, "/v1/filters/presidio", b); code != http.StatusBadRequest {
+			t.Errorf("status = %d, want 400: %s", code, out)
+		}
+	})
+}
+
+func TestAnEndpointFilterMustRunWhereTheOrganisationAllows(t *testing.T) {
+	st, ctx := routerStore(t)
+	srv := routerServer(ctx, t, st)
+	if err := st.PutGuardrail(ctx, policy.ScopeOrg, "org_1",
+		policy.Limits{AllowedLocations: []string{"ch"}}); err != nil {
+		t.Fatal(err)
+	}
+	b := endpointBody()
+	delete(b, "api_key")
+	if code, out := putTo(t, srv, "/v1/filters/presidio", b); code != http.StatusBadRequest ||
+		!strings.Contains(out, "location_not_allowed") {
+		t.Errorf("an endpoint in onprem got %d, want 400 location_not_allowed: %s", code, out)
+	}
+	b["endpoint"].(map[string]any)["location"] = "ch"
+	if code, out := putTo(t, srv, "/v1/filters/presidio", b); code != http.StatusOK {
+		t.Errorf("an endpoint in ch got %d, want 200: %s", code, out)
 	}
 }

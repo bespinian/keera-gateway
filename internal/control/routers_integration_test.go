@@ -29,7 +29,7 @@ func routerTenants(t *testing.T) tenants {
 	if _, err := tn.srv.st.UpsertFilter(tn.ctx, policy.Filter{
 		OrgID: "org_a", Alias: "redact",
 		Model: "local", Mode: policy.FilterModeRewrite, Prompt: "Take out names.",
-	}); err != nil {
+	}, store.Credential{}); err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
 	return tn

@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"strings"
 	"time"
@@ -23,6 +25,16 @@ type filterRun struct {
 	prompt      string
 	rules       string
 	description string
+	// An endpoint filter's settings.
+	endpoint   string
+	language   string
+	entities   string
+	refuse     string
+	threshold  float64
+	location   string
+	authHeader string
+	apiKey     string
+	noAPIKey   bool
 }
 
 func filterCmd(ctx context.Context, args []string) error {
@@ -32,7 +44,8 @@ func filterCmd(ctx context.Context, args []string) error {
 	fs.StringVar(&r.model, "model", "", "the model the filter runs on; a gate may run on a decision model")
 	fs.StringVar(&r.mode, "mode", "",
 		"rewrite (a model edits the request and lets it go), gate (a model judges only "+
-			"whether it may go), or pattern (a list of rules is applied, with no model)")
+			"whether it may go), pattern (a list of rules is applied, with no model), or "+
+			"endpoint (a service such as Presidio finds names and numbers, with no model)")
 	// Two flags: on 'set', one bool could not tell "leave it" from "off".
 	fs.BoolVar(&r.shadow, "shadow", false,
 		"run the filter and enforce nothing; what it would have done is recorded")
@@ -44,6 +57,22 @@ func filterCmd(ctx context.Context, args []string) error {
 		"a pattern filter's rules, one per line: an expression, '=>', then what each match "+
 			"becomes - or 'REFUSE: why' to drop the request. @path reads a file and @- reads stdin")
 	fs.StringVar(&r.description, "description", "", "what the filter is for, in a sentence")
+	// Not --url, which every command already reads as the gateway to talk to.
+	fs.StringVar(&r.endpoint, "endpoint", "",
+		"an endpoint filter's service, such as http://presidio-analyzer:3000/analyze")
+	fs.StringVar(&r.language, "language", "", "the two-letter language sent to the endpoint, such as de")
+	fs.StringVar(&r.entities, "entities", "",
+		"the types the endpoint looks for, comma-separated, such as PERSON,IBAN_CODE; "+
+			"an empty one asks for all it knows")
+	fs.StringVar(&r.refuse, "refuse", "",
+		"the types that refuse a request instead of being replaced, comma-separated")
+	fs.Float64Var(&r.threshold, "score-threshold", 0, "ignore what the endpoint is less sure of, from 0 to 1")
+	fs.StringVar(&r.location, "location", "", "where the endpoint runs, such as ch or onprem")
+	fs.StringVar(&r.authHeader, "auth-header", "",
+		"header the endpoint's credential goes in, as it is; empty sends it as a bearer token")
+	fs.StringVar(&r.apiKey, "api-key", "",
+		"the endpoint's credential, stored encrypted; @path reads a file and @- reads stdin")
+	fs.BoolVar(&r.noAPIKey, "no-api-key", false, "remove the endpoint's stored credential")
 	r.reword("set", "description", "what the filter is for, in a sentence; an empty one clears it")
 
 	if done, err := r.parse(); done {
@@ -51,8 +80,9 @@ func filterCmd(ctx context.Context, args []string) error {
 	}
 	if !policy.FilterMode(r.mode).Valid() {
 		return fmt.Errorf("--mode is %q; it is 'rewrite' (a model edits the request and lets "+
-			"it go), 'gate' (a model judges only whether it may go) or 'pattern' (a list of "+
-			"rules is applied, with no model)", r.mode)
+			"it go), 'gate' (a model judges only whether it may go), 'pattern' (a list of "+
+			"rules is applied, with no model) or 'endpoint' (a service finds what to take "+
+			"out)", r.mode)
 	}
 	return r.run(ctx, r)
 }
@@ -95,8 +125,11 @@ func (r *filterRun) delete(ctx context.Context) error {
 	// The control plane refuses to delete a filter in use, so this warns that
 	// the wording is kept nowhere else.
 	what := "its instruction is"
-	if !f.UsesModel() {
+	switch f.Mode {
+	case policy.FilterModePattern:
 		what = "its rules are"
+	case policy.FilterModeEndpoint:
+		what = "its settings and credential are"
 	}
 	return r.deleteEntry(ctx, f.Alias, []string{"  " + what + " not kept anywhere else"})
 }
@@ -111,10 +144,69 @@ func (r *filterRun) put(ctx context.Context) error {
 	if err := r.apply(&f); err != nil {
 		return err
 	}
-	return putAlias(ctx, r.aliasRun, f.Alias, map[string]any{
+	body := map[string]any{
 		"model": f.Model, "mode": f.Mode, "shadow": f.Shadow, "prompt": f.Prompt,
-		"rules": f.Rules, "description": f.Description,
-	}, printFilter)
+		"rules": f.Rules, "endpoint": f.Endpoint, "description": f.Description,
+	}
+	cred, err := credential(r.apiKey, r.noAPIKey)
+	if err != nil {
+		return err
+	}
+	if cred != nil {
+		body["api_key"] = *cred
+	}
+	return putAlias(ctx, r.aliasRun, f.Alias, body, printFilter)
+}
+
+// endpointFlags are the flags only an endpoint filter takes.
+var endpointFlags = []string{
+	"endpoint", "language", "entities", "refuse", "score-threshold", "location",
+	"auth-header", "api-key", "no-api-key",
+}
+
+// applyEndpoint sets an endpoint filter's fields from the flags given.
+func (r *filterRun) applyEndpoint(f *policy.Filter) error {
+	if f.Mode != policy.FilterModeEndpoint {
+		for _, name := range endpointFlags {
+			if given(r.fs, name) {
+				return fmt.Errorf("--%s is for an endpoint filter; this one is a %s filter",
+					name, filterMode(*f))
+			}
+		}
+		f.Endpoint = nil
+		return nil
+	}
+	if f.Endpoint == nil {
+		f.Endpoint = &policy.FilterEndpoint{}
+	}
+	e := f.Endpoint
+	r.fs.Visit(func(fl *flag.Flag) {
+		switch fl.Name {
+		case "endpoint":
+			e.URL = r.endpoint
+		case "language":
+			e.Language = r.language
+		case "entities":
+			e.Entities = splitList(r.entities)
+		case "refuse":
+			e.Refuse = splitList(r.refuse)
+		case "score-threshold":
+			e.ScoreThreshold = r.threshold
+		case "location":
+			e.Location = r.location
+		case "auth-header":
+			e.AuthHeader = r.authHeader
+		}
+	})
+	switch {
+	case e.URL == "":
+		return errors.New("--endpoint is required: the address of the service, such as " +
+			"http://presidio-analyzer:3000/analyze")
+	case e.Language == "":
+		return errors.New("--language is required: the two-letter language the service " +
+			"reads, such as de")
+	}
+	return nil
 }
 
 func (r *filterRun) apply(f *policy.Filter) error {
@@ -128,16 +220,20 @@ func (r *filterRun) apply(f *policy.Filter) error {
 		f.Shadow = r.shadow
 	}
 	// A filter that changes kind keeps nothing of the other kind, or the
-	// endpoint refuses it.
-	if f.UsesModel() {
-		f.Rules = nil
-	} else {
+	// control plane refuses it.
+	if !f.UsesModel() {
 		f.Model, f.Prompt = "", ""
+	}
+	if f.Mode != policy.FilterModePattern {
+		f.Rules = nil
+	}
+	if err := r.applyEndpoint(f); err != nil {
+		return err
 	}
 	if r.prompt != "" {
 		if !f.UsesModel() {
-			return errors.New("--prompt is for a filter that reads the request with a " +
-				"model; a pattern filter applies --rules and reads no prose at all")
+			return fmt.Errorf("--prompt is for a filter that reads the request with a "+
+				"model; a %s filter reads no prose at all", filterMode(*f))
 		}
 		text, err := textOrFile(r.prompt)
 		if err != nil {
@@ -146,9 +242,8 @@ func (r *filterRun) apply(f *policy.Filter) error {
 		f.Prompt = text
 	}
 	if r.rules != "" {
-		if f.UsesModel() {
-			return fmt.Errorf("--rules is for a pattern filter; a %s filter reads the "+
-				"request with a model and is given --prompt", filterMode(*f))
+		if f.Mode != policy.FilterModePattern {
+			return fmt.Errorf("--rules is for a pattern filter, not a %s filter", filterMode(*f))
 		}
 		text, err := textOrFile(r.rules)
 		if err != nil {
@@ -173,17 +268,33 @@ func printFilters(w *table, filters []policy.Filter) {
 		if !f.UsesModel() {
 			model = "-"
 		}
+		if f.Endpoint != nil {
+			model = dash(f.Endpoint.URL)
+		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 			f.Alias, filterModeLabel(f), model, dash(f.Description), filterWhat(f))
 	}
 }
 
-// filterWhat is the instruction, or for a pattern filter its rule count.
+// filterWhat is the instruction, or for a pattern filter its rule count, or
+// for an endpoint filter what it looks for.
 func filterWhat(f policy.Filter) string {
-	if f.UsesModel() {
+	switch {
+	case f.UsesModel():
 		return firstLine(f.Prompt)
+	case f.Endpoint != nil:
+		return endpointWhat(*f.Endpoint)
 	}
 	return plural(len(f.Rules), "rule")
+}
+
+// endpointWhat says what an endpoint filter looks for, in one line.
+func endpointWhat(e policy.FilterEndpoint) string {
+	what := "everything the endpoint knows"
+	if len(e.Entities) > 0 {
+		what = strings.Join(e.Entities, ", ")
+	}
+	return what + " (" + e.Language + ")"
 }
 
 // filterModeLabel says whether the filter enforces: a "gate" in shadow does
@@ -206,21 +317,47 @@ func filterMode(f policy.Filter) policy.FilterMode {
 func printFilter(w *table, f policy.Filter) {
 	show(w, "alias", f.Alias)
 	show(w, "mode", filterModeLabel(f))
-	if f.UsesModel() {
+	switch {
+	case f.UsesModel():
 		show(w, "model", f.Model)
-	} else {
+	case f.Endpoint != nil:
+		printEndpoint(w, f)
+	default:
 		show(w, "runs on", "nothing - its rules are applied in the gateway")
 	}
 	if f.Shadow {
 		show(w, "enforcing", "no - it runs, and the request goes on as it was sent")
 	}
 	showIfSet(w, "description", f.Description)
-	// Printed whole, the rules in the form --rules reads.
-	if !f.UsesModel() {
+	switch {
+	case f.UsesModel():
+		printBlock(w, "instruction", strings.Split(f.Prompt, "\n"))
+	case f.Mode == policy.FilterModePattern:
+		// Printed whole, the rules in the form --rules reads.
 		printBlock(w, "rules", formatRules(f.Rules))
-		return
 	}
-	printBlock(w, "instruction", strings.Split(f.Prompt, "\n"))
+}
+
+func printEndpoint(w *table, f policy.Filter) {
+	e := f.Endpoint
+	// A member is not shown where it is.
+	show(w, "endpoint", cmp.Or(e.URL, "(shown to administrators)"))
+	show(w, "runs in", cmp.Or(e.Location, "not stated"))
+	show(w, "language", e.Language)
+	show(w, "looks for", endpointWhat(*e))
+	if len(e.Refuse) > 0 {
+		show(w, "refuses on", strings.Join(e.Refuse, ", "))
+	}
+	if e.ScoreThreshold > 0 {
+		show(w, "ignores below", fmt.Sprintf("a score of %g", e.ScoreThreshold))
+	}
+	if e.URL != "" {
+		credential := "none"
+		if f.HasAPIKey {
+			credential = "stored, sent in " + cmp.Or(e.AuthHeader, "Authorization as a bearer token")
+		}
+		show(w, "credential", credential)
+	}
 }
 
 func printBlock(w *table, name string, lines []string) {
@@ -253,6 +390,7 @@ func printFilterProbe(w *table, p gateway.FilterProbe) {
 	for _, hit := range p.Hits {
 		show(w, "rule", hit.Rule+" ("+hitLabel(hit.Matches, hit.Refused)+")")
 	}
+	printFound(w, "found", p.Found)
 	showIfSet(w, "error", p.Error)
 	// A refusal is an answer, not a fault.
 	if p.Refused {
@@ -390,6 +528,8 @@ func filterState(f *policy.Filter) string {
 	case f.Shadow:
 		return filterModeLabel(*f) +
 			" - it runs and enforces nothing, so its refusals below did not happen"
+	case f.Mode == policy.FilterModeEndpoint:
+		return filterModeLabel(*f) + ", looking for " + filterWhat(*f)
 	case !f.UsesModel():
 		return filterModeLabel(*f) + ", " + plural(len(f.Rules), "rule") + " applied in the gateway"
 	default:

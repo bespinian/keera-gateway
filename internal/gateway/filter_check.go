@@ -36,6 +36,8 @@ type FilterProbe struct {
 	Verdicts []FilterVerdict `json:"verdicts,omitempty"`
 	// Hits is which pattern rules matched and how often.
 	Hits []patternHit `json:"hits,omitempty"`
+	// Found is which entity types an endpoint found, and how often.
+	Found []EntityHit `json:"found,omitempty"`
 	// Free says the run cost nothing, so a zero cost is not read as missing.
 	Free bool `json:"free,omitempty"`
 	// Warnings are problems that are not failures, such as a secret left in or
@@ -99,6 +101,9 @@ func leftSecret(out []string) bool {
 // billed.
 func (s *Server) CheckFilter(ctx context.Context, f policy.Filter) FilterProbe {
 	p := FilterProbe{Alias: f.Alias, Mode: f.Mode, Model: f.Model, Shadow: f.Shadow}
+	if f.Mode == policy.FilterModeEndpoint {
+		return s.checkEndpoint(ctx, f, p)
+	}
 	if !f.UsesModel() {
 		return s.checkPattern(f, p)
 	}
@@ -221,6 +226,43 @@ func (s *Server) checkPattern(f policy.Filter, p FilterProbe) FilterProbe {
 	p.Segments = sampleSegments(out)
 	p.OK = true
 	p.Warnings = patternCheckWarnings(out, hits, codeHits)
+	return p
+}
+
+// checkEndpoint sends the sample to an endpoint filter's service and reports
+// what it found. The sample's client name and account number are what such a
+// service is for; its credential is not, so a check does not ask for that.
+func (s *Server) checkEndpoint(ctx context.Context, f policy.Filter, p FilterProbe) FilterProbe {
+	p.Free = true
+	if why := endpointProblem(f); why != "" {
+		p.Error = why
+		return p
+	}
+	start := time.Now()
+	out, found, err := s.runEndpoint(ctx, f, filterCheckSample)
+	p.TotalMS = time.Since(start).Milliseconds()
+	p.Found = found
+	switch outcome, reason, _ := filterOutcome(filterCheckSample, out, err); outcome {
+	case store.FilterRefuse:
+		p.OK = true
+		p.Refused, p.Refusal = true, reason
+		return p
+	case store.FilterError:
+		p.Error = err.Error()
+		return p
+	}
+	p.Segments = sampleSegments(out)
+	p.OK = true
+	if len(found) == 0 {
+		p.Warnings = append(p.Warnings, "the endpoint found nothing in the sample, which "+
+			"names a client and an account number. Check that it knows the language "+
+			"this filter sends and the types it asks for.")
+	}
+	if out[2] != filterCheckSample[2] {
+		p.Warnings = append(p.Warnings, "the endpoint found something in the sample "+
+			"function, which is ordinary source code. Every request with code like it "+
+			"will reach the model changed.")
+	}
 	return p
 }
 

@@ -108,20 +108,37 @@ func normalizeMCPServer(m *policy.MCPServer) string {
 	if !policy.ValidAlias(m.Alias) {
 		return badAlias(m.Alias)
 	}
-	u, err := url.Parse(strings.TrimSpace(m.URL))
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+	u, ok := cleanURL(m.URL)
+	if !ok {
 		return "'url' must be the server's http or https endpoint, such as " +
 			"https://mcp.example.com/mcp"
 	}
-	m.URL = u.String()
+	m.URL = u
 	m.Description = strings.TrimSpace(m.Description)
-	if m.AuthHeader = strings.TrimSpace(m.AuthHeader); m.AuthHeader != "" {
-		m.AuthHeader = http.CanonicalHeaderKey(m.AuthHeader)
-		if !policy.ValidHeaderName(m.AuthHeader) {
-			return "'auth_header' " + strconv.Quote(m.AuthHeader) + " is not a header name"
-		}
+	if m.AuthHeader, ok = cleanHeader(m.AuthHeader); !ok {
+		return "'auth_header' " + strconv.Quote(m.AuthHeader) + " is not a header name"
 	}
 	return ""
+}
+
+// cleanURL tidies the http or https address of a service the gateway calls,
+// and reports whether it is one.
+func cleanURL(raw string) (string, bool) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return "", false
+	}
+	return u.String(), true
+}
+
+// cleanHeader tidies the name of the header a credential goes in, and reports
+// whether it is one. Empty means Authorization, as a bearer token.
+func cleanHeader(name string) (string, bool) {
+	if name = strings.TrimSpace(name); name == "" {
+		return "", true
+	}
+	name = http.CanonicalHeaderKey(name)
+	return name, policy.ValidHeaderName(name)
 }
 
 // deleteMCPServer keeps a server that is still in use: a guardrail naming a

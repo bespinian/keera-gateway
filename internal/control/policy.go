@@ -244,7 +244,7 @@ func locationProblem(lim *policy.Limits) string {
 }
 
 // checkFilterLocations refuses a guardrail whose locations leave out the model
-// of a filter the scope runs. A filter reads requests before anything is
+// or endpoint of a filter the scope runs. A filter reads requests before anything is
 // redacted, so the gateway would refuse every request rather than send it
 // there. Saying so now beats finding out from the refusals.
 func (s *Server) checkFilterLocations(w http.ResponseWriter, r *http.Request,
@@ -272,12 +272,18 @@ func (s *Server) checkFilterLocations(w http.ResponseWriter, r *http.Request,
 	var outside []string
 	for _, alias := range res.Filters {
 		f, err := s.st.Filter(r.Context(), orgID, alias)
-		if errors.Is(err, store.ErrNotFound) || (err == nil && !f.UsesModel()) {
+		if errors.Is(err, store.ErrNotFound) || (err == nil && !f.SendsOut()) {
 			continue
 		}
 		if err != nil {
 			s.fail(w, err)
 			return false
+		}
+		if f.Mode == policy.FilterModeEndpoint {
+			if loc := f.EndpointLocation(); !res.AllowsLocation(loc) {
+				outside = append(outside, "'"+alias+"' (an endpoint in "+cmp.Or(loc, "no known location")+")")
+			}
+			continue
 		}
 		m, err := s.st.Model(r.Context(), orgID, f.Model)
 		if err != nil && !errors.Is(err, store.ErrNotFound) {
@@ -291,10 +297,11 @@ func (s *Server) checkFilterLocations(w http.ResponseWriter, r *http.Request,
 	if len(outside) == 0 {
 		return true
 	}
-	conflict(w, "filter_location_not_allowed", "these locations leave out the model of "+
+	conflict(w, "filter_location_not_allowed", "these locations leave out the filter "+
 		strings.Join(outside, ", ")+", which this scope runs. A filter reads a request before "+
 		"anything is redacted from it, so every request would be refused rather than sent "+
-		"there. Point the filter at a model inside the locations, or allow its location")
+		"there. Point the filter at a model or endpoint inside the locations, or allow its "+
+		"location")
 	return false
 }
 

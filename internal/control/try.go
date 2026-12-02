@@ -69,6 +69,9 @@ func (s *Server) tryFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		return
 	}
 	f, err := s.st.Filter(r.Context(), orgID, r.PathValue("alias"))
+	if err == nil {
+		f, err = s.reg.Finish(r.Context(), f)
+	}
 	if err != nil {
 		s.fail(w, err)
 		return

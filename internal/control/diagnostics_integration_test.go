@@ -154,7 +154,7 @@ func TestDoctorCatchesAFilterPointingAtNothing(t *testing.T) {
 	if _, err := st.UpsertFilter(ctx, policy.Filter{
 		OrgID: "org_a", Alias: "redact", Model: "a-model-that-is-not-there",
 		Mode: policy.FilterModeRewrite, Prompt: "take credentials out",
-	}); err != nil {
+	}, store.Credential{}); err != nil {
 		t.Fatalf("UpsertFilter: %v", err)
 	}
 	d := diagnose(t, srv, operator(), "?org_id=org_a")

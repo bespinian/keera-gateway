@@ -26,8 +26,8 @@ const MAX_PROMPTS = 10;
 export function tryFilter(ctx, f, instruction) {
   tryDialog({
     title: `Try - ${f.alias}`,
-    // A pattern filter runs no model.
-    model: f.mode === "pattern" ? "" : f.model,
+    // A pattern or endpoint filter runs no model.
+    model: f.mode === "pattern" || f.mode === "endpoint" ? "" : f.model,
     note: [
       instruction && instruction.text
         ? block(instruction.label, instruction.text, "try-instruction")
@@ -44,7 +44,13 @@ export function tryFilter(ctx, f, instruction) {
       res.error ? banner("bad", res.error) : null,
       res.trials.map((t, i) => {
         const o = trialOutcome(res.mode, t.outcome);
-        return trial(i, t, pill(o.label, o.tone), filterAnswer(t), t.error);
+        return trial(
+          i,
+          t,
+          pill(o.label, o.tone),
+          filterAnswer(t, res.mode),
+          t.error,
+        );
       }),
     ],
   });
@@ -245,14 +251,19 @@ export function trialOutcome(mode, outcome) {
   return { label: mode === "gate" ? "Allowed" : "Unchanged", tone: "good" };
 }
 
-/** filterAnswer is what the filter's model answered, or for a pattern
- *  filter, which runs none, what the rules did. */
-function filterAnswer(t) {
+/** filterAnswer is what the filter's model answered, or for a pattern or
+ *  endpoint filter, which runs none, what the rules or the endpoint found. */
+function filterAnswer(t, mode) {
   const asked = decision(t.calls);
   if (asked && asked.answer) return asked.answer;
   if (t.error) return modelAnswer(t);
   if (t.outcome === "refuse") return t.reason || "Refused, with no reason.";
   if (t.after) return t.after;
+  if (mode === "endpoint") {
+    return (t.found || []).length
+      ? t.found.map((hit) => `${hit.type} found`).join("\n")
+      : "Nothing found.";
+  }
   return (t.hits || []).length
     ? t.hits.map((hit) => `${hit.rule} matched`).join("\n")
     : "No rule matched.";

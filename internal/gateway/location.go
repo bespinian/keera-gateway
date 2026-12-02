@@ -18,8 +18,21 @@ func (s *Server) filterOutside(res *policy.Resolved, filters []string) string {
 	}
 	for _, alias := range filters {
 		f, ok := s.src.Filter(res.Key.OrgID, alias)
-		if !ok || !f.UsesModel() {
+		if !ok || !f.SendsOut() {
 			continue
+		}
+		if f.Mode == policy.FilterModeEndpoint {
+			loc := f.EndpointLocation()
+			if res.AllowsLocation(loc) {
+				continue
+			}
+			where := "an unknown location"
+			if loc != "" {
+				where = "'" + loc + "'"
+			}
+			return "the filter '" + alias + "' calls an endpoint in " + where + ", but this " +
+				"key's guardrails allow only " + strings.Join(res.AllowedLocations, ", ") +
+				". An administrator can set where the endpoint runs, or use another filter"
 		}
 		m, ok := s.src.Model(res.Key.OrgID, f.Model)
 		if ok && res.AllowsLocation(m.Location) {

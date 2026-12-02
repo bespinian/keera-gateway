@@ -23,6 +23,8 @@ import (
 //   - A gate answers with one word. It never edits, so it is cheaper and more
 //     reliable than a model that also copies text.
 //   - A pattern filter runs regular expressions and no model. See pattern.go.
+//   - An endpoint filter asks a service such as Presidio where the sensitive
+//     text is, and replaces or refuses it. See endpoint.go.
 //
 // An enforcing filter fails closed: a control you can switch off by breaking
 // it is not a control. It runs before the system prompt is added.
@@ -240,6 +242,9 @@ func (s *Server) chainFilter(ctx context.Context, run *filterRun, orgID, alias, 
 		changed int
 	)
 	m, broken := s.filterModel(f)
+	if broken == "" {
+		broken = endpointProblem(f)
+	}
 	images = shownImages(f, m, images)
 	if len(texts) == 0 && len(images) == 0 {
 		// Nothing it can read, such as a chat of only images and a filter
@@ -316,6 +321,10 @@ func (s *Server) runOne(ctx context.Context, f policy.Filter, m policy.Model,
 	if f.UsesModel() {
 		return s.runFilter(ctx, f, m, texts, images, nil)
 	}
+	if f.Mode == policy.FilterModeEndpoint {
+		out, _, err := s.runEndpoint(ctx, f, texts)
+		return out, filterCost{}, err
+	}
 	out, _, err := runPattern(s.patterns.rulesFor(f), texts)
 	return out, filterCost{}, err
 }
@@ -334,6 +343,8 @@ func filterFailed(f policy.Filter, err error) *refusal {
 	switch {
 	case f.Mode.Gates():
 		what = "could not judge this request"
+	case f.Mode == policy.FilterModeEndpoint:
+		what = "could not check this request"
 	case !f.UsesModel():
 		// A pattern filter only fails on rules that do not compile.
 		what = "could not be applied to this request"
@@ -369,7 +380,7 @@ const codeFilterRefused = "filter_refused"
 func filterRefused(by string, f policy.Filter, reason string) *refusal {
 	msg := fmt.Sprintf("%s checks every request against '%s' "+
 		"before it is forwarded, and it refused this one", by, f.Alias)
-	if !f.UsesModel() {
+	if f.Mode == policy.FilterModePattern {
 		msg = fmt.Sprintf("%s checks every request against the rules "+
 			"in '%s' before it is forwarded, and one of them matched this request", by, f.Alias)
 	}
