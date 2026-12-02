@@ -48,6 +48,12 @@ var isolationCases = map[string]isolationCase{
 	"POST /v1/keys/{id}/rotate":   {"/v1/keys/key_a/rotate", "{}"},
 	"POST /v1/keys/{id}/activate": {"/v1/keys/key_a/activate", "{}"},
 
+	"POST /v1/control-keys":             {"/v1/control-keys", `{"org_id":"org_a","name":"taken","role":"admin"}`},
+	"GET /v1/control-keys":              {"/v1/control-keys?org_id=org_a", ""},
+	"PATCH /v1/control-keys/{id}":       {"/v1/control-keys/ckey_a", `{"name":"taken"}`},
+	"DELETE /v1/control-keys/{id}":      {"/v1/control-keys/ckey_a", ""},
+	"POST /v1/control-keys/{id}/rotate": {"/v1/control-keys/ckey_a/rotate", "{}"},
+
 	"GET /v1/guardrails/{scope}/{id}":           {"/v1/guardrails/org/org_a", ""},
 	"GET /v1/guardrails/{scope}/{id}/effective": {"/v1/guardrails/key/key_a/effective", ""},
 	"PUT /v1/guardrails/{scope}/{id}":           {"/v1/guardrails/project/project_a", `{"rate_limits":[]}`},
@@ -182,6 +188,12 @@ func TestNoRouteLetsOneTenantReachAnother(t *testing.T) {
 		[]byte("hash-of-key_agents_a-is-32-bytes")); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := st.CreateControlKey(ctx, store.ControlKey{
+		ID: "ckey_a", OrgID: "org_a", Name: "ada's sync", Role: "admin",
+		Prefix: "keera_ctl_a", CreatedBy: "ada@example.ch",
+	}, []byte("hash-of-ckey_a-is-32-bytes-long!")); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.CreatePayment(ctx, store.Payment{
 		ID: "pay_a", OrgID: "org_a", Kind: store.PaymentTopUp,
 		AmountMicros: 10_000_000, Actor: "ada@example.ch",
@@ -202,6 +214,14 @@ func TestNoRouteLetsOneTenantReachAnother(t *testing.T) {
 	}
 	token, hash, csrf := authn.NewSession()
 	if err := st.CreateSession(ctx, hash, eve.ID, csrf, time.Now().Add(time.Hour), nil); err != nil {
+		t.Fatal(err)
+	}
+	// And org_b's own application, with an admin control key.
+	eveKey, eveKeyHash, eveKeyPrefix := authn.NewControlKey()
+	if _, err := st.CreateControlKey(ctx, store.ControlKey{
+		ID: "ckey_b", OrgID: "org_b", Name: "eve's sync", Role: "admin",
+		Prefix: eveKeyPrefix, CreatedBy: "eve@example.ch",
+	}, eveKeyHash); err != nil {
 		t.Fatal(err)
 	}
 
@@ -247,6 +267,11 @@ func TestNoRouteLetsOneTenantReachAnother(t *testing.T) {
 		t.Fatalf("the attacker is not signed in: %d %s", code, body)
 	}
 
+	if code, body := send("GET", httpx.ControlPrefix+"/v1/me", "",
+		"Authorization", "Bearer "+eveKey); code != http.StatusOK {
+		t.Fatalf("the attacker's control key does not work: %d %s", code, body)
+	}
+
 	for _, pattern := range srv.routes {
 		if _, ok := notTenantData[pattern]; ok || isServiceRoute(pattern) {
 			continue
@@ -258,13 +283,20 @@ func TestNoRouteLetsOneTenantReachAnother(t *testing.T) {
 			continue
 		}
 		method, _, _ := strings.Cut(pattern, " ")
-		code, body := send(method, httpx.ControlPrefix+c.path, c.body)
-		if code != http.StatusForbidden && code != http.StatusNotFound {
-			t.Errorf("%s from another tenant = %d %s, want 403 or 404", pattern, code, body)
-		}
-		for _, secret := range []string{"ada@example.ch", "ada's laptop", "keera_sk_a"} {
-			if strings.Contains(body, secret) {
-				t.Errorf("%s showed another tenant's %q: %s", pattern, secret, body)
+		// Once signed in, and once as the control key, which the bearer
+		// header makes win over the session.
+		for _, as := range [][]string{nil, {"Authorization", "Bearer " + eveKey}} {
+			code, body := send(method, httpx.ControlPrefix+c.path, c.body, as...)
+			if code != http.StatusForbidden && code != http.StatusNotFound {
+				t.Errorf("%s from another tenant (%v) = %d %s, want 403 or 404",
+					pattern, as != nil, code, body)
+			}
+			for _, secret := range []string{
+				"ada@example.ch", "ada's laptop", "keera_sk_a", "ada's sync", "keera_ctl_a",
+			} {
+				if strings.Contains(body, secret) {
+					t.Errorf("%s showed another tenant's %q: %s", pattern, secret, body)
+				}
 			}
 		}
 	}
@@ -326,6 +358,10 @@ func TestNoRouteLetsOneTenantReachAnother(t *testing.T) {
 		if res, err := st.LookupKeyByID(ctx, id); err != nil || res.Key.ID != id {
 			t.Errorf("%s after the service cases: %v", id, err)
 		}
+	}
+	if k, err := st.ControlKeyByID(ctx, "ckey_a"); err != nil || k.RevokedAt != nil ||
+		k.Name != "ada's sync" {
+		t.Errorf("ckey_a after the cases: %q, revoked at %v, %v", k.Name, k.RevokedAt, err)
 	}
 	for pattern := range isolationCases {
 		if !slices.Contains(srv.routes, pattern) {

@@ -217,6 +217,14 @@ export const api = {
   revokeKey: (id) => request("DELETE", path`/v1/keys/${id}`),
   rotateKey: (id) => request("POST", path`/v1/keys/${id}/rotate`, {}),
   activateKey: (id) => request("POST", path`/v1/keys/${id}/activate`, {}),
+  // The organisation's keys to this API, for its own applications.
+  controlKeys: (orgID) => get("/v1/control-keys" + query({ org_id: orgID })),
+  createControlKey: (payload) => request("POST", "/v1/control-keys", payload),
+  renameControlKey: (id, name) =>
+    request("PATCH", path`/v1/control-keys/${id}`, { name }),
+  revokeControlKey: (id) => request("DELETE", path`/v1/control-keys/${id}`),
+  rotateControlKey: (id) =>
+    request("POST", path`/v1/control-keys/${id}/rotate`, {}),
 
   guardrails: (scope, id) => get(path`/v1/guardrails/${scope}/${id}`),
   putGuardrails: (scope, id, limits) =>

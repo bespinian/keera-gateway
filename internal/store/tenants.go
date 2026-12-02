@@ -588,6 +588,12 @@ func (s *Store) CreateKeyWithLimits(ctx context.Context, k KeyInfo, hash []byte,
 	return k, err
 }
 
+// sameLifetime is when a replacement made at now lapses, if it lasts as long
+// as a key made at created that lapses at expires. It lasts an hour at least.
+func sameLifetime(created, expires, now time.Time) time.Time {
+	return now.Add(max(expires.Sub(created).Round(time.Hour), time.Hour))
+}
+
 // ErrNoProject refuses a key in an organisation that has no projects.
 var ErrNoProject = errors.New("store: the organisation has no projects, and every key is in one")
 
@@ -744,7 +750,7 @@ func (s *Store) RotateKey(ctx context.Context, orgID, oldID string, next KeyInfo
 		if next.ExpiresAt == nil && old.ExpiresAt != nil {
 			switch {
 			case !keepDate:
-				t := now.Add(max(old.ExpiresAt.Sub(old.CreatedAt).Round(time.Hour), time.Hour))
+				t := sameLifetime(old.CreatedAt, *old.ExpiresAt, now)
 				next.ExpiresAt = &t
 			case old.ExpiresAt.After(now):
 				next.ExpiresAt = old.ExpiresAt

@@ -699,6 +699,12 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request, p *authn.Principal) 
 		"passkeys":        s.opts.Passkeys != nil,
 		"passkey_account": s.isPasskeyAccount(r, p.UserID),
 	}
+	// A control key says which one it is, and its own role.
+	if p.Via == authn.MethodControlKey {
+		out["role"] = p.KeyRole
+		out["can_admin_org"] = p.CanAdminOrg(p.OrgID) && !p.ReadOnly()
+		out["control_key"] = map[string]any{"id": p.KeyID, "name": p.KeyName, "role": p.KeyRole}
+	}
 	// The organisations this person can switch to. A failed read leaves them
 	// out: the panel then shows only the current one.
 	if orgs, err := s.orgsOf(r.Context(), p); err == nil && len(orgs) > 1 {

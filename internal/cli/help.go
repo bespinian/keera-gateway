@@ -355,6 +355,65 @@ var commands = []command{
 		},
 	},
 	{
+		name:    "control-key",
+		aliases: []string{"control-keys"},
+		summary: "keys your own applications use on the control API",
+		prose: "A control key lets an application call the control API for this " +
+			"organisation, as 'Authorization: Bearer keera_ctl_...'. It belongs to the " +
+			"organisation, not to a person, so it keeps working when whoever created it " +
+			"leaves. It is not an API key: it reaches the control API, never the models.\n\n" +
+			"Only an administrator creates, rotates, renames and revokes control keys, " +
+			"signed in. A control key cannot manage control keys. See https://docs.keera.ch/manage/control-keys/.",
+		subs: []subcommand{
+			{
+				name: "create", args: "<name>", summary: "create a control key, and print it once",
+				flags: []string{"role", "expires", "json"},
+				prose: "The name says which application holds the key. The audit log names the " +
+					"key by it.\n\n" +
+					"--role admin does what an administrator does. --role member does what a " +
+					"member does, but is nobody, so it sees no one's requests. --role viewer " +
+					"reads what an administrator reads and changes nothing.\n\n" +
+					"A key lasts 90 days unless --expires says otherwise; --expires never " +
+					"turns that off.",
+				examples: []string{
+					`keera control-key create "billing sync" --role viewer`,
+					`keera control-key create "provisioning" --role admin --expires never`,
+				},
+			},
+			{
+				name: "list", summary: "the control keys that are not revoked", flags: []string{"all", "json"},
+				prose: "Expired keys are listed too. --all adds the revoked ones.",
+			},
+			{
+				name: "set", aliases: []string{"rename"}, args: "<key>",
+				summary: "rename a control key",
+				flags:   []string{"name", "json"},
+				prose: "The key keeps working as it is. Later audit entries name it by its " +
+					"new name; the old entries keep the old one.",
+				examples: []string{`keera control-key set "billing sync" --name "ledger sync"`},
+			},
+			{
+				name: "rotate", args: "<key>",
+				summary: "replace a control key with a new one and revoke it",
+				flags:   []string{"name", "expires", "yes", "json"},
+				prose: "The new key keeps the old one's role and name, and lasts as long as the " +
+					"old one was given, counted from now. --name and --expires override that.\n\n" +
+					"The old key stops working at once, so it asks for the key's name first; " +
+					"--yes skips that, for a script. To switch with no outage instead, create " +
+					"a new key, put it in the application, then revoke the old one.",
+				examples: []string{`keera control-key rotate "billing sync"`},
+			},
+			{
+				name: "revoke", aliases: []string{"delete", "rm", "remove"}, args: "<key>",
+				summary: "stop a control key working",
+				flags:   []string{"yes", "json"},
+				prose: "A name finds the working key with that name; an id out of " +
+					"'keera control-key list' names a key outright. Revoking is immediate and " +
+					"cannot be undone.",
+			},
+		},
+	},
+	{
 		name:    "model",
 		aliases: []string{"models"},
 		summary: "the models clients name: your organisation's",

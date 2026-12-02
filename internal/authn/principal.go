@@ -1,8 +1,9 @@
 // Package authn is who the caller is, and what that lets them do.
 //
-// The control plane has three ways in: the operator key, for automation and
-// new deployments; a browser session; and a command-line token. Keera Agents
-// has a fourth, its service key, which opens only the routes made for it.
+// The control plane has four ways in: the operator key, for automation and
+// new deployments; a browser session; a command-line token; and a control
+// key, for an organisation's own applications. Keera Agents has a fifth, its
+// service key, which opens only the routes made for it.
 package authn
 
 import (
@@ -45,6 +46,9 @@ const (
 	// accepted only on the routes under /control/v1/service, which accept
 	// nothing else.
 	MethodService Method = "service"
+	// MethodControlKey is an organisation's control key, sent by its own
+	// application. See controlkey.go.
+	MethodControlKey Method = "control_key"
 )
 
 // ServiceActor is Keera Agents in the audit log.
@@ -73,16 +77,27 @@ type Principal struct {
 	CredentialHash []byte `json:"-"`
 	// SignedInAt matters because adding a passkey needs a recent sign-in.
 	SignedInAt time.Time `json:"-"`
+	// KeyID, KeyName and KeyRole name a control key, which is nobody.
+	KeyID   string  `json:"-"`
+	KeyName string  `json:"-"`
+	KeyRole KeyRole `json:"-"`
 }
 
+// ReadOnly lets the caller read and nothing else: a view-only control key
+// reads as an administrator does, and this is what stops it writing.
+func (p *Principal) ReadOnly() bool { return p.KeyRole == KeyViewer }
+
 // Actor is what goes in the audit log. The operator key is recorded as
-// "operator key", and the service key as "keera-agents".
+// "operator key", the service key as "keera-agents", and a control key by
+// its name and id, since names need not be unique.
 func (p *Principal) Actor() string {
 	switch p.Via {
 	case MethodOperatorKey:
 		return "operator key"
 	case MethodService:
 		return ServiceActor
+	case MethodControlKey:
+		return "control key " + p.KeyName + " (" + p.KeyID + ")"
 	}
 	if p.Email != "" {
 		return p.Email

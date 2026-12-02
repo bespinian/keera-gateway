@@ -135,6 +135,11 @@ func (s *Server) switchOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	if !readJSON(w, r, &in) {
 		return
 	}
+	if p.Via == authn.MethodControlKey {
+		forbid(w, "a control key belongs to one organisation, so it cannot switch; "+
+			"use a key of the other organisation instead")
+		return
+	}
 	if p.UserID == "" || len(p.CredentialHash) == 0 {
 		badRequest(w, "the operator key works in every organisation; name one with "+
 			"org_id on each request instead")

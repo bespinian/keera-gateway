@@ -25,3 +25,29 @@ ALTER TABLE filters
             AND model <> '' AND prompt <> '' AND endpoint IS NULL AND api_key_ct IS NULL
             AND rules = '[]'::jsonb)
     );
+
+-- A control key lets an organisation's own application call the control API
+-- without a person's sign-in. It belongs to the organisation, not to whoever
+-- created it, so it outlives them. It never reaches the inference API.
+CREATE TABLE control_keys (
+    id           text PRIMARY KEY,
+    org_id       text NOT NULL REFERENCES orgs (id) ON DELETE CASCADE,
+    -- Not unique, as for an API key. The audit log names a key by its name
+    -- and id.
+    name         text NOT NULL,
+    -- A viewer reads what an administrator reads and changes nothing.
+    role         text NOT NULL CHECK (role IN ('admin', 'member', 'viewer')),
+    -- SHA-256 of the key. The key itself is never stored.
+    key_hash     bytea NOT NULL UNIQUE,
+    prefix       text NOT NULL,
+    -- Who created it, as the audit log names them. Only for display: the
+    -- key does not depend on them.
+    created_by   text NOT NULL,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    -- NULL when whoever created it chose no expiry.
+    expires_at   timestamptz,
+    revoked_at   timestamptz,
+    -- Written at most once a minute, so a busy key costs few writes.
+    last_used_at timestamptz
+);
+CREATE INDEX control_keys_org_id_idx ON control_keys (org_id);

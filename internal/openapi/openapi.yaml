@@ -43,6 +43,8 @@ tags:
     description: Organisations, projects, users and passkeys.
   - name: keys
     description: API keys.
+  - name: control-keys
+    description: Keys an organisation's own applications use on this API.
   - name: guardrails
     description: Limits and rules per organisation, project or key.
   - name: filters
@@ -727,17 +729,18 @@ paths:
                 properties:
                   via:
                     type: string
-                    enum: [operator_key, session, cli]
+                    enum: [operator_key, session, cli, control_key]
                   user_id:
                     type: string
-                    description: Empty for the operator key.
+                    description: Empty for the operator key and a control key.
                   email:
                     type: string
                   name:
                     type: string
                   role:
                     type: string
-                    enum: [operator, admin, member]
+                    enum: [operator, admin, member, viewer]
+                    description: "`viewer` only for a view-only control key."
                   org_id:
                     type: string
                     description: Empty for the operator key.
@@ -789,6 +792,17 @@ paths:
                   passkey_account:
                     type: boolean
                     description: Whether the caller signs in with passkeys.
+                  control_key:
+                    type: object
+                    description: The control key the caller sent. Only for a control key.
+                    required: [id, name, role]
+                    properties:
+                      id:
+                        type: string
+                      name:
+                        type: string
+                      role:
+                        $ref: "#/components/schemas/ControlKeyRole"
                   orgs:
                     type: array
                     description: The organisations to switch to, by name. Only when there is more than one.
@@ -1937,6 +1951,247 @@ paths:
         "501":
           $ref: "#/components/responses/Disabled"
           description: A subscription key, while this deployment takes no Claude subscriptions (`subscriptions_disabled`).
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+  /control/v1/control-keys:
+    post:
+      operationId: createControlKey
+      tags: [control-keys]
+      summary: Create a control key
+      description: |
+        A key an organisation's own application sends to this API, as
+        `Authorization: Bearer keera_ctl_...`. It belongs to the organisation,
+        not to a person. Only an administrator of the organisation may create
+        one, signed in, not with another control key. The secret is in `key`
+        and is shown only this once.
+
+        Without a lifetime, the key lasts 90 days. `never_expires` turns that
+        off. See https://docs.keera.ch/manage/control-keys/.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, role]
+              properties:
+                org_id:
+                  type: string
+                  description: The organisation. Only an operator needs it.
+                name:
+                  type: string
+                  minLength: 1
+                  description: What the key is for. The audit log names the key by it.
+                role:
+                  $ref: "#/components/schemas/ControlKeyRole"
+                expires_in_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: Lifetime from now. Not with `expires_at` or `never_expires`.
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When it expires; must be in the future. Not with `expires_in_seconds` or `never_expires`.
+                never_expires:
+                  type: boolean
+                  description: The key does not expire. Not with a lifetime.
+      responses:
+        "201":
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ControlKey"
+                  - type: object
+                    required: [key]
+                    properties:
+                      key:
+                        type: string
+                        description: The secret. Shown only now.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+          description: The caller is not an administrator of the organisation, or is a control key.
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    get:
+      operationId: listControlKeys
+      tags: [control-keys]
+      summary: List control keys
+      description: |
+        The newest first, revoked ones included. For administrators, and for
+        admin and view-only control keys.
+      parameters:
+        - $ref: "#/components/parameters/OrgID"
+      responses:
+        "200":
+          description: The keys, without their secrets.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ControlKey"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /control/v1/control-keys/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    patch:
+      operationId: renameControlKey
+      tags: [control-keys]
+      summary: Rename a control key
+      description: |
+        An administrator of the organisation may, signed in, not with a
+        control key. Revoked keys can be renamed too. Later audit entries
+        name the key by its new name; the old entries keep the old one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  minLength: 1
+      responses:
+        "200":
+          description: The new name.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    delete:
+      operationId: revokeControlKey
+      tags: [control-keys]
+      summary: Revoke a control key
+      description: |
+        An administrator of the organisation may, signed in, not with a
+        control key. The key stops working at once and stays listed, revoked.
+      responses:
+        "200":
+          description: The key no longer works.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, revoked]
+                properties:
+                  id:
+                    type: string
+                  revoked:
+                    type: boolean
+                    const: true
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: The key was already revoked (`key_revoked`).
+  /control/v1/control-keys/{id}/rotate:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: rotateControlKey
+      tags: [control-keys]
+      summary: Replace a control key with a new one
+      description: |
+        An administrator of the organisation may, signed in, not with a
+        control key. The new key keeps the old one's role and name, and lasts
+        as long as the old one was given, counted from now. The old key stops
+        working at once. To switch with no outage, create a new key and
+        revoke the old one once the application uses the new one.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  description: A new name. Empty keeps the old one.
+                expires_in_seconds:
+                  type: integer
+                  format: int64
+                  minimum: 1
+                  description: A new lifetime from now. Not with `expires_at` or `never_expires`.
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: When the new key expires; must be in the future.
+                never_expires:
+                  type: boolean
+                  description: The new key does not expire. Not with a lifetime.
+      responses:
+        "201":
+          description: The new key.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/ControlKey"
+                  - type: object
+                    required: [key, replaced_key_id]
+                    properties:
+                      key:
+                        type: string
+                        description: The secret. Shown only now.
+                      replaced_key_id:
+                        type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: The key was already revoked (`key_revoked`).
         "413":
           $ref: "#/components/responses/PayloadTooLarge"
   /control/v1/guardrails/{scope}/{id}:
@@ -6420,8 +6675,9 @@ components:
       type: http
       scheme: bearer
       description: |
-        On `/control`: the operator key, or a CLI token from `keera login`
-        (`keera_cli_...`). On `/api`: an API key.
+        On `/control`: a control key (`keera_ctl_...`), a CLI token from
+        `keera login` (`keera_cli_...`), or the operator key. On `/api`: an
+        API key.
     apiKey:
       type: apiKey
       in: header
@@ -6953,6 +7209,48 @@ components:
         `standard` reaches every model its guardrails allow. `subscription`
         reaches only models paid by the person's own Claude subscription.
         Defaults to `standard`.
+    ControlKeyRole:
+      type: string
+      enum: [admin, member, viewer]
+      description: |
+        What a control key may do in its organisation. `admin` does what an
+        administrator does. `member` does what a member does, but is nobody,
+        so it sees no one's requests. `viewer` reads what an administrator
+        reads and can only send GET requests; anything else is refused with
+        `read_only`.
+    ControlKey:
+      type: object
+      description: A control key, without its secret.
+      required: [id, org_id, name, role, prefix, created_by, created_at, expires_at, last_used_at]
+      properties:
+        id:
+          type: string
+        org_id:
+          type: string
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/ControlKeyRole"
+        prefix:
+          type: string
+          description: The start of the secret, to recognise it by.
+        created_by:
+          type: string
+          description: Who created it, as the audit log names them.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: Null for a key that does not expire.
+        revoked_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: [string, "null"]
+          format: date-time
+          description: Noted at most once a minute. Null until the key is first used.
     KeyInfo:
       type: object
       description: An issued key, without its secret.

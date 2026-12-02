@@ -50,15 +50,16 @@ func Run(ctx context.Context, args []string) error {
 // runners runs each command in help.go's commands, by name. It is a map of
 // its own, as a field on command would make an initialization cycle.
 var runners = map[string]func(context.Context, []string) error{
-	"org":       orgCmd,
-	"project":   projectCmd,
-	"user":      userCmd,
-	"key":       keyCmd,
-	"model":     modelCmd,
-	"filter":    filterCmd,
-	"router":    routerCmd,
-	"mcp":       mcpCmd,
-	"guardrail": guardrailCmd,
+	"org":         orgCmd,
+	"project":     projectCmd,
+	"user":        userCmd,
+	"key":         keyCmd,
+	"control-key": controlKeyCmd,
+	"model":       modelCmd,
+	"filter":      filterCmd,
+	"router":      routerCmd,
+	"mcp":         mcpCmd,
+	"guardrail":   guardrailCmd,
 	// Each sets one part of a guardrail, like 'guardrail set' with fewer flags.
 	"limit":     func(ctx context.Context, args []string) error { return facetCmd(ctx, "limit", args) },
 	"budget":    func(ctx context.Context, args []string) error { return facetCmd(ctx, "budget", args) },

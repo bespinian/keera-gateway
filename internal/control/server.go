@@ -249,6 +249,13 @@ func (s *Server) mux() *httpx.Mux {
 	route("POST /v1/keys/{id}/rotate", s.rotateKey)
 	route("POST /v1/keys/{id}/activate", s.activateKey)
 
+	// An organisation's keys to this API, for its own applications.
+	route("POST /v1/control-keys", s.createControlKey)
+	route("GET /v1/control-keys", s.listControlKeys)
+	route("PATCH /v1/control-keys/{id}", s.renameControlKey)
+	route("DELETE /v1/control-keys/{id}", s.revokeControlKey)
+	route("POST /v1/control-keys/{id}/rotate", s.rotateControlKey)
+
 	route("GET /v1/guardrails/{scope}/{id}", s.getGuardrails)
 	route("GET /v1/guardrails/{scope}/{id}/effective", s.effectiveGuardrails)
 	route("PUT /v1/guardrails/{scope}/{id}", s.putGuardrails)
@@ -344,7 +351,8 @@ func (s *Server) authenticated(next handler) http.Handler {
 		p, err := s.principal(r)
 		if err != nil {
 			unauthorized(w, "unauthenticated",
-				"sign in, or send the operator key as 'Authorization: Bearer <key>'")
+				"sign in, or send a control key or the operator key as "+
+					"'Authorization: Bearer <key>'; an API key only works on the inference API")
 			return
 		}
 		s.withPrincipal(w, r, p, next)
@@ -364,6 +372,14 @@ func (s *Server) withPrincipal(w http.ResponseWriter, r *http.Request,
 				"this request is missing its CSRF token; reload the page and try again")
 			return
 		}
+	}
+	// One check here rather than one per handler: a view-only key reads what
+	// an administrator reads, so every handler would otherwise let it write.
+	if p.ReadOnly() && !safeMethod(r.Method) {
+		httpx.WriteError(w, http.StatusForbidden, "permission_error", "read_only",
+			"this control key is view only, so it can only send GET requests; "+
+				"an administrator can create one with the admin or member role")
+		return
 	}
 	next(w, r, p)
 }
@@ -417,8 +433,9 @@ func (s *Server) throttle(name string, perMinute int, msg string,
 // principal identifies the caller. The operator key wins over a session, so a
 // browser session cannot narrow what an automated call does.
 //
-// A bearer token is only looked up as a CLI token when it has that prefix, so
-// a stray API key costs a string comparison and not a query.
+// A bearer token is only looked up as a CLI token or a control key when it
+// has that prefix, so a stray API key costs a string comparison and not a
+// query.
 func (s *Server) principal(r *http.Request) (*authn.Principal, error) {
 	if presented, err := auth.FromHeader(r.Header.Get("Authorization")); err == nil {
 		if s.operatorKey.matches(presented) {
@@ -426,6 +443,9 @@ func (s *Server) principal(r *http.Request) (*authn.Principal, error) {
 		}
 		if strings.HasPrefix(presented, authn.CLITokenPrefix) {
 			return s.cliPrincipal(r, presented)
+		}
+		if strings.HasPrefix(presented, authn.ControlKeyPrefix) {
+			return s.controlKeyPrincipal(r, presented)
 		}
 		return nil, authn.ErrUnauthenticated
 	}

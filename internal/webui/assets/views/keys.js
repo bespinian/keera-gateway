@@ -531,7 +531,12 @@ export function confirmRotate(ctx, k, { done } = {}) {
   });
 }
 
-export function renameKey(ctx, k) {
+// A control key is renamed the same way, with its own rename and words.
+export function renameKey(
+  ctx,
+  k,
+  { rename = api.renameKey, done = "Key renamed" } = {},
+) {
   const name = h("input", { class: "input", value: k.name, autofocus: true });
   formModal({
     title: `Rename ${k.name}`,
@@ -539,7 +544,7 @@ export function renameKey(ctx, k) {
       "The key keeps working as it is. The old name stays in the audit log.",
     body: h("form", {}, field("Name", name)),
     submitLabel: "Rename",
-    done: "Key renamed",
+    done,
     ctx,
     submit: async (close) => {
       const next = name.value.trim();
@@ -551,19 +556,37 @@ export function renameKey(ctx, k) {
         close();
         return false;
       }
-      await api.renameKey(k.id, next);
+      await rename(k.id, next);
     },
   });
 }
 
-// "date" asks for the last day the key works.
-const EXPIRIES = [
+// "date" asks for the last day the key works. Control keys share these.
+export const EXPIRIES = [
   { value: "720h", label: "30 days", hours: 720 },
   { value: "2160h", label: "90 days", hours: 2160 },
   { value: "8760h", label: "1 year", hours: 8760 },
   { value: "date", label: "Custom date" },
   { value: "", label: "Never" },
 ];
+
+// Each span shows its end day: "90 days" is hard to picture.
+export function expirySelect(selected, { custom = true } = {}) {
+  return h(
+    "select",
+    { class: "select" },
+    EXPIRIES.filter((e) => custom || e.value !== "date").map(
+      ({ value, label, hours }) =>
+        h(
+          "option",
+          { value, selected: value === selected },
+          hours
+            ? `${label} (${date(new Date(Date.now() + hours * 3600e3))})`
+            : label,
+        ),
+    ),
+  );
+}
 
 // As a date input writes it, in local time.
 function localDay(d) {
@@ -651,20 +674,7 @@ function issueKey(ctx, projects, users, last = {}) {
   person.addEventListener("change", () => {
     activationField.hidden = !forSomebodyElse();
   });
-  // Each span shows its end day: "90 days" is hard to picture.
-  const expiry = h(
-    "select",
-    { class: "select" },
-    EXPIRIES.map(({ value, label, hours }) =>
-      h(
-        "option",
-        { value, selected: value === (last.expiry ?? "2160h") },
-        hours
-          ? `${label} (${date(new Date(Date.now() + hours * 3600e3))})`
-          : label,
-      ),
-    ),
-  );
+  const expiry = expirySelect(last.expiry ?? "2160h");
   const today = localDay(new Date());
   const lastDay = h("input", {
     class: "input",
