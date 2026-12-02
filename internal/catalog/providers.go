@@ -422,13 +422,6 @@ var providers = []Provider{{
 		Description:              "flagship, thinks longest - the hardest coding, agent and science work",
 		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
-		ID: "gemini-4-argon", DisplayName: "Gemini 4 Argon",
-		MaxContext: 1_048_576, ReleaseDate: "2026-10-13",
-		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
-		CachedInputMicrosPerMTok: 192_000,
-		Description:              "large and efficient - most coding, agent and knowledge work",
-		Capabilities:             reasonsReadsImagesCallsTools,
-	}, {
 		ID: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash",
 		MaxContext: 1_048_576, ReleaseDate: "2026-09-02",
 		InputMicrosPerMTok: 720_000, OutputMicrosPerMTok: 3_600_000,
