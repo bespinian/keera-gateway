@@ -383,14 +383,9 @@ func (r *Registry) refreshAll(ctx context.Context) error {
 // routers. All four are read before any is replaced, so a failure changes
 // nothing. A deleted organisation reads as empty, which removes it.
 func (r *Registry) refreshOrg(ctx context.Context, orgID string) error {
-	limited := map[string]string{}
-	org, err := r.store.OrgByID(ctx, orgID)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-	case err != nil:
+	limited, err := r.limitedOrg(ctx, orgID)
+	if err != nil {
 		return err
-	case org.Limited:
-		limited[orgID] = org.Name
 	}
 	models, err := r.store.ListModels(ctx, orgID)
 	if err != nil {
@@ -575,17 +570,27 @@ func (r *Registry) finishFilter(f *policy.Filter, limited map[string]string) {
 // it keeps: its credential opened and its organisation's limit applied. A
 // check or a try runs a filter just saved, before the refresh has seen it.
 func (r *Registry) Finish(ctx context.Context, f policy.Filter) (policy.Filter, error) {
-	limited := map[string]string{}
-	org, err := r.store.OrgByID(ctx, f.OrgID)
-	switch {
-	case errors.Is(err, store.ErrNotFound):
-	case err != nil:
+	limited, err := r.limitedOrg(ctx, f.OrgID)
+	if err != nil {
 		return f, err
-	case org.Limited:
-		limited[f.OrgID] = org.Name
 	}
 	r.finishFilter(&f, limited)
 	return f, nil
+}
+
+// limitedOrg maps the organisation to its name if it is limited, in the shape
+// finishFilter takes. A deleted organisation is not limited.
+func (r *Registry) limitedOrg(ctx context.Context, orgID string) (map[string]string, error) {
+	limited := map[string]string{}
+	org, err := r.store.OrgByID(ctx, orgID)
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+	case err != nil:
+		return nil, err
+	case org.Limited:
+		limited[orgID] = org.Name
+	}
+	return limited, nil
 }
 
 // FilterSecretName is what an endpoint filter's credential is sealed against.

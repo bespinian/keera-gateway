@@ -291,9 +291,9 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64,
 // request is rarely larger; a larger one grows from there.
 const maxPresize = 2 << 20
 
-// readAll is io.ReadAll starting from room for size bytes. io.ReadAll grows
-// from 512 bytes by doubling, so a large body is copied several times and
-// leaves about twice its size behind as garbage.
+// readAll is io.ReadAll starting from room for size bytes. io.ReadAll reads
+// into growing chunks and copies them into one slice at the end, so a large
+// body is held twice for a moment and leaves its chunks behind as garbage.
 func readAll(src io.Reader, size int) ([]byte, error) {
 	// One byte more, so the read that finds the end needs no new room.
 	b := make([]byte, 0, max(size, 511)+1)
@@ -715,28 +715,16 @@ func (s *Server) useNative(c *call, b *body) (*body, bool) {
 	d := c.surf.dialect
 	// A body only the provider can read goes nowhere else, so other
 	// destinations are dropped.
+	translates := func(m policy.Model) bool { return !c.sendsNative(m) }
 	if why := d.needsNative(c.native); why != "" {
-		var kept []policy.Model
-		for _, m := range c.chain {
-			if c.sendsNative(m) {
-				kept = append(kept, m)
-			}
-		}
+		kept := slices.DeleteFunc(slices.Clone(c.chain), translates)
 		if len(kept) == 0 {
 			s.refuse(c, unsupportedParameter(why+". The model '"+c.alias+"' is not one of them"))
 			return nil, false
 		}
 		c.chain = kept
 	}
-	native, translated := false, false
-	for _, m := range c.chain {
-		if c.sendsNative(m) {
-			native = true
-		} else {
-			translated = true
-		}
-	}
-	if translated {
+	if slices.ContainsFunc(c.chain, translates) {
 		var ok bool
 		if b, ok = s.translate(c, b); !ok {
 			return nil, false
@@ -746,7 +734,7 @@ func (s *Server) useNative(c *call, b *body) (*body, bool) {
 		// what follows sizes, bills and filters the body that is sent.
 		b = nil
 	}
-	if !native {
+	if !slices.ContainsFunc(c.chain, c.sendsNative) {
 		c.native = nil
 		return b, true
 	}

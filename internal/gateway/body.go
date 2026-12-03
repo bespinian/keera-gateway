@@ -371,13 +371,18 @@ func (b *body) set(key string, raw json.RawMessage) {
 	b.fields[key] = raw
 }
 
-func (b *body) remove(key string) bool {
-	if _, exists := b.fields[key]; !exists {
-		return false
+// remove drops the keys and reports whether any was there.
+func (b *body) remove(keys ...string) bool {
+	removed := false
+	for _, key := range keys {
+		if _, exists := b.fields[key]; !exists {
+			continue
+		}
+		delete(b.fields, key)
+		b.order = slices.DeleteFunc(b.order, func(k string) bool { return k == key })
+		removed = true
 	}
-	delete(b.fields, key)
-	b.order = slices.DeleteFunc(b.order, func(k string) bool { return k == key })
-	return true
+	return removed
 }
 
 func (b *body) setString(key, val string) {

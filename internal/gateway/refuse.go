@@ -125,34 +125,29 @@ func (s *Server) told(ref refusal) string {
 // Outer scopes come first, and requests before tokens, so the reported limit
 // is the one an administrator expects. It only decides; refuse answers.
 func (s *Server) checkRates(scopes []policy.Scope, now time.Time) (refusal, bool) {
-	type check struct {
-		scope policy.Scope
-		limit int
-		unit  string
-		code  string
-	}
 	reqs := make([]ratelimit.Requirement, 0, len(scopes)*2)
-	checks := make([]check, 0, len(scopes)*2)
 	for _, sc := range scopes {
 		reqs = append(reqs,
 			ratelimit.Requirement{Key: bucketKey(sc, "rpm"), PerMinute: sc.RPM, Take: true},
 			tpmBucket(sc))
-		checks = append(checks,
-			check{scope: sc, limit: sc.RPM, unit: "requests", code: "rate_limit_exceeded"},
-			check{scope: sc, limit: sc.TPM, unit: "tokens", code: "token_rate_limit_exceeded"})
 	}
-
 	i := s.limiter.Admit(reqs, now)
 	if i < 0 {
 		return refusal{}, true
 	}
-	c := checks[i]
+	// Each scope has two buckets, requests then tokens, as in checkThrottles.
+	sc := scopes[i/2]
+	limit, unit, code := sc.RPM, "requests", "rate_limit_exceeded"
+	if i%2 == 1 {
+		limit, unit, code = sc.TPM, "tokens", "token_rate_limit_exceeded"
+	}
 	return refusal{
 		status: http.StatusTooManyRequests,
-		typ:    "rate_limit_error", code: c.code,
-		msg:    rateMessage(c.scope, c.limit, c.unit),
+		typ:    "rate_limit_error", code: code,
+		msg: fmt.Sprintf("%s is over its rate limit of %d %s per minute",
+			sc.Type.Possessive(), limit, unit),
 		advise: true,
-		retry:  s.limiter.Retry(reqs[i].Key, c.limit, now),
+		retry:  s.limiter.Retry(reqs[i].Key, limit, now),
 	}, false
 }
 
@@ -238,12 +233,6 @@ func throttleKey(sc policy.Scope, unit string) string {
 // once the tokens are counted.
 func tpmBucket(sc policy.Scope) ratelimit.Requirement {
 	return ratelimit.Requirement{Key: bucketKey(sc, "tpm"), PerMinute: sc.TPM}
-}
-
-// rateMessage names the limit that was hit and its value.
-func rateMessage(sc policy.Scope, limit int, unit string) string {
-	return fmt.Sprintf("%s is over its rate limit of %d %s per minute",
-		sc.Type.Possessive(), limit, unit)
 }
 
 // limitHeaders states what is left of this key's allowance, on every answer,

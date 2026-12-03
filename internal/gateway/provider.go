@@ -18,48 +18,29 @@ import (
 func fitProvider(m policy.Model, path string, payload []byte) []byte {
 	switch {
 	case m.Provider == "openai" && (path == "/chat/completions" || path == "/responses"):
-		return fitOpenAI(m, path, payload)
+		return editBody(payload, func(b *body) bool { return fitOpenAI(m, path, b) })
 	case m.Provider == "anthropic" && (path == "/messages" || path == "/chat/completions") &&
 		!anthropicSamples(m.BackendModel):
-		b, err := parseBody(payload)
-		if err != nil {
-			return payload
-		}
-		changed := false
-		for _, field := range []string{"temperature", "top_p", "top_k"} {
-			changed = b.remove(field) || changed
-		}
-		if !changed {
-			return payload
-		}
-		return b.encode()
+		return editBody(payload, func(b *body) bool { return b.remove("temperature", "top_p", "top_k") })
 	case m.Provider == "mistral" && path == "/chat/completions":
-		return fitMistral(payload)
+		return editBody(payload, fitMistral)
 	}
 	return payload
 }
 
 // fitMistral sets top_p to 1 under greedy sampling. Greedy sampling ignores
 // top_p, so a client's own top_p changes nothing there either.
-func fitMistral(payload []byte) []byte {
-	b, err := parseBody(payload)
-	if err != nil {
-		return payload
-	}
+func fitMistral(b *body) bool {
 	raw, ok := b.value("temperature")
 	var t float64
 	if !ok || json.Unmarshal(raw, &t) != nil || t != 0 {
-		return payload
+		return false
 	}
 	b.set("top_p", json.RawMessage("1"))
-	return b.encode()
+	return true
 }
 
-func fitOpenAI(m policy.Model, path string, payload []byte) []byte {
-	b, err := parseBody(payload)
-	if err != nil {
-		return payload
-	}
+func fitOpenAI(m policy.Model, path string, b *body) bool {
 	changed := false
 	// Every current OpenAI chat model takes max_completion_tokens, so the
 	// rename is safe for older ones too. A null max_completion_tokens counts
@@ -72,11 +53,16 @@ func fitOpenAI(m policy.Model, path string, payload []byte) []byte {
 		changed = true
 	}
 	if openAIReasons(m.BackendModel) {
-		for _, field := range []string{"temperature", "top_p"} {
-			changed = b.remove(field) || changed
-		}
+		changed = b.remove("temperature", "top_p") || changed
 	}
-	if !changed {
+	return changed
+}
+
+// editBody applies edit to a JSON body. It returns the payload as it came
+// unless edit changed something, so an unchanged body keeps its exact bytes.
+func editBody(payload []byte, edit func(*body) bool) []byte {
+	b, err := parseBody(payload)
+	if err != nil || !edit(b) {
 		return payload
 	}
 	return b.encode()

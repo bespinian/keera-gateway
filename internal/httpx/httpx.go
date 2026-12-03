@@ -74,9 +74,7 @@ type APIError struct {
 
 // MediaType is a Content-Type without its parameters, in lower case.
 func MediaType(ct string) string {
-	if i := strings.IndexByte(ct, ';'); i >= 0 {
-		ct = ct[:i]
-	}
+	ct, _, _ = strings.Cut(ct, ";")
 	return strings.ToLower(strings.TrimSpace(ct))
 }
 
