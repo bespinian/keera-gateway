@@ -912,7 +912,7 @@ export function agentsPill() {
     {
       title:
         "Issued by Keera Agents for an agent, which holds the only copy. " +
-        "Revoke it to stop the agent.",
+        "Revoking it fails the agent's model calls; stop the agent in Keera Agents instead.",
     },
     pill("Keera Agents"),
   );
