@@ -26,7 +26,7 @@ func (s *Server) guardrailScope(w http.ResponseWriter, r *http.Request, p *authn
 	switch scope {
 	case policy.ScopeOrg, policy.ScopeProject, policy.ScopeKey:
 	default:
-		badRequest(w, "scope must be one of org, project, key")
+		badRequest(w, "the scope in the path must be org, project or key")
 		return
 	}
 	orgID, projectID, err := s.scopeChain(r.Context(), scope, scopeID)

@@ -181,7 +181,7 @@ func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 func requiredName(w http.ResponseWriter, name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		badRequest(w, "a non-empty 'name' is required")
+		badRequest(w, "'name' cannot be empty")
 		return "", false
 	}
 	return name, true

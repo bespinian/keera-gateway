@@ -26,12 +26,12 @@ func controlKeyCmd(ctx context.Context, args []string) error {
 	r := &controlKeyRun{cmdRun: newCmdRun("control-key", args)}
 	fs := r.fs
 	fs.StringVar(&r.role, "role", "",
-		"what the key may do: admin, member, or viewer, which only reads")
+		"what the key may do: admin, member or viewer, which only reads (required)")
 	fs.StringVar(&r.expires, "expires", "",
-		"how long the key lasts, such as 30d, the last day it works, such as 2026-12-31, "+
-			"or 'never'. A new key lasts 90 days unless told otherwise")
-	r.reword("rotate", "expires", "how long the new key lasts, such as 30d, the last day "+
-		"it works, such as 2026-12-31, or 'never' (default: as long as the old key was given)")
+		"how long the key lasts, such as 30d, its last day, such as 2026-12-31, or never "+
+			"(default: 90 days)")
+	r.reword("rotate", "expires", "how long the new key lasts, such as 30d, its last day, "+
+		"such as 2026-12-31, or never (default: as long as the old key was given)")
 	fs.StringVar(&r.name, "name", "", "the key's new name, saying which application holds it")
 	r.reword("rotate", "name", "a new name for the new key (default: the old key's)")
 	fs.BoolVar(&r.all, "all", false, "include revoked keys")
@@ -60,9 +60,13 @@ func (r *controlKeyRun) create(ctx context.Context) error {
 	}
 	// Asked for, not defaulted: the role is what the key can do to the
 	// organisation.
-	if !authn.KeyRole(r.role).Valid() {
-		return errors.New("--role must be admin, member or viewer " +
+	switch {
+	case r.role == "":
+		return errors.New("--role is required: admin, member or viewer " +
 			"(see: keera help control-key create)")
+	case !authn.KeyRole(r.role).Valid():
+		return fmt.Errorf("--role takes admin, member or viewer, not %q "+
+			"(see: keera help control-key create)", r.role)
 	}
 	orgID, err := resolveOrg(ctx, r.c, r.org)
 	if err != nil {

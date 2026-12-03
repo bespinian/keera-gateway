@@ -70,7 +70,7 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	// guardrails they chose for it. A key a member issued themselves would have
 	// only the organisation's, and step around their project's.
 	if !p.CanAdminOrg(orgID) {
-		forbid(w, "only an administrator of this organisation can issue a key; "+
+		forbid(w, "only an administrator of this organisation can create a key; "+
 			"ask one for a key in your name, and rotate it yourself from then on")
 		return
 	}
@@ -219,12 +219,12 @@ func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	info, err := s.st.RotateKey(r.Context(), writeOrg(p), oldID, next, hash, !admin)
 	if errors.Is(err, policy.ErrKeyExpired) {
 		conflict(w, "key_expired",
-			"that key has expired; ask an administrator for a new one")
+			"that key has expired; ask an administrator of your organisation for a new one")
 		return
 	}
 	if errors.Is(err, policy.ErrKeyRevoked) {
 		conflict(w, "key_revoked",
-			"that key was already revoked, so there is nothing to rotate; issue a new one")
+			"that key was already revoked, so there is nothing to rotate; create a new one")
 		return
 	}
 	if errors.Is(err, policy.ErrKeyPending) {
@@ -234,7 +234,7 @@ func (s *Server) rotateKey(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 	if errors.Is(err, store.ErrIssuedKey) {
 		conflict(w, "agents_key",
-			"that key was issued by Keera Agents, which holds the only copy, so a new "+
+			"that key was created by Keera Agents, which holds the only copy, so a new "+
 				"secret would reach nobody; revoke it to stop the agent instead")
 		return
 	}
@@ -266,7 +266,7 @@ func (s *Server) renameKey(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 	name := strings.TrimSpace(in.Name)
 	if name == "" {
-		badRequest(w, "send the new 'name'; it cannot be empty")
+		badRequest(w, "'name' cannot be empty")
 		return
 	}
 	keyID := r.PathValue("id")

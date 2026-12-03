@@ -242,7 +242,7 @@ func (s *Server) probeModels(ctx context.Context, d *Diagnosis, enabled []policy
 		case !result.Reachable:
 			d.add(area, m.Alias+" (probe)", VerdictFail,
 				"the backend could not be reached: "+result.Error,
-				"check the backend URL and that the inference plane is up")
+				"check the backend URL and that the backend is up")
 		case result.ToolCallAsText:
 			d.add(area, m.Alias+" (probe)", VerdictFail,
 				"the model called a tool and the parser returned it as prose; coding "+
@@ -285,9 +285,9 @@ func (s *Server) checkTenancy(ctx context.Context, d *Diagnosis, orgID string, p
 		d.add(area, "Organisations", VerdictFail, "there is none",
 			"create one with 'keera org create <name>'")
 	case setup.Keys == 0:
-		d.add(area, "API keys", VerdictWarn, "no key has been issued, so nothing can call this "+
+		d.add(area, "API keys", VerdictWarn, "no key has been created, so nothing can call this "+
 			"deployment yet",
-			"issue one with '"+orgEnv(p, orgID)+"keera key create <what for> --project <project>'")
+			"create one with '"+orgEnv(p, orgID)+"keera key create <name> --project <project>'")
 	default:
 		d.add(area, "API keys", VerdictOK, fmt.Sprintf("%d active", setup.Keys), "")
 	}

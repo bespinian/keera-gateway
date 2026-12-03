@@ -53,10 +53,10 @@ func keyCmd(ctx context.Context, args []string) error {
 		"leave the key for the person it belongs to to activate; no secret is printed now")
 	fs.StringVar(&r.name, "name", "", "the key's new name, saying what it is for in a few words")
 	fs.StringVar(&r.expires, "expires", "",
-		"how long the key lasts, such as 90d, the last day it works, such as 2026-12-31, "+
-			"or 'never'. A new key lasts 90 days unless told otherwise")
-	r.reword("rotate", "expires", "how long the new key lasts, such as 90d, or the last day "+
-		"it works, such as 2026-12-31 (default: the old key's lifetime)")
+		"how long the key lasts, such as 30d, its last day, such as 2026-12-31, or never "+
+			"(default: 90 days)")
+	r.reword("rotate", "expires", "how long the new key lasts, such as 30d, or its last day, "+
+		"such as 2026-12-31 (default: as long as the old key was given)")
 	fs.BoolVar(&r.subscription, "subscription", false,
 		"a key that reaches only subscription models, for Claude Code signed in to a Claude plan")
 	fs.BoolVar(&r.all, "all", false, "include revoked keys")
@@ -138,7 +138,14 @@ func (r *keyRun) create(ctx context.Context) error {
 			"panel, or with 'keera key activate %s'.\n", created.ID, owner.Email, created.ID)
 		return nil
 	}
-	handOver(created.Key, fmt.Sprintf("key %s created for %s.", created.ID, orgID), nextConnect)
+	who := "belonging to no person"
+	switch {
+	case owner.Email != "":
+		who = "for " + owner.Email
+	case owner.ID != "":
+		who = "for " + owner.ID
+	}
+	handOver(created.Key, fmt.Sprintf("key %s (%s) created %s.", created.ID, created.Name, who), nextConnect)
 	return nil
 }
 
@@ -475,11 +482,11 @@ func findKey(ctx context.Context, c *client, org, who string) (store.KeySummary,
 // freshKeyHint sends a member to an administrator, who alone issues keys.
 func freshKeyHint(ctx context.Context, c *client, projectID, name string) string {
 	if me, err := whoami(ctx, c); err == nil && me.Role == string(authn.RoleMember) {
-		return "ask an administrator for a new key in your name"
+		return "ask an administrator of your organisation for a new key in your name"
 	}
 	fresh := "keera key create"
 	if projectID != "" {
 		fresh += " --project " + projectID
 	}
-	return fmt.Sprintf("issue a fresh key with: %s %q", fresh, name)
+	return fmt.Sprintf("create a new key with: %s %q", fresh, name)
 }

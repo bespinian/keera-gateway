@@ -272,20 +272,19 @@ func (r *workspaceRun) setRunning(ctx context.Context, a *agents) error {
 func (r *workspaceRun) delete(ctx context.Context, a *agents) error {
 	name := r.fs.Arg(0)
 	if !r.yes {
-		if err := confirm("Delete the workspace "+name+"?", []string{
-			"Its machine and every file in it are deleted, and its key is revoked.",
-		}, "workspace's name", name, "nothing was deleted"); err != nil {
+		if err := confirm("Deleting the workspace "+name+":", []string{
+			"  its machine and every file in it are deleted",
+			"  its key is revoked",
+		}, "name", name, "nothing was deleted"); err != nil {
 			return err
 		}
 	}
 	if err := a.do(ctx, "DELETE", workspacePath(name), nil, nil); err != nil {
 		return err
 	}
-	if r.asJSON {
-		return out(true, map[string]string{"deleted": name}, nil)
-	}
-	fmt.Printf("Deleted %s.\n", name)
-	return nil
+	return out(r.asJSON, map[string]string{"deleted": name}, func(w *table) {
+		_, _ = fmt.Fprintf(w, "deleted\t%s\n", name)
+	})
 }
 
 // ------------------------------------------------------------ forwarding

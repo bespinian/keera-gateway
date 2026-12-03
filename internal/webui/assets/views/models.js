@@ -73,7 +73,7 @@ export async function deleteWarning(m) {
     "Clients that still use this model will be refused, and " +
     "guardrails that allow only this model stop allowing anything." +
     (await usersOfModel(m)) +
-    (m.has_api_key ? " Its stored credential is removed." : "") +
+    (m.has_api_key ? " Its stored provider key is deleted." : "") +
     " Usage history and the audit log are kept."
   );
 }
@@ -206,14 +206,14 @@ export async function modelsView(ctx) {
               "button",
               {
                 class: "btn btn-sm",
-                title: "What this model is configured to do",
+                title: "See how this model is set up",
                 onClick: () => viewModel(ctx, m),
               },
               "View",
             );
           }
           return rowActions(ctx, m.alias, {
-            editTitle: "What this model serves, and on what",
+            editTitle: "Edit this model",
             onEdit: () => editModel(ctx, m, providers),
             deleteTitle: "Delete this model",
             body: () => deleteWarning(m),
@@ -227,8 +227,8 @@ export async function modelsView(ctx) {
     {
       emptyTitle: "No models yet",
       emptyBody:
-        "Every inference request is refused until a model exists. Add " +
-        "one and check it before handing out keys.",
+        "Requests are refused until you add a model. Add one and check it " +
+        "before you hand out keys.",
       // Endpoints are searchable though not shown, to find models that point
       // at an old cluster.
       search: (m) =>
@@ -436,7 +436,7 @@ export async function catalogueView(ctx) {
       // Shown only when keys are mixed.
       toggles: [
         {
-          label: "Show bring your own token",
+          label: "Show models that need your own key",
           hidden: (r) => !r.p.platform_key,
         },
       ].filter(
@@ -910,7 +910,7 @@ function report(probe, kind) {
         "div",
         { class: "hint", style: { marginTop: "14px" } },
         "A check sends one real request straight to the backend, with the " +
-          "gateway's own credentials.",
+          "model's provider key if it has one.",
       ),
     ),
   });
@@ -923,7 +923,7 @@ export function providerCell(m) {
   return h(
     "span",
     {
-      title: "Hosted provider: prompts to this model leave your infrastructure",
+      title: "Hosted provider: prompts to this model leave your network",
     },
     // The word stays, so a provider with no mark reads the same.
     pill([providerMark(m.provider), providerName(m.provider)], "warn"),
@@ -937,7 +937,7 @@ export function priceCell(m) {
     return h(
       "span",
       { class: "nowrap muted" },
-      `${listPrice(m.audio_micros_per_minute)} / min of audio`,
+      `${listPrice(m.audio_micros_per_minute)} per minute of audio`,
     );
   if (!m.input_micros_per_mtok && !m.output_micros_per_mtok)
     return h("span", { class: "faint" }, "Not billed");
@@ -1349,7 +1349,7 @@ function editModel(ctx, existing, providers, pick) {
   const nameField = field(
     "Name",
     displayName,
-    "The model's display name.",
+    "Shown to people. Clients use the alias.",
     marks.displayName,
   );
   const kindField = field("Kind", kind);
@@ -1367,14 +1367,14 @@ function editModel(ctx, existing, providers, pick) {
     "div",
     { class: "field-row" },
     field(
-      "Cached input price / MTok (CHF)",
+      "Cached input price per million tokens (CHF)",
       priceCached,
       "For prompt tokens a hosted provider serves from its cache. If " +
         "blank, they are charged at the input price.",
       marks.priceCached,
     ),
     field(
-      "Cache write price / MTok (CHF)",
+      "Cache write price per million tokens (CHF)",
       priceWrite,
       "For prompt tokens a hosted provider writes to its cache. If " +
         "blank, they are charged at the input price.",
@@ -1386,7 +1386,7 @@ function editModel(ctx, existing, providers, pick) {
     "div",
     { class: "field" },
     field(
-      "Price / minute of audio (CHF)",
+      "Price per minute of audio (CHF)",
       priceAudio,
       "For a transcription model sold by the minute, such as Whisper. If " +
         "blank, it is charged by its tokens.",
@@ -1435,8 +1435,18 @@ function editModel(ctx, existing, providers, pick) {
     h(
       "div",
       { class: "field-row" },
-      field("Input price / MTok (CHF)", priceIn, null, marks.priceIn),
-      field("Output price / MTok (CHF)", priceOut, null, marks.priceOut),
+      field(
+        "Input price per million tokens (CHF)",
+        priceIn,
+        null,
+        marks.priceIn,
+      ),
+      field(
+        "Output price per million tokens (CHF)",
+        priceOut,
+        null,
+        marks.priceOut,
+      ),
     ),
     feeNote,
     cacheRow,
@@ -1610,9 +1620,9 @@ function editModel(ctx, existing, providers, pick) {
         // folded.
         throw new Error(
           state.hosted
-            ? "Enter the alias, and the backend model and backends under " +
-                "Advanced options."
-            : "Enter an alias, a backend model and at least one backend.",
+            ? "Enter the alias, and the backend model and at least one " +
+                "backend URL under Advanced options."
+            : "Enter an alias, a backend model and at least one backend URL.",
         );
       }
       const problem =

@@ -107,7 +107,7 @@ func (s *Server) expiredKey() string {
 	if s.opts.PanelURL != "" {
 		where = "at " + s.opts.PanelURL + "/keys"
 	}
-	return "this API key has expired; ask whoever administers your organisation for a " +
+	return "this API key has expired; ask an administrator of your organisation for a " +
 		"new one. An administrator can rotate it " + where + " or with 'keera key rotate'"
 }
 
@@ -207,7 +207,7 @@ func (s *Server) checkThrottles(scopes []policy.Scope, now time.Time) (refusal, 
 		typ:    "rate_limit_error", code: code,
 		msg: fmt.Sprintf("%s has spent its %s budget, so until it resets on %s (UTC) "+
 			"it is throttled to %d %s per minute",
-			sc.Type.Possessive(), sc.Period,
+			sc.Type.Possessive(), sc.Period.Adjective(),
 			sc.Period.Next(now).UTC().Format("2 January 2006"), limit, unit),
 		advise: true,
 		retry:  s.limiter.Retry(reqs[i].Key, limit, now),

@@ -304,12 +304,10 @@ export function deleteProject(ctx, project, done = () => ctx.reload()) {
   if (live) {
     const them = plural(live, "it", "them");
     confirm({
-      title: `Delete ${project.name}?`,
+      title: `Revoke the keys of ${project.name} first`,
       body:
         `${live} ${plural(live, "key")} in this project ${plural(live, "is", "are")} ` +
-        "not revoked. Deleting the project would take " +
-        `${them} with it, and clients using ${them} would be refused. ` +
-        `Revoke ${them} first.`,
+        `still active. Revoke ${them}, then delete the project.`,
       confirmLabel: "Go to API keys",
       onConfirm: () => ctx.navigate("/keys"),
     });

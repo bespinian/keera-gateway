@@ -445,7 +445,8 @@ func (s *Server) target(c *call, b *body) bool {
 		s.refuse(c, refusal{
 			status: http.StatusServiceUnavailable,
 			typ:    "server_error", code: "no_backend",
-			msg: "the model '" + alias + "' has no configured backend",
+			msg: "the model '" + alias + "' has no backend yet; ask an administrator of your " +
+				"organisation to set one",
 		})
 		return false
 	}
@@ -1097,10 +1098,10 @@ func (s *Server) upstreamUnreachable(c *call, fw forwarded) {
 		httpx.LogIDs(c.r.Context()))
 	s.limitHeaders(c.w, c.res, c.now)
 	c.surf.shape.writeError(c.w, http.StatusBadGateway, "server_error", "upstream_unavailable",
-		"the inference plane could not be reached")
+		"the model's backend could not be reached; try again shortly")
 	c.ev.Status = http.StatusBadGateway
 	// The row keeps the real dial error, which the client is not shown.
-	c.ev.Error = appendNote("the inference plane could not be reached: "+fw.err.Error(),
+	c.ev.Error = appendNote("the model's backend could not be reached: "+fw.err.Error(),
 		fw.note())
 	c.ev.Latency = time.Since(c.tr.start)
 	s.finish(c)
@@ -1242,9 +1243,9 @@ func (s *Server) readAnswer(c *call, resp *http.Response, answered time.Time) ([
 		return raw, true
 	}
 	c.surf.shape.writeError(c.w, http.StatusBadGateway, "server_error", "upstream_error",
-		"the answer from the inference plane could not be read")
+		"the answer from the model's backend could not be read; try again shortly")
 	c.ev.Status = http.StatusBadGateway
-	c.ev.Error = "the answer could not be read from the inference plane: " + err.Error()
+	c.ev.Error = "the answer from the model's backend could not be read: " + err.Error()
 	c.ev.TTFT = time.Since(c.tr.start)
 	c.tr.since(store.SpanRespond, c.alias, answered, "")
 	return nil, false
@@ -1272,7 +1273,7 @@ func bufferedError(body []byte, upstream, status int) string {
 	case status >= 400:
 		// The plane answered and the gateway could not translate it. The body
 		// is somebody's completion, so it is not quoted.
-		return "the inference plane answered, and the gateway could not translate " +
+		return "the backend answered, and the gateway could not translate " +
 			"its answer into the shape this client asked for"
 	}
 	return ""

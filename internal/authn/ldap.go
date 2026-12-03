@@ -61,7 +61,7 @@ var ErrDirectoryUnreachable = errors.New("the directory could not be reached")
 // ErrUnusableEntry is a right password for an entry Keera cannot use. The
 // details name the entry, so they go to the log, not to the person.
 var ErrUnusableEntry = errors.New("this directory account cannot be used to sign in to Keera; " +
-	"ask your administrator")
+	"ask an administrator of your organisation")
 
 const ldapTimeout = 10 * time.Second
 

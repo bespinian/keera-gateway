@@ -356,7 +356,7 @@ func TestUserRoleRefusesARoleTheControlPlaneWouldReject(t *testing.T) {
 	newFakeControl(t, map[string]any{})
 
 	err := userCmd(t.Context(), []string{"role", "alice@example.com", "owner"})
-	if err == nil || !strings.Contains(err.Error(), "member, admin") {
+	if err == nil || !strings.Contains(err.Error(), "member or admin") {
 		t.Fatalf("error = %v, want it to name the roles", err)
 	}
 }
@@ -1622,7 +1622,7 @@ func TestLimitCountsPerDayWithPer(t *testing.T) {
 		t.Errorf("rate_limits = %v, want 60 requests a minute and 5000000 tokens a day", got)
 	}
 	err := Run(t.Context(), []string{"limit", "project", "payments", "--per", "week"})
-	if err == nil || !strings.Contains(err.Error(), "--per must be minute, day or month") {
+	if err == nil || !strings.Contains(err.Error(), "--per takes minute, day or month") {
 		t.Errorf("err = %v, want --per refused", err)
 	}
 }

@@ -77,7 +77,7 @@ func (s *Server) createCharge(w http.ResponseWriter, r *http.Request, p *authn.P
 		badRequest(w, "'amount_micros': give whole centimes")
 		return
 	case in.Every != "month" && in.Every != "year":
-		badRequest(w, "'every' is 'month' or 'year'")
+		badRequest(w, "'every' must be 'month' or 'year'")
 		return
 	case err != nil:
 		badRequest(w, "'starts_on' is the day the first period starts, such as "+today)

@@ -245,20 +245,19 @@ func (r *scheduleRun) delete(ctx context.Context, a *agents) error {
 		return err
 	}
 	if !r.yes {
-		if err := confirm("Delete the schedule "+s.Name+"?", []string{
-			s.AgentName + " is no longer given its task. The tasks it gave stay.",
-		}, "schedule's name", s.Name, "nothing was deleted"); err != nil {
+		if err := confirm(fmt.Sprintf("Deleting the schedule %s (%s):", s.Name, s.ID), []string{
+			"  " + s.AgentName + " is no longer given its task",
+			"The tasks it gave stay.",
+		}, "name", s.Name, "nothing was deleted"); err != nil {
 			return err
 		}
 	}
 	if err := a.do(ctx, "DELETE", schedulePath(s.ID), nil, nil); err != nil {
 		return err
 	}
-	if r.asJSON {
-		return out(true, map[string]string{"deleted": s.ID}, nil)
-	}
-	fmt.Printf("Deleted %s.\n", s.Name)
-	return nil
+	return out(r.asJSON, map[string]string{"deleted": s.ID}, func(w *table) {
+		_, _ = fmt.Fprintf(w, "deleted\t%s\n", s.Name)
+	})
 }
 
 // preview says when an expression runs, before a schedule uses it.

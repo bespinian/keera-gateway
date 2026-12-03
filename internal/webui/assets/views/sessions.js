@@ -506,8 +506,8 @@ export async function sessionDetailView(ctx) {
     if (err instanceof ApiError && err.status === 404) {
       ctx.setTitle("Session", "");
       return emptyState(
-        "No session has this id",
-        "Nothing was recorded under this id, the request has no " +
+        "No session has this ID",
+        "Nothing was recorded under this ID, the request has no " +
           "conversation (such as an embedding), or retention has deleted it.",
       );
     }
@@ -566,7 +566,7 @@ export async function sessionDetailView(ctx) {
           ]
         : null,
       res.key_issued_by === "agents"
-        ? ["Issued by", agentsLink(ctx, s.key_id) || agentsPill()]
+        ? ["Created by", agentsLink(ctx, s.key_id) || agentsPill()]
         : null,
       ["Started", when(s.started_at)],
       [
@@ -617,7 +617,7 @@ export async function sessionDetailView(ctx) {
       { class: "grid grid-2", style: { marginTop: "16px" } },
       about,
       card(
-        "Cost",
+        "Cost per request",
         requests.length
           ? turnStrip(ctx, requests, names)
           : empty("Nothing recorded", "Its requests are no longer stored."),
@@ -764,7 +764,7 @@ function hint(gapSeconds, detail) {
     detail
       ? how +
           " A conversation is matched by a hash of its opening prompt, or of " +
-          "an id the client sent. The prompt is not stored and cannot be " +
+          "an ID the client sent. The prompt is not stored and cannot be " +
           "recovered from the hash. If a client changes its opening prompt, a " +
           "new session starts."
       : how,

@@ -21,7 +21,9 @@ func auditCmd(ctx context.Context, args []string) error {
 	r := newCmdRun("audit", args)
 	fs := r.fs
 	action := fs.String("action", "", "only this action, such as key.revoke")
-	actor := fs.String("actor", "", "only what this person did, by email or id, or 'operator key'")
+	actor := fs.String("actor", "",
+		"only what one actor did: an email, a user id, 'operator key', or a control key "+
+			"as the WHO column shows it")
 	since := new(time.Duration)
 	// The same window as the panel's.
 	durationVar(fs, since, "since", 30*24*time.Hour, sinceUsage)

@@ -778,7 +778,7 @@ func upstreamErrorMessage(raw []byte, status int) string {
 	if msg := upstreamText(raw); msg != "" {
 		return msg
 	}
-	return "the inference plane refused the request with status " +
+	return "the model's backend refused the request with status " +
 		strconv.Itoa(status) + " and no message"
 }
 

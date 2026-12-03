@@ -90,7 +90,7 @@ func failuresCmd(ctx context.Context, args []string) error {
 	kind := fs.String("kind", "failed", "failed, refused, interrupted or all")
 	alias := fs.String("model", "", modelUsage)
 	w := registerWho(fs)
-	status := fs.String("status", "", "restrict to one status, such as 502, or a class, such as 5xx")
+	status := fs.String("status", "", "only this status, such as 502, or class, such as 5xx")
 	since := new(time.Duration)
 	durationVar(fs, since, "since", reportWindow, sinceUsage)
 	limit := fs.Int("limit", reportLimit, limitUsage)

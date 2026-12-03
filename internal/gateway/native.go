@@ -140,7 +140,7 @@ func pipeNative(dst io.Writer, flush func(), src io.Reader, ns nativeStream,
 	return stats, err
 }
 
-var errEventTooLarge = errors.New("the upstream sent one event larger than the gateway holds")
+var errEventTooLarge = errors.New("the backend sent one event larger than the gateway holds")
 
 // renameIn writes the alias as the model name of the document, or of the
 // object under key: the client sees the alias, not the backend's name. A

@@ -42,8 +42,8 @@ func connectClaude(ctx context.Context, c *client, in claudeSetup) error {
 			if !in.subscription {
 				hint = ", or add --print to see the settings instead"
 			}
-			return errors.New("this machine's key belongs to a person, and the operator key is " +
-				"nobody; unset KEERA_OPERATOR_KEY and sign in with 'keera login' to run this " +
+			return errors.New("this machine's key belongs to a person, and the operator key " +
+				"belongs to no person; unset KEERA_OPERATOR_KEY and sign in with 'keera login' to run this " +
 				"as yourself" + hint)
 		}
 		return errors.New("this machine's key belongs to a person; sign in first with: keera login")
@@ -156,7 +156,7 @@ func connectClaude(ctx context.Context, c *client, in claudeSetup) error {
 			managed+", not to "+in.gatewayURL+". The key works only if both are this gateway.")
 	}
 	if err := writeJSONFile(path, settings); err != nil {
-		return fmt.Errorf("the key %s was issued, but writing %s: %w; run this again to replace it",
+		return fmt.Errorf("the key %s was created, but writing %s: %w; run this again to replace it",
 			key.ID, path, err)
 	}
 

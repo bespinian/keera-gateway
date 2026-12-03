@@ -104,8 +104,7 @@ export async function orgsView(ctx) {
                   "button",
                   {
                     class: "btn btn-sm",
-                    title:
-                      "Open models and MCP servers inside this deployment's network",
+                    title: "Open models and MCP servers inside your network",
                     onClick: () => liftLimit(ctx, o),
                   },
                   "Lift limit",
@@ -215,8 +214,8 @@ function liftLimit(ctx, org) {
       h(
         "p",
         {},
-        "Lifting the limit opens the models and MCP servers inside this " +
-          "deployment's network" +
+        "Lifting the limit opens the models and MCP servers inside your " +
+          "network" +
           (ctx.state.me.payments || !ctx.state.me.provider_keys
             ? ". "
             : ", and models on this deployment's provider keys. ") +
@@ -280,12 +279,12 @@ function orgSettings(ctx, org) {
 // deleted here: it would take their user and session with it.
 function cannotDeleteOwn(org) {
   modal({
-    title: `Delete ${org.name}?`,
+    title: `You cannot delete ${org.name} here`,
     body: h(
       "div",
       { class: "muted" },
-      `You are signed in to ${org.name}, so you cannot delete it here. ` +
-        "Delete it as an operator in another organisation, or run ",
+      `You are signed in to ${org.name}. Delete it as an operator in ` +
+        "another organisation, or run ",
       h("code", {}, "keera org delete"),
       " with ",
       h("code", {}, "KEERA_OPERATOR_KEY"),
@@ -448,7 +447,7 @@ export function chooseOrg(ctx, what) {
                   open,
                 ),
             },
-            "Choose an organisation",
+            "Search organisations",
           ),
         );
 
@@ -458,7 +457,7 @@ export function chooseOrg(ctx, what) {
     h(
       "div",
       { class: "empty" },
-      h("strong", {}, "Pick an organisation"),
+      h("strong", {}, "Choose an organisation"),
       `${what} belong to one organisation, but you are viewing all of them. ` +
         "You can also switch from your account menu.",
       picker,

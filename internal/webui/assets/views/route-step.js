@@ -495,7 +495,7 @@ export function routeFields(models, step) {
   const syncModelHint = () => {
     modelHint.textContent = [
       "A small, fast model. It reads every request that reaches this step, " +
-        "so keep it inside the cluster.",
+        "so keep it inside your network.",
       deciderHint(
         readers,
         model.value,
@@ -541,7 +541,7 @@ export function routeFields(models, step) {
       ? "Where a request goes when its header is missing or names no " +
         "destination. Refused requests get a 400 that lists the values."
       : "Fall back if the step saves money. Refuse if it keeps prompts " +
-        "inside the cluster.";
+        "inside your network.";
     ceilingField.hidden = !bySize();
     headerField.hidden = !byHeader();
     valuesField.hidden = !byHeader();
@@ -732,9 +732,13 @@ function routeProbe(probe, number) {
       probe.total_ms ? ["Duration", ms(probe.total_ms)] : null,
       probe.cost_micros
         ? [
-            "Cost of these runs",
+            "Cost of this check",
             money(probe.cost_micros) +
-              " - each request through this step pays a share of this on top",
+              ((probe.decisions || []).length > 1
+                ? ` for ${probe.decisions.length} decisions. Each request ` +
+                  "through this step pays for one, on top of its answer."
+                : ". Each request through this step pays this on top of its " +
+                  "answer."),
           ]
         : null,
     ]),

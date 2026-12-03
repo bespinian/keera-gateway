@@ -58,9 +58,9 @@ func registerModelFlags(fs *flag.FlagSet) *modelFlags {
 		"for a provider that serves each customer at their own address, the id its endpoint "+
 			"carries - for infomaniak, your AI Service's product id")
 	fs.StringVar(&f.backendModel, "backend-model", "",
-		"the name the inference plane serves, which for vLLM is --served-model-name")
+		"the model name the backend serves, which for vLLM is --served-model-name")
 	fs.StringVar(&f.kind, "kind", "",
-		"chat, completion, embedding, rerank, transcription or decision (default chat)")
+		"chat, completion, embedding, rerank, transcription or decision (default: chat)")
 	fs.StringVar(&f.displayName, "display-name", "",
 		"the model's name for people, such as \"Claude Haiku 5.5\" "+
 			"(a --provider model starts with that provider's own)")

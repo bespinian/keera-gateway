@@ -110,7 +110,7 @@ func (s *Server) serviceCreateKey(w http.ResponseWriter, r *http.Request, p *aut
 			"is always somebody's")
 		return
 	case in.Name == "":
-		badRequest(w, "send a 'name' for the key; it is how people recognise it in the panel")
+		badRequest(w, "'name' cannot be empty: it is how people recognise the key in the panel")
 		return
 	case in.BudgetMicros != nil && *in.BudgetMicros < 0:
 		badRequest(w, "'budget_micros' cannot be negative; leave it out for no budget of the key's own")
@@ -210,7 +210,7 @@ func (s *Server) serviceRevokeKey(w http.ResponseWriter, r *http.Request, p *aut
 	o, err := s.st.KeyOwnerOf(r.Context(), keyID)
 	if errors.Is(err, store.ErrNotFound) ||
 		(err == nil && (o.OrgID != orgID || o.IssuedBy != store.IssuedByAgents)) {
-		missing(w, "Keera Agents issued no key "+keyID+" in this organisation")
+		missing(w, "Keera Agents created no key "+keyID+" in this organisation")
 		return
 	}
 	if err != nil {

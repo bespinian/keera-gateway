@@ -1630,7 +1630,7 @@ paths:
     post:
       operationId: createKey
       tags: [keys]
-      summary: Issue an API key
+      summary: Create an API key
       description: |
         Only an administrator of the organisation may. The secret is in `key`
         and is shown only this once. A pending key has no secret yet: the
@@ -1889,7 +1889,7 @@ paths:
           $ref: "#/components/responses/Conflict"
           description: |
             It is revoked (`key_revoked`), not yet activated (`key_pending`),
-            expired and rotated by a member (`key_expired`), or was issued by
+            expired and rotated by a member (`key_expired`), or was created by
             Keera Agents (`agents_key`).
         "501":
           $ref: "#/components/responses/Disabled"
@@ -5154,7 +5154,7 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
-          description: There is no key of that id that Keera Agents issued in this organisation.
+          description: There is no key of that id that Keera Agents created in this organisation.
         "501":
           $ref: "#/components/responses/Disabled"
           description: The deployment has no `KEERA_AGENTS_SERVICE_KEY` (`agents_disabled`).
@@ -10154,7 +10154,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     InferenceUnavailable:
-      description: No backend serves the model (`no_backend`), a router or filter could not decide, or the control plane is unavailable.
+      description: No backend serves the model (`no_backend`), a router or filter could not decide, or the gateway cannot check API keys right now (`control_plane_unavailable`).
       content:
         application/json:
           schema:
@@ -10166,7 +10166,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     ControlPlaneUnavailable:
-      description: The control plane is unavailable.
+      description: The gateway cannot check API keys right now (`control_plane_unavailable`).
       content:
         application/json:
           schema:

@@ -198,15 +198,16 @@ export async function requestLog(
     log ||
       (searchedID
         ? emptyState(
-            "No request has this id",
-            "Check the id. Every period is searched, but the other " +
+            "No request has this ID",
+            "Check the ID. Every period is searched, but the other " +
               "filters still apply.",
           )
         : emptyState(
-            "Nothing matches this filter",
             filters
-              ? "Nothing matches all the filters above. Clear some, or pick a " +
-                  "longer period."
+              ? "No requests match these filters"
+              : "No requests match this filter",
+            filters
+              ? "Clear some, or pick a longer period."
               : "Pick a different outcome above, or a longer period.",
           )),
   );
@@ -465,8 +466,8 @@ function idSearch(ctx, value) {
   return h("input", {
     class: "input toolbar-search",
     type: "search",
-    placeholder: "Find by request id",
-    "aria-label": "Find by request id",
+    placeholder: "Find by request ID",
+    "aria-label": "Find by request ID",
     autocomplete: "off",
     spellcheck: "false",
     value,
@@ -479,10 +480,11 @@ function idSearch(ctx, value) {
 // showRequest shows every recorded field of one request, and links to its
 // session, since one call says little about the task.
 export function showRequest(ctx, q, names) {
-  const [label, tone, why] = outcomeMeaning(q);
+  const [label, , why] = outcomeMeaning(q);
   const recorded = [
-    // With the outcome: a stream that stopped halfway was still sent a 200.
-    ["Status", `${q.status} - ${label}`],
+    // The outcome is the title: a stream that stopped halfway was still
+    // sent a 200.
+    ["Status", String(q.status)],
     [
       "Key",
       q.key_id
@@ -497,18 +499,18 @@ export function showRequest(ctx, q, names) {
             path`/projects/${q.project_id}`,
             names.projects[q.project_id] || q.project_id,
           )
-        : "-",
+        : "No project",
     ],
     [
       "User",
       q.user_id
         ? userFact(ctx, q.user_id, names.users[q.user_id] || q.user_id)
-        : "-",
+        : "No user",
     ],
     // Rows from before v0.7.0 have no id.
-    ["Request id", q.request_id || "-"],
+    ["Request ID", q.request_id || "-"],
     // Most clients send no id of their own.
-    q.client_request_id ? ["Client request id", q.client_request_id] : null,
+    q.client_request_id ? ["Client request ID", q.client_request_id] : null,
     [
       "Input tokens",
       num(q.input_tokens) +
@@ -537,7 +539,7 @@ export function showRequest(ctx, q, names) {
     ["First token", ms(q.ttft_ms)],
     ["Duration", ms(q.latency_ms)],
     ["Streamed", q.stream ? "yes" : "no"],
-    ["Client hung up", q.canceled ? "yes" : "no"],
+    ["Interrupted", q.canceled ? "yes" : "no"],
   ].filter(Boolean);
   const actions = (close) => [
     h("button", { class: "btn", onClick: close }, "Close"),
@@ -568,12 +570,7 @@ export function showRequest(ctx, q, names) {
     body: h(
       "div",
       { class: "stack", style: { gap: "16px" } },
-      h(
-        "div",
-        { class: "row-tight" },
-        pill(label, tone),
-        h("span", { class: "muted" }, why),
-      ),
+      h("div", { class: "muted" }, why),
       steps
         ? h(
             "div",

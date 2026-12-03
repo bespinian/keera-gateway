@@ -319,21 +319,20 @@ func (r *agentRun) delete(ctx context.Context, a *agents) error {
 		return err
 	}
 	if !r.yes {
-		if err := confirm("Delete the agent "+e.Name+"?", []string{
-			"Its machine, its files and its schedules are deleted, and its key is revoked.",
+		if err := confirm(fmt.Sprintf("Deleting the agent %s (%s):", e.Name, e.ID), []string{
+			"  its machine, its files and its schedules are deleted",
+			"  its key is revoked",
 			"Its tasks stay in 'keera task list'.",
-		}, "agent's name", e.Name, "nothing was deleted"); err != nil {
+		}, "name", e.Name, "nothing was deleted"); err != nil {
 			return err
 		}
 	}
 	if err := a.do(ctx, "DELETE", agentPath(e.ID), nil, nil); err != nil {
 		return err
 	}
-	if r.asJSON {
-		return out(true, map[string]string{"deleted": e.ID}, nil)
-	}
-	fmt.Printf("Deleted %s.\n", e.Name)
-	return nil
+	return out(r.asJSON, map[string]string{"deleted": e.ID}, func(w *table) {
+		_, _ = fmt.Fprintf(w, "deleted\t%s\n", e.Name)
+	})
 }
 
 // lifecycle starts, stops, restarts or takes over an agent, as r.verb says.

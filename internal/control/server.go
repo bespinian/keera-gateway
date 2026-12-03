@@ -481,6 +481,12 @@ func forbid(w http.ResponseWriter, msg string) {
 	httpx.WriteError(w, http.StatusForbidden, "permission_error", "forbidden", msg)
 }
 
+// refusalText drops the "authn: not permitted: " prefix of a wrapped
+// authn.ErrForbidden, which is for logs and errors.Is, not for the person.
+func refusalText(err error) string {
+	return strings.TrimPrefix(err.Error(), authn.ErrForbidden.Error()+": ")
+}
+
 // operatorOnly refuses anyone but an operator. what finishes "only an
 // operator can".
 func operatorOnly(w http.ResponseWriter, p *authn.Principal, what string) bool {
@@ -593,7 +599,7 @@ func writeOrg(p *authn.Principal) string {
 func (s *Server) scopeOrg(w http.ResponseWriter, p *authn.Principal, requested string) (string, bool) {
 	orgID, err := p.ScopeOrg(requested)
 	if err != nil {
-		forbid(w, err.Error())
+		forbid(w, refusalText(err))
 		return "", false
 	}
 	return orgID, true
@@ -764,7 +770,7 @@ func (s *Server) fail(w http.ResponseWriter, err error) {
 		// only they get here, and a typo is not an internal error.
 		missing(w, "no such organisation")
 	case errors.Is(err, authn.ErrForbidden):
-		forbid(w, err.Error())
+		forbid(w, refusalText(err))
 	default:
 		// The detail goes only to the log: a driver error can name tables and
 		// hosts. The caller gets the request id, which finds the log line.

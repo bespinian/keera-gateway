@@ -370,10 +370,10 @@ export async function usageView(ctx) {
   const note = h(
     "div",
     { class: "hint", style: { marginTop: "14px" } },
-    "Cost uses the prices set on each model. Only served requests are " +
-      "counted, but a refused or failed one can still cost what its filters " +
-      "and router spent. Requests cancelled mid-stream are charged an " +
-      "estimate, and the log marks them.",
+    "Cost uses each model's prices. Only served requests are counted, but " +
+      "a refused or failed one can still cost what its filters and router " +
+      "spent. Interrupted requests are charged an estimate, marked ~ in the " +
+      "request log.",
   );
 
   return h("div", {}, head, controls, shown, body, foot, note);

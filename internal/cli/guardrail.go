@@ -46,14 +46,14 @@ func registerGuardrailFlags(fs *flag.FlagSet) *guardrailFlags {
 	fs.Int64Var(&f.requests, "requests", -1, "requests per --per (0 clears it)")
 	fs.Int64Var(&f.tokens, "tokens", -1, "tokens per --per (0 clears it)")
 	fs.StringVar(&f.per, "per", "",
-		"which rate limit to set, by what it counts over: minute, day or month (default minute)")
+		"which rate limit to set, by what it counts over: minute, day or month (default: minute)")
 	fs.Float64Var(&f.budget, "budget", -1, "budget per --period, in CHF (0 clears it)")
 	fs.StringVar(&f.period, "period", "",
-		"which budget to set, by when it resets: day or month (default month)")
+		"which budget to set, by when it resets: day or month (default: month)")
 	fs.Int64Var(&f.throttleReqs, "throttle-requests", -1,
-		"requests per minute once the --period budget is spent, instead of none (0 clears it)")
+		"requests per minute still let through once the --period budget is spent (0 turns it off)")
 	fs.Int64Var(&f.throttleTokens, "throttle-tokens", -1,
-		"tokens per minute once the --period budget is spent, instead of none (0 clears it)")
+		"tokens per minute still let through once the --period budget is spent (0 turns it off)")
 	fs.StringVar(&f.systemPrompt, "system-prompt", "",
 		"standing instruction sent ahead of every chat request; @path reads a file and @- reads stdin")
 	fs.BoolVar(&f.noSystemPrompt, "no-system-prompt", false, "remove this scope's system prompt")
@@ -115,7 +115,7 @@ func (f *guardrailFlags) applyRate(lim *policy.Limits) error {
 	if f.per != "" {
 		per = policy.Period(f.per)
 		if per != policy.PeriodMinute && !per.Valid() {
-			return fmt.Errorf("--per must be minute, day or month")
+			return fmt.Errorf("--per takes minute, day or month, not %q", f.per)
 		}
 	}
 	if f.requests < 0 && f.tokens < 0 {
@@ -150,7 +150,7 @@ func (f *guardrailFlags) applyBudget(lim *policy.Limits) error {
 	if f.period != "" {
 		period = policy.Period(f.period)
 		if !period.Valid() {
-			return fmt.Errorf("--period must be day or month")
+			return fmt.Errorf("--period takes day or month, not %q", f.period)
 		}
 	}
 	throttling := f.throttleReqs >= 0 || f.throttleTokens >= 0
@@ -246,7 +246,7 @@ func scopeArgs(ctx context.Context, c *client, fs *flag.FlagSet, org string) (st
 		return scope, orgID, err
 	case policy.ScopeProject, policy.ScopeKey:
 		if given == "" {
-			return "", "", fmt.Errorf("name the %s after the scope: %s <%s>", scope, scope, scope)
+			return "", "", fmt.Errorf("say which %s: %s <name or id>", scope, scope)
 		}
 		find := projectID
 		if scope == string(policy.ScopeKey) {

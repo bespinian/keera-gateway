@@ -45,9 +45,9 @@ const passkeyStepUp = 15 * time.Minute
 // The messages a refused ceremony gets. The reason goes to the log only.
 const (
 	passkeyRefused = "that passkey was not accepted; try again, or ask an " +
-		"administrator for a new set-up link"
+		"administrator of your organisation for a new set-up link"
 	passkeyLinkGone = "this set-up link has expired, was already used, or was " +
-		"replaced by a newer one; ask an administrator for a new one"
+		"replaced by a newer one; ask an administrator of your organisation for a new one"
 	passkeyStale = "this passkey request has expired; start again"
 )
 
@@ -402,7 +402,7 @@ func (s *Server) ownPasskeyAccount(w http.ResponseWriter, r *http.Request,
 	p *authn.Principal,
 ) (store.User, bool) {
 	if p.UserID == "" {
-		forbid(w, "the operator key is nobody, so it has no passkeys")
+		forbid(w, "the operator key belongs to no person, so it has no passkeys")
 		return store.User{}, false
 	}
 	// Only from a browser that signed in moments ago: not with a
@@ -465,7 +465,7 @@ func (s *Server) addOwnPasskey(w http.ResponseWriter, r *http.Request, p *authn.
 func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	userID := cmp.Or(r.URL.Query().Get("user_id"), p.UserID)
 	if userID == "" {
-		badRequest(w, "pass user_id: the operator key has no passkeys of its own")
+		badRequest(w, "send 'user_id': the operator key has no passkeys of its own")
 		return
 	}
 	if userID != p.UserID {

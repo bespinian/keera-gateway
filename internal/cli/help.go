@@ -115,7 +115,7 @@ var commands = []command{
 	},
 	{
 		name:    "whoami",
-		summary: "who the credential in hand belongs to, and which gateway",
+		summary: "who you are signed in as, and to which gateway",
 		args:    "[flags]",
 		flags:   []string{"json"},
 		prose: "Run it when something is refused, to see which credential this shell uses " +
@@ -141,7 +141,7 @@ var commands = []command{
 	{
 		name:    "org",
 		aliases: []string{"orgs"},
-		summary: "organisations: one per customer, or exactly one",
+		summary: "organisations: one per customer, or one for the whole deployment",
 		prose: "An organisation's --domain, the part of an address after the @, places a " +
 			"sign-in in it. Once there are two organisations, an address matching no domain " +
 			"is refused, so set it on each, the first one included. See https://docs.keera.ch/operate/sign-on/.\n\n" +
@@ -193,7 +193,7 @@ var commands = []command{
 			"that budgets and reports line up with how the organisation works. The guardrails " +
 			"on a project apply to every key in it. Every key is in a project. An " +
 			"organisation starts with one, called 'default', which is a project like any " +
-			"other. A key issued without --project goes in the organisation's oldest " +
+			"other. A key created without --project goes in the organisation's oldest " +
 			"project. An organisation with no projects cannot have keys.",
 		subs: []subcommand{
 			{
@@ -216,7 +216,7 @@ var commands = []command{
 				prose: "Refused while any key in the project is not revoked, expired ones " +
 					"included: deleting it would take those credentials with it. Revoke them first. " +
 					"A key cannot change " +
-					"project, so issue a new one in another project for anything that still " +
+					"project, so create a new one in another project for anything that still " +
 					"needs one. Revoked keys stay as history, under no project.",
 			},
 		},
@@ -280,8 +280,8 @@ var commands = []command{
 		name:    "key",
 		aliases: []string{"keys"},
 		summary: "API keys, and who they belong to",
-		prose: "The budget, the rate limit and every line of the audit trail are attributed to " +
-			"the key that made the call. A key also belongs to a person: you, unless --user " +
+		prose: "Spend, rate limits and usage are counted per key. A key also belongs to a " +
+			"person: you, unless --user " +
 			"names someone else or --no-user nobody. That is what makes 'keera usage --by " +
 			"user' say anything, and what puts the key on its holder's own screens.\n\n" +
 			"A key's secret is shown once, when it is activated. Nothing can print it again.",
@@ -299,7 +299,7 @@ var commands = []command{
 					"secret until it is activated, and only whoever activates it sees it.\n\n" +
 					"For a member's --subscription key, add --user; their 'keera connect " +
 					"claude-code --subscription' takes it over. See https://docs.keera.ch/operate/claude-plans/.\n\n" +
-					"Only an administrator issues keys. A member activates, renames, rotates " +
+					"Only an administrator creates keys. A member activates, renames, rotates " +
 					"and revokes their own.",
 				examples: []string{
 					`keera key create "Ada's laptop" --project payments --user ada@example.ch --pending`,
@@ -309,7 +309,7 @@ var commands = []command{
 			{
 				name: "activate", args: "<key>", summary: "give a pending key its secret, and print it once",
 				flags: []string{"json"},
-				prose: "For a key issued with --pending. The person it belongs to activates it, " +
+				prose: "For a key created with --pending. The person it belongs to activates it, " +
 					"and so may an administrator. 'keera connect claude-code' activates one " +
 					"for you when you have one.",
 				examples: []string{`keera key activate "Ada's laptop"`},
@@ -362,19 +362,19 @@ var commands = []command{
 			"organisation, as 'Authorization: Bearer keera_ctl_...'. It belongs to the " +
 			"organisation, not to a person, so it keeps working when whoever created it " +
 			"leaves. It is not an API key: it reaches the control API, never the models.\n\n" +
-			"Only an administrator creates, rotates, renames and revokes control keys, " +
-			"signed in. A control key cannot manage control keys. See https://docs.keera.ch/manage/control-keys/.",
+			"Only an administrator, signed in as themselves, creates, rotates, renames and " +
+			"revokes control keys. A control key cannot manage control keys. See https://docs.keera.ch/manage/control-keys/.",
 		subs: []subcommand{
 			{
 				name: "create", args: "<name>", summary: "create a control key, and print it once",
 				flags: []string{"role", "expires", "json"},
 				prose: "The name says which application holds the key. The audit log names the " +
 					"key by it.\n\n" +
-					"--role admin does what an administrator does. --role member does what a " +
-					"member does, but is nobody, so it sees no one's requests. --role viewer " +
-					"reads what an administrator reads and changes nothing.\n\n" +
-					"A key lasts 90 days unless --expires says otherwise; --expires never " +
-					"turns that off.",
+					"--role admin can do what an administrator can. --role member can do what a " +
+					"member can, but belongs to no person, so it sees nobody's own requests. " +
+					"--role viewer reads what an administrator reads and changes nothing.\n\n" +
+					"A key lasts 90 days unless --expires says otherwise; '--expires never' " +
+					"keeps it until it is revoked.",
 				examples: []string{
 					`keera control-key create "billing sync" --role viewer`,
 					`keera control-key create "provisioning" --role admin --expires never`,
@@ -416,7 +416,7 @@ var commands = []command{
 	{
 		name:    "model",
 		aliases: []string{"models"},
-		summary: "the models clients name: your organisation's",
+		summary: "the models clients can call",
 		prose: "Clients name an alias like 'keera-speed', never a backend model id and never an " +
 			"inference URL. That is what lets the model behind an alias be swapped without any " +
 			"developer changing anything.\n\n" +
@@ -458,9 +458,9 @@ var commands = []command{
 				flags: slices.Concat(modelFieldFlags,
 					[]string{"api-key", "no-api-key", "subscription", "no-subscription", "json"}),
 			},
-			{name: "enable", args: "<alias>", summary: "serve this model", flags: []string{"json"}},
+			{name: "enable", args: "<alias>", summary: "serve this model again", flags: []string{"json"}},
 			{
-				name: "disable", args: "<alias>", summary: "stop serving it, keeping its declaration",
+				name: "disable", args: "<alias>", summary: "stop serving it, keeping its settings",
 				flags: []string{"json"},
 			},
 			{
@@ -516,9 +516,9 @@ var commands = []command{
 				summary: "change an existing server",
 				flags:   slices.Concat(mcpFieldFlags, []string{"no-api-key", "json"}),
 			},
-			{name: "enable", args: "<alias>", summary: "serve this server", flags: []string{"json"}},
+			{name: "enable", args: "<alias>", summary: "let clients reach this server again", flags: []string{"json"}},
 			{
-				name: "disable", args: "<alias>", summary: "stop serving it, keeping its declaration",
+				name: "disable", args: "<alias>", summary: "stop serving it, keeping its settings",
 				flags: []string{"json"},
 			},
 			{
@@ -544,10 +544,9 @@ var commands = []command{
 	{
 		name:    "guardrail",
 		aliases: []string{"guardrails"},
-		summary: "what a scope may do: models, rates, spend, machines",
-		prose: "A guardrail is what one scope may do: which models it may reach, how fast, how " +
-			"much it may spend, what it passes through on the way and how much machine it may " +
-			"hold.\n\n" +
+		summary: "what a scope may do: models, rates, spend, filters, tools",
+		prose: "A guardrail is what one scope may do: which models and tools it may reach, how " +
+			"fast, how much it may spend, and which filters its requests pass through.\n\n" +
 			"They nest: an organisation's is the ceiling a project's fits inside, and a project's " +
 			"is the ceiling a key's fits inside. So a scope that sets nothing is not " +
 			"unlimited - it is whatever holds it. 'guardrail effective' says which level " +
@@ -600,12 +599,13 @@ var commands = []command{
 		summary: "a scope's rate limits, on their own",
 		args:    "<scope> [<id>] [flags]",
 		flags:   []string{"requests", "tokens", "per", "json"},
-		prose: "The rate-limiting part of 'guardrail set', and nothing else. Same object, " +
-			"same scopes, same nesting - fewer flags to read.\n\n" +
+		prose: "Sets only the rate limits of a guardrail, with fewer flags than 'guardrail " +
+			"set'.\n\n" +
 			"A scope may have one rate limit per minute, per day and per month. --per says " +
 			"which one the flags set, and is minute when left out; the others stay. A minute " +
 			"refills as it goes; a day or a month starts again at midnight UTC or on the 1st.\n\n" +
-			"With no flags it prints every rate limit above the scope, and which level set it.",
+			"With no flags it prints every rate limit that applies to the scope, and which " +
+			"level set it.",
 		examples: []string{
 			"keera limit project payments --requests 120",
 			`keera limit key "Ada's laptop" --tokens 2000000 --per day`,
@@ -624,12 +624,13 @@ var commands = []command{
 			"against a limit that only moves when the period rolls over.\n\n" +
 			"A scope may have one budget per day and one per month. --period says which one " +
 			"--budget sets, and is month when left out; the other stays.\n\n" +
-			"--throttle-requests and --throttle-tokens slow requests down instead, once the " +
-			"budget is spent: they still go through at that rate per minute, and get a 429 " +
-			"over it, until the budget resets. Spend then goes past the budget, as fast as " +
-			"the throttle allows. Set both to 0 to refuse again.\n\n" +
+			"With --throttle-requests or --throttle-tokens, a spent budget slows requests to " +
+			"that many per minute instead of refusing them, until it resets. Requests over " +
+			"that rate get 429, and spend can pass the budget. Set both to 0 to refuse " +
+			"again.\n\n" +
 			"Budgets do not merge. An organisation's and a project's are two limits, and both " +
-			"have to hold. With no flags this prints every budget above the scope.",
+			"have to hold. With no flags it prints every budget that applies to the scope, " +
+			"and which level set it.",
 		examples: []string{
 			"keera budget project payments --budget 500",
 			"keera budget project payments --budget 30 --period day",

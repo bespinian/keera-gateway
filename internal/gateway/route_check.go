@@ -28,8 +28,8 @@ type RouteProbe struct {
 	// it would answer.
 	Chain   []RouteHop `json:"chain,omitempty"`
 	TotalMS int64      `json:"total_ms,omitempty"`
-	// CostMicros is what these runs cost, which is also what the step adds
-	// to every request.
+	// CostMicros is what the check cost: one decision for each sample prompt,
+	// added up. A real request through the step pays for one decision.
 	CostMicros int64  `json:"cost_micros,omitempty"`
 	Error      string `json:"error,omitempty"`
 	// Warnings are problems that are not failures, mainly a step that

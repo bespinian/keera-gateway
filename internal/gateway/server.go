@@ -386,8 +386,8 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request, sh shape) 
 		// Revoked and expired look the same to the developer, so both say
 		// what to do next.
 		sh.writeError(w, http.StatusUnauthorized, "invalid_request_error", "revoked_api_key",
-			s.advise("this API key has been revoked; ask whoever administers your "+
-				"organisation to issue a new one"))
+			s.advise("this API key has been revoked; ask an administrator of your "+
+				"organisation to create a new one"))
 	case errors.Is(err, policy.ErrKeyExpired):
 		sh.writeError(w, http.StatusUnauthorized, "invalid_request_error", "expired_api_key",
 			s.expiredKey())
@@ -397,7 +397,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request, sh shape) 
 		s.log.Error("resolving key failed", "error", err,
 			httpx.LogIDs(r.Context()))
 		sh.writeError(w, http.StatusServiceUnavailable, "server_error", "control_plane_unavailable",
-			"the control plane is unavailable")
+			"the gateway cannot check API keys right now; try again in a moment")
 	}
 	return nil, false
 }

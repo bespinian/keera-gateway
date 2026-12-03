@@ -79,10 +79,8 @@ func filterCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if !policy.FilterMode(r.mode).Valid() {
-		return fmt.Errorf("--mode is %q; it is 'rewrite' (a model edits the request and lets "+
-			"it go), 'gate' (a model judges only whether it may go), 'pattern' (a list of "+
-			"rules is applied, with no model) or 'endpoint' (a service finds what to take "+
-			"out)", r.mode)
+		return fmt.Errorf("--mode takes rewrite, gate, pattern or endpoint, not %q "+
+			"(see: keera help filter add)", r.mode)
 	}
 	return r.run(ctx, r)
 }

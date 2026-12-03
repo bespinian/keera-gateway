@@ -56,6 +56,18 @@ func (p Period) Next(t time.Time) time.Time {
 
 func (p Period) Valid() bool { return p == PeriodDay || p == PeriodMonth }
 
+// Adjective names the period in a message, as in "its monthly budget". Like
+// Start, it reads anything but a month as a day.
+func (p Period) Adjective() string {
+	switch p {
+	case PeriodMonth:
+		return "monthly"
+	case PeriodMinute:
+		return "per-minute"
+	}
+	return "daily"
+}
+
 // Kind is the API a model is served on. A chat model cannot be reached through
 // /v1/embeddings and vice versa.
 type Kind string
@@ -1142,7 +1154,7 @@ type ErrBudgetExceeded struct {
 
 func (e *ErrBudgetExceeded) Error() string {
 	msg := fmt.Sprintf("%s has spent its %s budget: %s of %s",
-		e.Scope.Type.Possessive(), e.Scope.Period,
+		e.Scope.Type.Possessive(), e.Scope.Period.Adjective(),
 		FormatMoney(e.Spent), FormatMoney(e.Budget))
 	if !e.ResetsAt.IsZero() {
 		msg += ". It resets on " + e.ResetsAt.UTC().Format("2 January 2006") + " (UTC)"

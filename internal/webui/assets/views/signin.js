@@ -67,11 +67,11 @@ export function takeSignInError() {
   const name = "keera_sign_in_error=";
   const found = document.cookie.split("; ").find((c) => c.startsWith(name));
   document.cookie = name + "; Max-Age=0; Path=/";
-  if (!found) return "the sign-in did not finish.";
+  if (!found) return "it did not finish.";
   try {
     return decodeURIComponent(found.slice(name.length));
   } catch {
-    return "the sign-in did not finish.";
+    return "it did not finish.";
   }
 }
 
@@ -92,7 +92,6 @@ export async function signIn(root, onSignedIn) {
     class: "input",
     type: "password",
     id: "operator-key",
-    placeholder: "keera operator key",
     autocomplete: "current-password",
   });
 
@@ -399,10 +398,18 @@ export async function signIn(root, onSignedIn) {
       h(
         "div",
         { class: "signin-note" },
-        "No identity provider is set up, so only the operator key works. For " +
-          "single sign-on, set KEERA_PUBLIC_URL, name the provider in " +
-          "KEERA_OIDC_PROVIDERS and set its KEERA_OIDC_<NAME>_ISSUER, _CLIENT_ID " +
-          "and _CLIENT_SECRET.",
+        "No identity provider is set up, so only the operator key works. " +
+          "To set up single sign-on, see ",
+        h(
+          "a",
+          {
+            href: "https://docs.keera.ch/operate/sign-on/",
+            target: "_blank",
+            rel: "noopener",
+          },
+          "the docs",
+        ),
+        ".",
       ),
     );
     focusKey = true;

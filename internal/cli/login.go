@@ -103,7 +103,7 @@ func loginCmd(ctx context.Context, args []string) error {
 		// Otherwise nothing they run next uses the sign-in.
 		fmt.Fprintln(os.Stderr, styleErr.warn("\nNote: KEERA_OPERATOR_KEY and "+
 			"KEERA_CONTROL_URL are set in this shell, and the key wins there. "+
-			"Unset it to run commands as yourself."))
+			"Unset KEERA_OPERATOR_KEY to run commands as yourself."))
 	}
 	return nil
 }

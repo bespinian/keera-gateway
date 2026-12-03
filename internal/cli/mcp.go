@@ -156,8 +156,8 @@ type callFlags struct {
 
 func registerCallFlags(fs *flag.FlagSet) *callFlags {
 	f := &callFlags{}
-	fs.StringVar(&f.server, "server", "", "restrict to one MCP server")
-	fs.StringVar(&f.tool, "tool", "", "restrict to one tool")
+	fs.StringVar(&f.server, "server", "", "only this MCP server's")
+	fs.StringVar(&f.tool, "tool", "", "only this tool's")
 	f.who = registerWho(fs)
 	durationVar(fs, &f.since, "since", reportWindow, sinceUsage)
 	fs.IntVar(&f.limit, "limit", reportLimit, limitUsage)

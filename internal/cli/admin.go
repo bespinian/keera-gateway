@@ -22,7 +22,7 @@ import (
 const (
 	sinceUsage = "how far back to look"
 	limitUsage = "how many to print"
-	modelUsage = "restrict to one model"
+	modelUsage = "only this model's"
 )
 
 func out(asJSON bool, v any, render func(*table)) error {
@@ -266,9 +266,9 @@ type who struct{ project, key, user string }
 
 func registerWho(fs *flag.FlagSet) *who {
 	w := &who{}
-	fs.StringVar(&w.project, "project", "", "restrict to one project, by name or id")
-	fs.StringVar(&w.key, "key", "", "restrict to one key, by name or id")
-	fs.StringVar(&w.user, "user", "", "restrict to one person, by email or id")
+	fs.StringVar(&w.project, "project", "", "only this project's, by name or id")
+	fs.StringVar(&w.key, "key", "", "only this key's, by name or id")
+	fs.StringVar(&w.user, "user", "", "only this person's, by email or id")
 	return w
 }
 

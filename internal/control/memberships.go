@@ -142,7 +142,7 @@ func (s *Server) switchOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 	if p.UserID == "" || len(p.CredentialHash) == 0 {
 		badRequest(w, "the operator key works in every organisation; name one with "+
-			"org_id on each request instead")
+			"'org_id' on each request instead")
 		return
 	}
 	if in.OrgID == "" {

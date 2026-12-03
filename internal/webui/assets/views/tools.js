@@ -65,7 +65,7 @@ export function toolCallTable(rows, opts = {}) {
         cell: (t) => h("span", { class: "nowrap" }, bytes(t.arg_bytes)),
       },
       {
-        label: "Back",
+        label: "Received",
         num: true,
         shrink: true,
         sortKey: (t) => t.result_bytes,

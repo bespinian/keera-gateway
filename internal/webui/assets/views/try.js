@@ -193,9 +193,9 @@ function tryDialog({ title, model, note, extra, run, render }) {
           return;
         }
         runButton.disabled = true;
-        runButton.textContent = "Running...";
+        runButton.textContent = "Running…";
         results.replaceChildren(
-          h("div", { class: "muted" }, "Waiting for the model..."),
+          h("div", { class: "muted" }, "Waiting for the model…"),
         );
         try {
           const res = await run(prompts);

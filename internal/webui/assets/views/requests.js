@@ -43,21 +43,19 @@ function advice(status) {
     case "2":
       return (
         "Forwarded and answered. Look for slow first tokens, or keys that " +
-        "spend more than expected. A row marked Interrupted stopped while " +
-        "streaming: usually the client hung up, which needs no action."
+        "spend more than expected. An Interrupted row stopped mid-stream, " +
+        "usually because the client ended it. That needs no action."
       );
     case "5":
       return (
-        "The request got a 5xx: the backend did not answer, or the gateway " +
-        "had nowhere to send it. Each row shows the message. If only one " +
-        "model fails, look at its backends."
+        "The backend did not answer, or no backend was available. Each row " +
+        "shows the message. If only one model fails, check its backends."
       );
     case "4":
       return (
-        "The request got a 4xx. Mostly a guardrail stopped it: change the " +
-        "budget or rate limit on the project or key, or tell the developer which " +
-        "model to use. A 400 or 413 is a request that could not be taken; " +
-        "each row shows why."
+        "Usually a guardrail refused it: raise the budget or rate limit on " +
+        "the project or key, or tell the developer which model to use. For " +
+        "a 400 or 413, each row says what was wrong."
       );
     default:
       return null;

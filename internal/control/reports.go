@@ -270,7 +270,7 @@ func parseSort(w http.ResponseWriter, v url.Values, offered []store.Sort) (store
 	for i, o := range offered {
 		names[i] = cmp.Or(string(o), "recent")
 	}
-	badRequest(w, "sort must be one of "+strings.Join(names, ", "))
+	badRequest(w, "'sort' must be one of "+strings.Join(names, ", "))
 	return "", false
 }
 

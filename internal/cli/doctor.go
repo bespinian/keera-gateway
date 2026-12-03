@@ -111,7 +111,7 @@ func printDiagnosis(base string, d control.Diagnosis) {
 	if !d.Probed {
 		// Said every time, so a clean report is not read as proof the models
 		// answer.
-		fmt.Println("The inference plane was not called: 'keera doctor --probe' asks each " +
+		fmt.Println("No backend was called: 'keera doctor --probe' asks each " +
 			"model to answer.")
 	}
 }

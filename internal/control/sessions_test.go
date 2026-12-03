@@ -50,7 +50,7 @@ func sessionFixture(t *testing.T, st *store.Store) (from, to time.Time) {
 		store.Event{
 			TS:    now.Add(-3*time.Hour + 3*time.Minute),
 			OrgID: "org_1", ProjectID: "project_1", KeyID: "key_1", Alias: "keera-code",
-			SessionKey: task, Status: 402, Error: "your project has spent its month budget",
+			SessionKey: task, Status: 402, Error: "your project has spent its monthly budget",
 		},
 		store.Event{
 			TS: now.Add(-time.Hour), OrgID: "org_1", ProjectID: "project_1", KeyID: "key_1",

@@ -57,7 +57,7 @@ func connectCmd(ctx context.Context, args []string) error {
 	if sub == "claude-code" && !*printOnly {
 		switch {
 		case *key != "" && *subscription:
-			return errors.New("--key is not for --subscription, which issues its own key")
+			return errors.New("--key is not for --subscription, which creates its own key")
 		case *key != "":
 			return errors.New("--key is for --print; without it, this machine gets a key " +
 				"of its own")
@@ -69,10 +69,10 @@ func connectCmd(ctx context.Context, args []string) error {
 	}
 	switch {
 	case *project != "" && sub == "claude-code":
-		return errors.New("--project is for the key 'keera connect claude-code' issues, " +
+		return errors.New("--project is for the key 'keera connect claude-code' creates, " +
 			"which --print does not; give one of them")
 	case *project != "":
-		return errors.New("--project is for 'keera connect claude-code', which issues a key")
+		return errors.New("--project is for 'keera connect claude-code', which creates a key")
 	}
 	if *model != "" && sub != "claude-code" {
 		return errors.New("--model is for 'keera connect claude-code'; a configuration lists " +
@@ -213,7 +213,7 @@ func connectKey(ctx context.Context, c *client, org, named string) (*ownKey, err
 	}
 	if len(names) == 0 {
 		return nil, fmt.Errorf("you have no active key %s, and no other either; "+
-			"ask an administrator to issue one in your name", named)
+			"ask an administrator of your organisation to create one in your name", named)
 	}
 	return nil, fmt.Errorf("you have no active key %s; yours are: %s",
 		named, strings.Join(names, ", "))
@@ -309,8 +309,8 @@ func printConnect(c connect.Client, own *ownKey, models []policy.Model, base str
 		fmt.Fprintf(os.Stderr, "   Use the key %s. It was shown once, when it was activated.\n",
 			own.Name)
 	} else {
-		fmt.Fprintln(os.Stderr, "   Issue one with 'keera key create <what for> --user <email>',")
-		fmt.Fprintln(os.Stderr, "   or ask whoever administers this deployment for one.")
+		fmt.Fprintln(os.Stderr, "   Create one with 'keera key create <name> --user <email>',")
+		fmt.Fprintln(os.Stderr, "   or ask an administrator of your organisation for one.")
 	}
 
 	switch {

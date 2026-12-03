@@ -249,7 +249,7 @@ func checkRole(role string) error {
 	if slices.Contains(roleNames, role) {
 		return nil
 	}
-	return fmt.Errorf("the role must be one of: %s%s", strings.Join(roleNames, ", "), roleHint)
+	return fmt.Errorf("the role is %s, not %q%s", strings.Join(roleNames, " or "), role, roleHint)
 }
 
 // findUser takes an email address or an id.

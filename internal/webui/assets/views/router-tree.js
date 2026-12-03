@@ -127,9 +127,9 @@ export function problems(start, refs) {
   const seen = new Set();
   for (const s of all) {
     const msg = !ID_SHAPE.test(s.id || "")
-      ? "Its id is not usable."
+      ? "Its ID is not usable."
       : seen.has(s.id)
-        ? "Another step has the same id."
+        ? "Another step has the same ID."
         : stepProblem(s, refs);
     seen.add(s.id);
     if (msg) out.set(s.id, msg);

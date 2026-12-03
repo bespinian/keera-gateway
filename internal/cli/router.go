@@ -85,8 +85,8 @@ func routerCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if !policy.RouteMode(r.mode).Valid() {
-		return fmt.Errorf("--mode is %q; use instruction, size, header, fallback, latency or "+
-			"least-busy (see: keera help router add)", r.mode)
+		return fmt.Errorf("--mode takes instruction, size, header, fallback, latency or "+
+			"least-busy, not %q (see: keera help router add)", r.mode)
 	}
 	if r.verb == "show" {
 		if err := r.resolveOrg(ctx); err != nil {

@@ -59,7 +59,7 @@ func (s surface) usage(raw []byte) *tokenUsage {
 
 // What a shape answers when it cannot translate a backend's success.
 const (
-	msgUnreadableAnswer = "the inference plane returned a response the gateway could not read"
+	msgUnreadableAnswer = "the model's backend returned a response the gateway could not read"
 	msgUnencodable      = "the gateway could not encode the response"
 )
 

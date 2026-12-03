@@ -355,7 +355,7 @@ func chatWarnings(p Probe, m policy.Model) []string {
 func servedWarnings(p Probe, m policy.Model) []string {
 	if p.Served != "" && m.BackendModel != "" && p.Served != m.BackendModel {
 		return []string{fmt.Sprintf("the backend answered as %q, not %q - check the "+
-			"inference plane's --served-model-name.", p.Served, m.BackendModel)}
+			"backend's --served-model-name.", p.Served, m.BackendModel)}
 	}
 	return nil
 }
@@ -574,7 +574,7 @@ func unreachable(err error) string {
 		return ""
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return "the backend did not answer within " + probeTimeout.String() + ". On a first start the inference plane " +
+		return "the backend did not answer within " + probeTimeout.String() + ". On a first start the backend " +
 			"is still downloading and loading weights, which takes minutes - wait rather " +
 			"than restart. Otherwise: " + err.Error()
 	}

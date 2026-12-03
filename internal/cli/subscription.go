@@ -120,7 +120,7 @@ func planMachineKey(ctx context.Context, c *client, orgID string, me identity, p
 	member := me.Role == string(authn.RoleMember)
 	if member && project != "" {
 		return keyStep{}, errors.New("--project is for administrators; your key keeps " +
-			"the project an administrator issued it in")
+			"the project an administrator created it in")
 	}
 	machine, err := machineID()
 	if err != nil {
@@ -186,7 +186,8 @@ func planMachineKey(ctx context.Context, c *client, orgID string, me identity, p
 			which = " --subscription"
 		}
 		return keyStep{}, fmt.Errorf("you have no key to activate for this machine, "+
-			"and only an administrator can issue one; ask one to run: keera key create "+
+			"and only an administrator can create one; ask an administrator of your "+
+			"organisation to run: keera key create "+
 			"\"%s's Claude Code\"%s --pending --user %s, then run this again",
 			strings.Split(me.Email, "@")[0], which, me.Email)
 	}

@@ -115,10 +115,10 @@ const KIND_TILES = [
 const KIND_ICONS = Object.fromEntries(KIND_TILES.map((t) => [t.value, t.icon]));
 
 const DELETE_WARNING =
-  "Deleting it takes it off the organisation's allow-list. It cannot be " +
-  "deleted while a project's or key's allow-list names it. Clients still " +
-  "using the alias will be told the model does not exist. The filters and " +
-  "models it uses stay.";
+  "Clients that still use this alias are told the model does not exist. " +
+  "It is taken off the organisation's Models guardrail. While a project's " +
+  "or key's Models guardrail names it, it cannot be deleted. Its filters " +
+  "and models stay.";
 
 export async function routersView(ctx) {
   const since = currentRange();
@@ -492,14 +492,14 @@ export async function routerDetailView(ctx) {
             "button",
             {
               class: "btn",
-              title: "Edit its display name and description",
+              title: "Change its display name and description",
               onClick: () =>
                 editNames(env, () => {
                   heading();
                   env.render();
                 }),
             },
-            "Edit",
+            "Rename",
           )
         : null,
       saved && canEdit
@@ -622,7 +622,7 @@ function savedToast(saved) {
     toast(
       "Router saved, but " +
         saved.warning +
-        ". Change the list in the organisation's Guardrails.",
+        ". Change it under Projects › Organisation guardrails › Models.",
       "warn",
     );
   } else {
@@ -1037,9 +1037,8 @@ function fieldsFor(env, kind, step, preset) {
       el: field(
         "Prompt",
         prompt,
-        "Added after the key's own system prompt, on the requests that pass " +
-          "this step. Like that one, it is added after every filter, so no " +
-          "filter or route step reads or changes it.",
+        "Added after the key's own system prompt, once every filter has " +
+          "run, so no filter or route step sees it.",
       ),
       read: () => {
         const text = prompt.value.trim();
@@ -1123,8 +1122,8 @@ function fieldsFor(env, kind, step, preset) {
     el: field(
       "Filter",
       h("div", { class: "row", style: { flexWrap: "wrap" } }, select, create),
-      "It reads what the steps before it left. A new filter is created at " +
-        "once, and stays if the router is not saved.",
+      "It sees the request as earlier steps left it. A filter you create " +
+        "here is kept even if you do not save the router.",
     ),
     read: () => {
       if (!select.value) throw new Error("Choose a filter.");
@@ -1164,9 +1163,8 @@ function decisionBanners(rep, placed) {
       banner(
         "warn",
         `${pct(rep.fell_back, placed)} of the requests a route step placed ` +
-          "went somewhere other than its first choice: without a decision, " +
-          "or after a destination failed. Not an error, but reported nowhere " +
-          "else.",
+          "went somewhere other than its first choice, because there was no " +
+          "decision or a destination failed. This is not an error.",
       ),
     );
   }
@@ -1175,8 +1173,8 @@ function decisionBanners(rep, placed) {
       banner(
         "bad",
         `${num(rep.errored)} ${plural(rep.errored, "request")} could not be ` +
-          "placed: refused for want of a fallback, or every destination " +
-          "failed.",
+          "placed: refused because there was no fallback, or every " +
+          "destination failed.",
       ),
     );
   }

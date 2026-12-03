@@ -29,7 +29,7 @@ func TestSessionsGroupRequestsIntoTheTasksTheyWereMadeFor(t *testing.T) {
 	events = append(events, Event{
 		TS:    now.Add(-3*time.Hour + 4*time.Minute),
 		OrgID: f.orgID, ProjectID: f.projectID, KeyID: f.keyID, Alias: "keera-code",
-		SessionKey: conversation, Status: 402, Error: "your project has spent its month budget",
+		SessionKey: conversation, Status: 402, Error: "your project has spent its monthly budget",
 	})
 	// The same conversation two hours later, with the same key: a new task.
 	events = append(events, Event{

@@ -310,8 +310,8 @@ function addPerson(ctx) {
     title: "Add user",
     subtitle: canAssign
       ? ctx.state.me.passkeys
-        ? "This reserves their role."
-        : "This reserves their role. They still sign in through the identity provider."
+        ? "They get this role when they first sign in."
+        : "They get this role when they first sign in through the identity provider."
       : `This adds them to ${orgNameOf(ctx)} before they first sign in. ` +
         "Their role comes from the directory.",
     body: h(
@@ -322,8 +322,8 @@ function addPerson(ctx) {
         ? field(
             "Signs in with",
             signIn,
-            "A passkey account does not leave with the directory: disable " +
-              "it here when they leave. You get a set-up link to send them.",
+            "A passkey account is not tied to the directory, so disable it " +
+              "here when they leave. You get a set-up link to send them.",
           )
         : null,
       // A line each, or they read as one sentence.
