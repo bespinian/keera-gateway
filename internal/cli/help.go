@@ -1453,7 +1453,7 @@ func writeFlagLines(b *strings.Builder, fs *flag.FlagSet, names []string) {
 }
 
 // shownDefault hides empty, false, zero and negative defaults, which mean "not
-// given" here. A durationVar prints "0" when not given.
+// given" here. A duration flag prints "0" when not given.
 func shownDefault(def string) bool {
 	if def == "" || def == "false" {
 		return false

@@ -237,9 +237,10 @@ func isBoolFlag(f *flag.Flag) bool {
 // durationFlag also takes days, such as 7d, which Go's duration does not.
 type durationFlag time.Duration
 
-func durationVar(fs *flag.FlagSet, p *time.Duration, name string, value time.Duration, usage string) {
+// sinceVar declares --since, how far back a report looks.
+func sinceVar(fs *flag.FlagSet, p *time.Duration, value time.Duration) {
 	*p = value
-	fs.Var((*durationFlag)(p), name, usage)
+	fs.Var((*durationFlag)(p), "since", "how far back to look")
 }
 
 // String prints 7d rather than 168h0m0s. A zero or negative value means not

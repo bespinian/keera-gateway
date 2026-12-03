@@ -115,16 +115,12 @@ func formatRules(rules []policy.FilterRule) []string {
 //	--destinations keera-speed:4000,keera-frontier
 //
 // The one with no number takes everything larger.
-func parseDestinations(spec string) ([]string, map[string]int, error) {
+func parseDestinations(parts []string) ([]string, map[string]int, error) {
 	var (
 		aliases  []string
 		ceilings map[string]int
 	)
-	for part := range strings.SplitSeq(spec, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
+	for _, part := range parts {
 		alias, size, bounded := strings.Cut(part, ":")
 		alias = strings.TrimSpace(alias)
 		aliases = append(aliases, alias)
@@ -147,14 +143,10 @@ func parseDestinations(spec string) ([]string, map[string]int, error) {
 // destinations in written order:
 //
 //	--values cheap=keera-speed,hard=keera-frontier
-func parseValues(spec string) (map[string]string, []string, error) {
+func parseValues(parts []string) (map[string]string, []string, error) {
 	values := map[string]string{}
 	var dests []string
-	for part := range strings.SplitSeq(spec, ",") {
-		part = strings.TrimSpace(part)
-		if part == "" {
-			continue
-		}
+	for _, part := range parts {
 		value, dest, ok := strings.Cut(part, "=")
 		value, dest = strings.TrimSpace(value), strings.TrimSpace(dest)
 		if !ok || value == "" || dest == "" {

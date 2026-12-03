@@ -229,7 +229,7 @@ func guardrailCmd(ctx context.Context, args []string) error {
 		return out(r.asJSON, lim, func(w *table) { printLimits(w, lim) })
 	default:
 		return doOut(ctx, c, "GET", guardrailPath(scope, scopeID), nil, r.asJSON,
-			func(w *table, lim policy.Limits) { printLimits(w, lim) })
+			printLimits)
 	}
 }
 

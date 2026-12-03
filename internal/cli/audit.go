@@ -26,13 +26,13 @@ func auditCmd(ctx context.Context, args []string) error {
 			"as the WHO column shows it")
 	since := new(time.Duration)
 	// The same window as the panel's.
-	durationVar(fs, since, "since", 30*24*time.Hour, sinceUsage)
-	limit := fs.Int("limit", reportLimit, fmt.Sprintf("how many to print, up to %d", auditMax))
+	sinceVar(fs, since, 30*24*time.Hour)
+	limit := fs.Int("limit", reportLimit, limitUpTo(auditMax))
 	if done, err := r.parse(); done {
 		return err
 	}
-	if *limit < 1 || *limit > auditMax {
-		return fmt.Errorf("--limit takes 1 to %d", auditMax)
+	if err := checkLimit(*limit, auditMax); err != nil {
+		return err
 	}
 	// The log names a person by their email, so an id is looked up.
 	if id.HasPrefix(*actor, "user") {
@@ -70,7 +70,7 @@ func printAudit(w *table, res auditResponse, since time.Duration, limit int) {
 	w.header("WHEN\tWHO\tACTION\tTARGET\tDETAIL")
 	for _, e := range res.Data {
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-			e.CreatedAt.Local().Format("2006-01-02 15:04:05"), dash(e.Actor), e.Action,
+			e.CreatedAt.Local().Format(time.DateTime), dash(e.Actor), e.Action,
 			dash(strings.TrimSpace(e.TargetType+" "+e.TargetID)), auditDetail(e.Detail))
 	}
 	if len(res.Data) == limit {

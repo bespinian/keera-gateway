@@ -56,7 +56,7 @@ func billingCmd(ctx context.Context, args []string) error {
 	r.fs.StringVar(&r.note, "note", "", "why, shown in the organisation's payments")
 	r.reword("grant", "note", "why, shown in the organisation's payments (required)")
 	r.fs.IntVar(&r.limit, "limit", reportLimit, limitUsage)
-	r.reword("payments", "limit", fmt.Sprintf("how many to print, up to %d", paymentsMax))
+	r.reword("payments", "limit", limitUpTo(paymentsMax))
 	r.fs.StringVar(&r.before, "before", "", "print the payments older than this one, by its id")
 	r.fs.StringVar(&r.output, "output", "",
 		"the file to save it to, or - for stdout (default: keera-receipt-<date>-<payment>.pdf)")
@@ -107,9 +107,8 @@ func (r *billingRun) report(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
-	setIfGiven(q, map[string]string{"org_id": org, "month": r.month})
-	return doOut(ctx, r.c, "GET", "/v1/billing?"+q.Encode(), nil, r.asJSON, printBilling)
+	path := withQuery("/v1/billing", map[string]string{"org_id": org, "month": r.month})
+	return doOut(ctx, r.c, "GET", path, nil, r.asJSON, printBilling)
 }
 
 type billingResponse struct {
@@ -313,7 +312,7 @@ func printPayments(w *table, list []store.Payment, orgNames map[string]string) {
 		if orgNames != nil {
 			_, _ = fmt.Fprintf(w, "%s\t", labelled(orgNames, p.OrgID))
 		}
-		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.CreatedAt.Local().Format("2006-01-02 15:04"),
+		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", p.ID, p.CreatedAt.Local().Format(minuteLayout),
 			p.Kind, policy.FormatMoney(p.AmountMicros), policy.FormatMoney(p.VATMicros), policy.FormatMoney(p.FeeMicros), p.State, p.Actor, dash(paymentNote(p)))
 	}
 }
@@ -371,9 +370,8 @@ func (r *billingRun) charges(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
-	setIfGiven(q, map[string]string{"org_id": org})
-	charges, err := list[store.RecurringCharge](ctx, r.c, "/v1/billing/charges?"+q.Encode())
+	charges, err := list[store.RecurringCharge](ctx, r.c,
+		withQuery("/v1/billing/charges", map[string]string{"org_id": org}))
 	if err != nil {
 		return err
 	}
@@ -578,16 +576,15 @@ func (r *billingRun) invoiced(ctx context.Context) error {
 const paymentsMax = 500
 
 func (r *billingRun) payments(ctx context.Context) error {
-	if r.limit < 1 || r.limit > paymentsMax {
-		return fmt.Errorf("--limit takes 1 to %d", paymentsMax)
+	if err := checkLimit(r.limit, paymentsMax); err != nil {
+		return err
 	}
 	org, err := orgIfGiven(ctx, r.c, r.org)
 	if err != nil {
 		return err
 	}
-	q := url.Values{}
-	setIfGiven(q, map[string]string{"org_id": org, "limit": strconv.Itoa(r.limit), "before": r.before})
-	payments, err := list[store.Payment](ctx, r.c, "/v1/billing/payments?"+q.Encode())
+	payments, err := list[store.Payment](ctx, r.c, withQuery("/v1/billing/payments",
+		map[string]string{"org_id": org, "limit": strconv.Itoa(r.limit), "before": r.before}))
 	if err != nil {
 		return err
 	}

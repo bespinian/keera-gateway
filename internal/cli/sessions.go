@@ -27,7 +27,7 @@ func sessionCmd(ctx context.Context, args []string) error {
 	w := registerWho(fs)
 	unhappy := fs.Bool("unhappy", false, "only the sessions with problems")
 	since := new(time.Duration)
-	durationVar(fs, since, "since", reportWindow, sinceUsage)
+	sinceVar(fs, since, reportWindow)
 	limit := fs.Int("limit", reportLimit, limitUsage)
 	if done, err := r.parse(); done {
 		return err
@@ -74,7 +74,7 @@ func printSessions(w *table, res sessionsResponse, since time.Duration) {
 		}
 		// The id, not the conversation hash, since `session show` takes it.
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%d\t%s\t%s\t%s\t%s\n",
-			s.ID, s.StartedAt.Local().Format("2006-01-02 15:04"),
+			s.ID, s.StartedAt.Local().Format(minuteLayout),
 			shortDuration(s.Duration()), s.Requests,
 			dash(strings.Join(s.Models, ",")), dash(who),
 			policy.FormatAmount(s.CostMicros), endedAs(s))

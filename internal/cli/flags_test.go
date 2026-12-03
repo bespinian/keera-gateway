@@ -190,9 +190,10 @@ func TestDurationFlagTakesDays(t *testing.T) {
 	}
 
 	fs := flag.NewFlagSet("t", flag.ContinueOnError)
-	var since, ttl time.Duration
-	durationVar(fs, &since, "since", 7*day, "")
-	durationVar(fs, &ttl, "ttl", -1, "")
+	var since time.Duration
+	sinceVar(fs, &since, 7*day)
+	ttl := time.Duration(-1)
+	fs.Var((*durationFlag)(&ttl), "ttl", "")
 	if def := fs.Lookup("since").DefValue; def != "7d" {
 		t.Errorf("--since default prints as %q, want 7d", def)
 	}

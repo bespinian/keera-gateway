@@ -6,7 +6,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"net/url"
 	"os"
 	"strings"
 
@@ -23,23 +22,16 @@ func doctorCmd(ctx context.Context, args []string) error {
 	}
 	c := r.c
 
-	q := url.Values{}
-	if *probe {
-		q.Set("probe", "1")
-	}
 	// Without an organisation the checks that need one are skipped.
 	org, err := resolveOrg(ctx, c, r.org)
 	if err != nil && r.org != "" {
 		return err
 	}
-	if org != "" {
-		q.Set("org_id", org)
+	probeParam := ""
+	if *probe {
+		probeParam = "1"
 	}
-
-	path := "/v1/diagnostics"
-	if len(q) > 0 {
-		path += "?" + q.Encode()
-	}
+	path := withQuery("/v1/diagnostics", map[string]string{"probe": probeParam, "org_id": org})
 	if *probe {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, probeTimeout)

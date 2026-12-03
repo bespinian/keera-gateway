@@ -200,9 +200,12 @@ func logsPath(base string, follow bool) string {
 }
 
 // localTime prints a time the way the rest of the CLI does, or "-".
+// minuteLayout is how the CLI prints a moment: local time, to the minute.
+const minuteLayout = "2006-01-02 15:04"
+
 func localTime(t *time.Time) string {
 	if t == nil || t.IsZero() {
 		return "-"
 	}
-	return t.Local().Format("2006-01-02 15:04")
+	return t.Local().Format(minuteLayout)
 }

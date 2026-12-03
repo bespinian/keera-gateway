@@ -45,7 +45,7 @@ type routerRun struct {
 func routerCmd(ctx context.Context, args []string) error {
 	r := &routerRun{aliasRun: newAliasRun("router", "routers", "router", args)}
 	fs := r.fs
-	durationVar(fs, &r.since, "since", reportWindow, sinceUsage)
+	sinceVar(fs, &r.since, reportWindow)
 	fs.StringVar(&r.file, "file", "",
 		"a JSON file with the steps: the first step, or a whole router with 'start'; - reads stdin")
 	fs.StringVar(&r.displayName, "display-name", "",
@@ -269,7 +269,7 @@ func (r *routerRun) applyRoute(s *policy.Step) error {
 		s.Model = r.model
 	}
 	if len(r.destinations) > 0 {
-		aliases, ceilings, err := parseDestinations(r.destinations.String())
+		aliases, ceilings, err := parseDestinations(r.destinations)
 		if err != nil {
 			return err
 		}
@@ -334,7 +334,7 @@ func (r *routerRun) applyHeader(s *policy.Step) error {
 	}
 	var order []string
 	if len(r.values) > 0 {
-		values, dests, err := parseValues(r.values.String())
+		values, dests, err := parseValues(r.values)
 		if err != nil {
 			return err
 		}
@@ -811,7 +811,7 @@ func printRouterLimits(w *table, res routerReportResponse) {
 			used = style.warn(used)
 		}
 		_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", l.Step, used, of,
-			resets.Local().Format("2006-01-02 15:04"))
+			resets.Local().Format(minuteLayout))
 	}
 	for _, id := range full {
 		then := "refuses requests"

@@ -29,7 +29,7 @@ func taskCmd(ctx context.Context, args []string) error {
 	fs.StringVar(&r.agent, "agent", "", "only this agent's, by name or id")
 	fs.StringVar(&r.state, "state", "", "only queued, running, succeeded, failed or cancelled ones")
 	fs.StringVar(&r.source, "source", "", "only those from chat, schedule, board, file or manual")
-	fs.IntVar(&r.limit, "limit", reportLimit, "how many to print, up to 200")
+	fs.IntVar(&r.limit, "limit", reportLimit, limitUpTo(taskMax))
 	fs.BoolVar(&r.follow, "follow", false, "keep printing its steps until it ends")
 	if done, err := r.parse(); done {
 		return err
@@ -83,11 +83,14 @@ type taskEvent struct {
 	At   time.Time       `json:"at"`
 }
 
+// taskMax is the most tasks the agents API lists at once.
+const taskMax = 200
+
 func taskPath(id string) string { return "/api/v1/tasks/" + url.PathEscape(id) }
 
 func (r *taskRun) list(ctx context.Context, a *agents) error {
-	if r.limit < 1 || r.limit > 200 {
-		return errors.New("--limit takes 1 to 200")
+	if err := checkLimit(r.limit, taskMax); err != nil {
+		return err
 	}
 	q := url.Values{"limit": {strconv.Itoa(r.limit)}}
 	setIfGiven(q, map[string]string{"state": r.state, "source": r.source})
@@ -110,7 +113,7 @@ func (r *taskRun) list(ctx context.Context, a *agents) error {
 		w.header("TASK\tCREATED\tAGENT\tSTATE\tFROM\tASKED BY\tPROMPT")
 		for _, t := range tasks {
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID,
-				t.CreatedAt.Local().Format("2006-01-02 15:04"), dash(t.AgentName), statusWord(t.State),
+				t.CreatedAt.Local().Format(minuteLayout), dash(t.AgentName), statusWord(t.State),
 				taskFrom(t), dash(t.RequestedBy), oneLine(firstLine(t.Prompt)))
 		}
 		if len(tasks) == r.limit {
@@ -161,7 +164,7 @@ func printTaskHead(w io.Writer, t taskEntry) error {
 	show(tw, "state", statusWord(t.State))
 	show(tw, "from", taskFrom(t))
 	show(tw, "asked by", dash(t.RequestedBy))
-	show(tw, "created", t.CreatedAt.Local().Format("2006-01-02 15:04:05"))
+	show(tw, "created", t.CreatedAt.Local().Format(time.DateTime))
 	if t.StartedAt != nil && t.FinishedAt != nil {
 		show(tw, "took", shortDuration(t.FinishedAt.Sub(*t.StartedAt)))
 	}
@@ -206,7 +209,6 @@ func printTaskEnd(w io.Writer, t taskEntry) {
 	}
 }
 
-// followTask prints a task's steps from its first until it ends.
 // waitOrJSON refuses --wait with --json, before anything is sent.
 func waitOrJSON(wait, asJSON bool) error {
 	if wait && asJSON {
@@ -231,6 +233,7 @@ func giveTask(ctx context.Context, a *agents, path string, body any, agentName s
 	return nil
 }
 
+// followTask prints a task's steps from its first until it ends.
 func followTask(ctx context.Context, a *agents, t taskEntry, w io.Writer) error {
 	if err := printTaskHead(w, t); err != nil {
 		return err

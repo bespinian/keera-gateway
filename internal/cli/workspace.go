@@ -144,9 +144,9 @@ func (a *agents) stream(ctx context.Context, name, port string) (io.ReadWriteClo
 
 func workspacePath(name string) string { return "/api/v1/workspaces/" + url.PathEscape(name) }
 
-// printWorkspaces names each one's owner when the list has other people's.
 func oneWorkspace(w *table, ws workspace) { printWorkspaces(w, false, ws) }
 
+// printWorkspaces names each one's owner when the list has other people's.
 func printWorkspaces(w *table, owners bool, list ...workspace) {
 	head := "NAME\tEXPERIENCE\tSTATE\tMODEL\tID"
 	if owners {
@@ -604,7 +604,7 @@ func (r *workspaceRun) sshKeys(ctx context.Context, a *agents) error {
 		w.header("NAME\tFINGERPRINT\tADDED\tID")
 		for _, k := range keys {
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", dash(k.Name), k.Fingerprint,
-				k.CreatedAt.Local().Format("2006-01-02"), k.ID)
+				k.CreatedAt.Local().Format(time.DateOnly), k.ID)
 		}
 	})
 }

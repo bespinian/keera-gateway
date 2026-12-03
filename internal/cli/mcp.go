@@ -159,7 +159,7 @@ func registerCallFlags(fs *flag.FlagSet) *callFlags {
 	fs.StringVar(&f.server, "server", "", "only this MCP server's")
 	fs.StringVar(&f.tool, "tool", "", "only this tool's")
 	f.who = registerWho(fs)
-	durationVar(fs, &f.since, "since", reportWindow, sinceUsage)
+	sinceVar(fs, &f.since, reportWindow)
 	fs.IntVar(&f.limit, "limit", reportLimit, limitUsage)
 	fs.BoolVar(&f.summary, "summary", false, "add up the calls of each tool instead")
 	return f

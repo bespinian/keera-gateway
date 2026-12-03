@@ -66,7 +66,7 @@ type passkeyLinkOut struct {
 
 func printPasskeyLink(w *table, email string, link passkeyLinkOut) {
 	_, _ = fmt.Fprintf(w, "\nSend this set-up link to %s privately. It works once, until %s:\n\n  %s\n",
-		email, link.ExpiresAt.Local().Format("2006-01-02 15:04"), style.cmd(link.URL))
+		email, link.ExpiresAt.Local().Format(minuteLayout), style.cmd(link.URL))
 }
 
 func (r *userRun) add(ctx context.Context) error {

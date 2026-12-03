@@ -20,7 +20,6 @@ import (
 
 // Flag descriptions several commands share.
 const (
-	sinceUsage = "how far back to look"
 	limitUsage = "how many to print"
 	modelUsage = "only this model's"
 )
@@ -106,6 +105,17 @@ const reportWindow = 7 * 24 * time.Hour
 
 const reportLimit = 50
 
+// limitUpTo describes a --limit the server caps at most.
+func limitUpTo(most int) string { return fmt.Sprintf("%s, up to %d", limitUsage, most) }
+
+// checkLimit refuses a --limit outside 1 to most.
+func checkLimit(limit, most int) error {
+	if limit < 1 || limit > most {
+		return fmt.Errorf("--limit takes 1 to %d", most)
+	}
+	return nil
+}
+
 // reportQuery leaves out empty values. w may be nil, for a report that takes
 // no --project, --key or --user.
 func reportQuery(ctx context.Context, c *client, org string, w *who, since time.Duration,
@@ -135,6 +145,16 @@ func setIfGiven(q url.Values, params map[string]string) {
 			q.Set(name, v)
 		}
 	}
+}
+
+// withQuery adds the given params to path, and no "?" when there are none.
+func withQuery(path string, params map[string]string) string {
+	q := url.Values{}
+	setIfGiven(q, params)
+	if len(q) == 0 {
+		return path
+	}
+	return path + "?" + q.Encode()
 }
 
 // errNotFound tells "not there" apart from "the control API is down".

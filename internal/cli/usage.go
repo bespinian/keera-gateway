@@ -19,7 +19,7 @@ func usageCmd(ctx context.Context, args []string) error {
 	alias := fs.String("model", "", modelUsage)
 	w := registerWho(fs)
 	since := new(time.Duration)
-	durationVar(fs, since, "since", 30*24*time.Hour, sinceUsage)
+	sinceVar(fs, since, 30*24*time.Hour)
 	if done, err := r.parse(); done {
 		return err
 	}
@@ -92,7 +92,7 @@ func failuresCmd(ctx context.Context, args []string) error {
 	w := registerWho(fs)
 	status := fs.String("status", "", "only this status, such as 502, or class, such as 5xx")
 	since := new(time.Duration)
-	durationVar(fs, since, "since", reportWindow, sinceUsage)
+	sinceVar(fs, since, reportWindow)
 	limit := fs.Int("limit", reportLimit, limitUsage)
 	if done, err := r.parse(); done {
 		return err
@@ -156,7 +156,7 @@ func printFailures(w *table, res failuresResponse, o store.Outcome, since time.D
 	w.header("REQUEST\tWHEN\tMODEL\tSTATUS\tKEY\tMESSAGE")
 	for _, f := range res.Data {
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			f.ID, f.CreatedAt.Local().Format("2006-01-02 15:04:05"), dash(f.Alias),
+			f.ID, f.CreatedAt.Local().Format(time.DateTime), dash(f.Alias),
 			httpStatus(f.Status), dash(labelled(res.KeyNames, f.KeyID)), oneLine(f.Error))
 	}
 	// The counts cover the whole window, not just the page printed.

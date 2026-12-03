@@ -23,8 +23,7 @@ REDIS_URL ?= redis://127.0.0.1:$(REDIS_PORT)/0
 .PHONY: build
 build:
 	@mkdir -p $(BUILD_DIR)
-	@CGO_ENABLED=0 $(GO) build -trimpath -o $(BUILD_DIR)/keera-gateway ./cmd/keera-gateway
-	@CGO_ENABLED=0 $(GO) build -trimpath -o $(BUILD_DIR)/keera ./cmd/keera
+	@CGO_ENABLED=0 $(GO) build -trimpath -o $(BUILD_DIR)/ ./cmd/...
 
 .PHONY: check
 check: test vet fmt-check

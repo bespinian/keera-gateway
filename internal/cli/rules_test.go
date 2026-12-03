@@ -98,7 +98,7 @@ func TestRulesRoundTripThroughTheirTextForm(t *testing.T) {
 }
 
 func TestParseDestinations(t *testing.T) {
-	aliases, ceilings, err := parseDestinations("keera-speed:4k, keera-mid:32000,keera-frontier")
+	aliases, ceilings, err := parseDestinations(splitList("keera-speed:4k, keera-mid:32000,keera-frontier"))
 	if err != nil {
 		t.Fatalf("parseDestinations: %v", err)
 	}
@@ -125,14 +125,14 @@ func TestParseDestinations(t *testing.T) {
 
 func TestParseDestinationsRejectsACeilingThatIsNotOne(t *testing.T) {
 	for _, spec := range []string{"a:lots,b", "a:0,b", "a:-5,b"} {
-		if _, _, err := parseDestinations(spec); err == nil {
+		if _, _, err := parseDestinations(splitList(spec)); err == nil {
 			t.Errorf("parseDestinations(%q) = nil, want an error", spec)
 		}
 	}
 }
 
 func TestParseValues(t *testing.T) {
-	values, dests, err := parseValues("cheap=keera-speed, quick=keera-speed,hard=keera-frontier")
+	values, dests, err := parseValues(splitList("cheap=keera-speed, quick=keera-speed,hard=keera-frontier"))
 	if err != nil {
 		t.Fatalf("parseValues: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestParseValues(t *testing.T) {
 		t.Errorf("destinations = %v", dests)
 	}
 	for _, spec := range []string{"cheap", "cheap=", "=keera-speed", "a=x,a=y"} {
-		if _, _, err := parseValues(spec); err == nil {
+		if _, _, err := parseValues(splitList(spec)); err == nil {
 			t.Errorf("parseValues(%q) = nil, want an error", spec)
 		}
 	}
