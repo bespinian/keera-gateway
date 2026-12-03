@@ -107,6 +107,11 @@ export function plural(n, word, many = word + "s") {
   return n === 1 ? word : many;
 }
 
+/** lowerFirst puts a label mid-sentence: "Cost (CHF)" reads "cost (CHF)", "API key" stays. */
+export function lowerFirst(s) {
+  return /^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+}
+
 /** personName is someone's name, or their address when they have none. */
 export function personName(u) {
   return u.name || u.email;
@@ -1260,7 +1265,7 @@ export function table(columns, rows, opts = {}) {
         "button",
         {
           class: "th-sort",
-          title: `Sort by ${c.label.toLowerCase()}`,
+          title: `Sort by ${lowerFirst(c.label)}`,
           onClick: () => {
             if (view.sort === c) view.dir = -view.dir;
             else {
@@ -1404,11 +1409,7 @@ export function table(columns, rows, opts = {}) {
           },
           view.sort ? null : h("option", { value: "-1" }, "As listed"),
           sortCols.map((c, i) =>
-            h(
-              "option",
-              { value: String(i) },
-              `Sort by ${c.label.toLowerCase()}`,
-            ),
+            h("option", { value: String(i) }, `Sort by ${lowerFirst(c.label)}`),
           ),
         )
       : null;
@@ -1472,7 +1473,7 @@ export function table(columns, rows, opts = {}) {
               draw();
             },
           },
-          h("option", { value: "" }, `All ${c.label.toLowerCase()}`),
+          h("option", { value: "" }, `All ${lowerFirst(c.label)}`),
           c.options.map((o) => h("option", { value: o.value }, o.label)),
         ),
       ),
@@ -1579,7 +1580,7 @@ function rankHead(c, attrs, rank) {
         title:
           c.rank === ""
             ? "Newest first"
-            : `Sort by ${c.label.toLowerCase()}, highest first`,
+            : `Sort by ${lowerFirst(c.label)}, highest first`,
         onClick: () => {
           if (!active) rank.set(c.rank);
         },
