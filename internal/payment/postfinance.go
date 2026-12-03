@@ -8,6 +8,7 @@ package payment
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -43,10 +44,7 @@ type Client struct {
 }
 
 func New(s Settings) *Client {
-	s.URL = strings.TrimRight(s.URL, "/")
-	if s.URL == "" {
-		s.URL = DefaultURL
-	}
+	s.URL = cmp.Or(strings.TrimRight(s.URL, "/"), DefaultURL)
 	return &Client{s: s, http: &http.Client{Timeout: 30 * time.Second}}
 }
 

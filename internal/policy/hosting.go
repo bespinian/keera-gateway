@@ -1,6 +1,7 @@
 package policy
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -49,10 +50,7 @@ func HostingOf(raw string) Hosting {
 // something it may not use yet. It names the organisation, so a person in
 // several knows which one to add credit to.
 func LockedMessage(orgName string) string {
-	if orgName == "" {
-		orgName = "this organisation"
-	}
-	return orgName + " needs to add credit before it can use all features"
+	return cmp.Or(orgName, "this organisation") + " needs to add credit before it can use all features"
 }
 
 // LocationFromBackends is the location of a model that states none. A backend

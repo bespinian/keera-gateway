@@ -177,7 +177,7 @@ func (s *Server) deleteOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	})
 }
 
-// requiredName trims the name of something new, and refuses one left empty.
+// requiredName trims a name that must be given, and refuses one left empty.
 func requiredName(w http.ResponseWriter, name string) (string, bool) {
 	name = strings.TrimSpace(name)
 	if name == "" {

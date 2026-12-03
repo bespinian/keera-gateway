@@ -420,12 +420,8 @@ func (s *Server) checkFilter(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	if !ok {
 		return
 	}
-	f, err := s.st.Filter(r.Context(), orgID, r.PathValue("alias"))
-	if err == nil {
-		f, err = s.reg.Finish(r.Context(), f)
-	}
-	if err != nil {
-		s.fail(w, err)
+	f, ok := s.readyFilter(w, r, orgID)
+	if !ok {
 		return
 	}
 	probe := s.opts.Gateway.CheckFilter(r.Context(), f)
@@ -433,6 +429,19 @@ func (s *Server) checkFilter(w http.ResponseWriter, r *http.Request, p *authn.Pr
 		"ok": probe.OK, "error": probe.Error,
 	})
 	httpx.WriteJSON(w, http.StatusOK, probe)
+}
+
+// readyFilter reads the filter the path names, finished so it can run.
+func (s *Server) readyFilter(w http.ResponseWriter, r *http.Request, orgID string) (policy.Filter, bool) {
+	f, err := s.st.Filter(r.Context(), orgID, r.PathValue("alias"))
+	if err == nil {
+		f, err = s.reg.Finish(r.Context(), f)
+	}
+	if err != nil {
+		s.fail(w, err)
+		return policy.Filter{}, false
+	}
+	return f, true
 }
 
 // checkAllowList refuses an organisation allow-list that would leave a filter

@@ -264,9 +264,8 @@ func (s *Server) renameKey(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	if !readJSON(w, r, &in) {
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" {
-		badRequest(w, "'name' cannot be empty")
+	name, ok := requiredName(w, in.Name)
+	if !ok {
 		return
 	}
 	keyID := r.PathValue("id")

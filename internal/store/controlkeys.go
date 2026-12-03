@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"time"
 
@@ -61,21 +62,11 @@ func insertControlKey(ctx context.Context, db querier, k ControlKey, hash []byte
 // ControlKeys lists an organisation's keys, the newest first, revoked ones
 // included.
 func (s *Store) ControlKeys(ctx context.Context, orgID string) ([]ControlKey, error) {
-	rows, err := s.pool.Query(ctx, `SELECT `+controlKeyColumns+`
+	return queryAll(ctx, s.pool, func(r row) (k ControlKey, err error) {
+		err = r.Scan(controlKeyTargets(&k)...)
+		return k, err
+	}, `SELECT `+controlKeyColumns+`
 		FROM control_keys WHERE org_id = $1 ORDER BY created_at DESC, id DESC`, orgID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	keys := []ControlKey{}
-	for rows.Next() {
-		var k ControlKey
-		if err := rows.Scan(controlKeyTargets(&k)...); err != nil {
-			return nil, err
-		}
-		keys = append(keys, k)
-	}
-	return keys, rows.Err()
 }
 
 // ControlKeyByID reads one key, revoked or not.
@@ -117,9 +108,7 @@ func (s *Store) RotateControlKey(ctx context.Context, orgID, oldID string, next 
 			return policy.ErrKeyRevoked
 		}
 		next.OrgID, next.Role = old.OrgID, old.Role
-		if next.Name == "" {
-			next.Name = old.Name
-		}
+		next.Name = cmp.Or(next.Name, old.Name)
 		// The lifetime, not the date: a key rotated a week before it lapses
 		// should not get a replacement that lapses in a week.
 		if keepLifetime {

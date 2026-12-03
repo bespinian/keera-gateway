@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"slices"
@@ -1197,12 +1198,7 @@ func (p Provider) Model(id string) (ProviderModel, bool) {
 	return ProviderModel{}, false
 }
 
-func (m ProviderModel) kindOrChat() policy.Kind {
-	if m.Kind == "" {
-		return policy.KindChat
-	}
-	return m.Kind
-}
+func (m ProviderModel) kindOrChat() policy.Kind { return cmp.Or(m.Kind, policy.KindChat) }
 
 // longPrompt is a copy of the model's long-prompt prices, so the table stays
 // unchanged.
@@ -1360,15 +1356,9 @@ func fillFromTable(m Model, known ProviderModel) Model {
 	if m.MaxContext == nil {
 		m.MaxContext = &known.MaxContext
 	}
-	if m.Description == "" {
-		m.Description = known.Description
-	}
-	if m.DisplayName == "" {
-		m.DisplayName = known.DisplayName
-	}
-	if m.ReleaseDate == "" {
-		m.ReleaseDate = known.ReleaseDate
-	}
+	m.Description = cmp.Or(m.Description, known.Description)
+	m.DisplayName = cmp.Or(m.DisplayName, known.DisplayName)
+	m.ReleaseDate = cmp.Or(m.ReleaseDate, known.ReleaseDate)
 	if m.InputMicrosPerMTok == nil {
 		m.InputMicrosPerMTok = &known.InputMicrosPerMTok
 	}

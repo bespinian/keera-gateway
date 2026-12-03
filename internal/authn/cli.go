@@ -1,8 +1,9 @@
 package authn
 
 import (
-	"encoding/base64"
 	"time"
+
+	"golang.org/x/oauth2"
 
 	"github.com/bespinian/keera-gateway/internal/auth"
 )
@@ -38,10 +39,6 @@ func NewSession() (token string, hash []byte, csrf string) {
 
 // CLIChallenge derives the S256 challenge for a verifier. It makes a code
 // caught by the wrong local listener worthless.
-func CLIChallenge(verifier string) string { return s256(verifier) }
+func CLIChallenge(verifier string) string { return oauth2.S256ChallengeFromVerifier(verifier) }
 
 func NewCLIVerifier() string { return auth.RandomToken() }
-
-func s256(verifier string) string {
-	return base64.RawURLEncoding.EncodeToString(auth.Hash(verifier))
-}

@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -85,19 +86,12 @@ func (c OIDCConfig) Configured() bool {
 }
 
 // Label is the provider's name for people.
-func (c OIDCConfig) Label() string {
-	if c.DisplayName != "" {
-		return c.DisplayName
-	}
-	return c.Name
-}
+func (c OIDCConfig) Label() string { return cmp.Or(c.DisplayName, c.Name) }
 
 // Validate checks the shape of a complete configuration. Missing settings are
 // for config to report, since it knows their names.
 func (c OIDCConfig) Validate() error {
 	switch {
-	case !c.Configured():
-		return nil
 	case c.Name == "":
 		return errors.New("an identity provider needs a name")
 	case !nameRE.MatchString(c.Name):
@@ -166,9 +160,6 @@ type OIDC struct {
 // issuer URL stops the gateway rather than the first sign-in. cfg has passed
 // Validate.
 func NewOIDC(ctx context.Context, cfg OIDCConfig, client *http.Client) (*OIDC, error) {
-	if !cfg.Configured() {
-		return nil, nil
-	}
 	if cfg.IsLDAP() {
 		return newLDAP(cfg)
 	}
@@ -256,18 +247,11 @@ func (o *OIDC) Public() bool { return slices.Contains(o.cfg.Domains, AnyDomain) 
 type Providers []*OIDC
 
 // NewProviders discovers every provider. One unreachable provider fails the
-// start.
+// start. Config has already refused a provider that is not set up, and two
+// with one name.
 func NewProviders(ctx context.Context, cfgs []OIDCConfig, client *http.Client) (Providers, error) {
 	var out Providers
-	seen := map[string]bool{}
 	for _, cfg := range cfgs {
-		if !cfg.Configured() {
-			continue
-		}
-		if seen[cfg.Name] {
-			return nil, fmt.Errorf("two identity providers are both named %q", cfg.Name)
-		}
-		seen[cfg.Name] = true
 		p, err := NewOIDC(ctx, cfg, client)
 		if err != nil {
 			return nil, err
@@ -337,10 +321,7 @@ func NewFlow() Flow {
 }
 
 func (o *OIDC) AuthCodeURL(f Flow) string {
-	opts := []oauth2.AuthCodeOption{
-		oauth2.SetAuthURLParam("code_challenge", s256(f.Verifier)),
-		oauth2.SetAuthURLParam("code_challenge_method", "S256"),
-	}
+	opts := []oauth2.AuthCodeOption{oauth2.S256ChallengeOption(f.Verifier)}
 	// GitHub issues no id_token to carry a nonce back.
 	if o.github == nil {
 		opts = append(opts, oidc.Nonce(f.Nonce))
@@ -358,8 +339,7 @@ func (o *OIDC) Exchange(ctx context.Context, code string, f Flow) (Identity, err
 	if o.github != nil {
 		return o.exchangeGitHub(ctx, code, f)
 	}
-	token, err := o.oauth.Exchange(ctx, code,
-		oauth2.SetAuthURLParam("code_verifier", f.Verifier))
+	token, err := o.oauth.Exchange(ctx, code, oauth2.VerifierOption(f.Verifier))
 	if err != nil {
 		return Identity{}, fmt.Errorf("exchanging the authorization code: %w", err)
 	}

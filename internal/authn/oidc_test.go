@@ -15,10 +15,6 @@ func TestOIDCConfigValidate(t *testing.T) {
 		t.Errorf("a complete configuration was rejected: %v", err)
 	}
 
-	// Nothing configured is fine: the operator key works.
-	if err := (OIDCConfig{}).Validate(); err != nil {
-		t.Errorf("an empty configuration should be allowed: %v", err)
-	}
 	if (OIDCConfig{}).Configured() {
 		t.Error("an empty configuration must not report itself as configured")
 	}

@@ -3,6 +3,7 @@
 package policy
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -774,12 +775,7 @@ type RateLimit struct {
 	Period Period `json:"period,omitempty"`
 }
 
-func (r RateLimit) Per() Period {
-	if r.Period == "" {
-		return PeriodMinute
-	}
-	return r.Period
-}
+func (r RateLimit) Per() Period { return cmp.Or(r.Period, PeriodMinute) }
 
 // Budget is the most a scope may spend per Period.
 type Budget struct {
@@ -810,12 +806,7 @@ func (t Throttle) Problem() string {
 	return ""
 }
 
-func (b Budget) Per() Period {
-	if b.Period == "" {
-		return PeriodMonth
-	}
-	return b.Period
-}
+func (b Budget) Per() Period { return cmp.Or(b.Period, PeriodMonth) }
 
 func (r RateLimit) PerMinute() bool { return r.Per() == PeriodMinute }
 

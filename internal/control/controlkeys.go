@@ -153,9 +153,8 @@ func (s *Server) renameControlKey(w http.ResponseWriter, r *http.Request, p *aut
 	if !readJSON(w, r, &in) {
 		return
 	}
-	name := strings.TrimSpace(in.Name)
-	if name == "" {
-		badRequest(w, "'name' cannot be empty")
+	name, ok := requiredName(w, in.Name)
+	if !ok {
 		return
 	}
 	k, ok := s.controlKeyToManage(w, r, p, "rename")

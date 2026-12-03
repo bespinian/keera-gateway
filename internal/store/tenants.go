@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -739,9 +740,7 @@ func (s *Store) RotateKey(ctx context.Context, orgID, oldID string, next KeyInfo
 			return ErrIssuedKey
 		}
 		next.OrgID, next.ProjectID, next.UserID, next.Kind = old.OrgID, old.ProjectID, old.UserID, old.Kind
-		if next.Name == "" {
-			next.Name = old.Name
-		}
+		next.Name = cmp.Or(next.Name, old.Name)
 		// An administrator's rotation keeps the lifetime, not the date: a key
 		// rotated a week before it lapses should not get a replacement that
 		// lapses in a week. A member's keeps the date, so that rotating cannot

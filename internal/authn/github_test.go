@@ -112,7 +112,7 @@ func TestGitHubNeedsNoDiscovery(t *testing.T) {
 		t.Errorf("sign-in goes to %s%s, want github.com/login/oauth/authorize", u.Host, u.Path)
 	}
 	q := u.Query()
-	if q.Get("code_challenge") != s256(flow.Verifier) || q.Get("code_challenge_method") != "S256" {
+	if q.Get("code_challenge") != CLIChallenge(flow.Verifier) || q.Get("code_challenge_method") != "S256" {
 		t.Errorf("no PKCE challenge in %s", u)
 	}
 	if q.Get("scope") != "user:email" {

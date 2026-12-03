@@ -1,6 +1,7 @@
 package authn
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -60,8 +61,7 @@ func newGitHub(cfg OIDCConfig, client *http.Client, web, api string) *OIDC {
 
 func (o *OIDC) exchangeGitHub(ctx context.Context, code string, f Flow) (Identity, error) {
 	ctx = context.WithValue(ctx, oauth2.HTTPClient, o.github.client)
-	token, err := o.oauth.Exchange(ctx, code,
-		oauth2.SetAuthURLParam("code_verifier", f.Verifier))
+	token, err := o.oauth.Exchange(ctx, code, oauth2.VerifierOption(f.Verifier))
 	if err != nil {
 		return Identity{}, fmt.Errorf("exchanging the authorization code: %w", err)
 	}
@@ -117,10 +117,7 @@ func (o *OIDC) githubIdentity(ctx context.Context, token string) (Identity, erro
 	if err := o.github.get(ctx, token, "/user/emails?per_page=100", &emails); err != nil {
 		return Identity{}, err
 	}
-	name := strings.TrimSpace(user.Name)
-	if name == "" {
-		name = user.Login
-	}
+	name := cmp.Or(strings.TrimSpace(user.Name), user.Login)
 	// The id, not the login: a login can be renamed and taken by someone else.
 	id := Identity{
 		Provider: o.cfg.Name,

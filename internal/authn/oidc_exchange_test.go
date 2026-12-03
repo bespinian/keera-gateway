@@ -500,20 +500,6 @@ func TestProvidersResolveByName(t *testing.T) {
 	if one.Only() == nil {
 		t.Error("Only returned nothing where there is nothing to choose between")
 	}
-
-	// The second would shadow the first.
-	if _, err := NewProviders(ctx, []OIDCConfig{base("google"), base("google")}, idp.Client()); err == nil {
-		t.Error("two providers were accepted under one name")
-	}
-
-	// Nothing configured is fine: the operator key works.
-	none, err := NewProviders(ctx, []OIDCConfig{{Name: "google"}}, idp.Client())
-	if err != nil {
-		t.Fatal(err)
-	}
-	if none.Enabled() {
-		t.Error("an unconfigured provider reported itself as enabled")
-	}
 }
 
 // Where a group decides the administrator role, the directory owns it.
