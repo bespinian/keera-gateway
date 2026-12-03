@@ -1011,7 +1011,7 @@ var commands = []command{
 					"budget", "cpu", "memory", "json",
 				},
 				prose: "Without --tools it has files and memory. shell runs commands on its machine, " +
-					"and web reads pages. Without --access everyone in the organisation may give it work.",
+					"and web reads pages. Without --access only its owner may give it work.",
 				examples: []string{
 					`keera agent create support --model keera-speed --instructions @support.md`,
 					`keera agent create reports --model keera-speed --tools files,memory,shell --access owner`,
