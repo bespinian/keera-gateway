@@ -105,9 +105,9 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-11-30.
+// 2026-12-04.
 //
-// Capabilities come from each provider's own pages, checked on 2026-11-30. A
+// Capabilities come from each provider's own pages, checked on 2026-12-04. A
 // model is marked only where its provider says so for that model: a wrong
 // vision mark makes a gate fail, a wrong reasoning mark fails each chat
 // message that sets an effort, and a model that does more than it says is
@@ -210,10 +210,9 @@ var providers = []Provider{{
 	Location:    "usa",
 	// Past 272k input tokens, OpenAI's newer models cost twice as much for
 	// input and 1.5 times for output. From gpt-5.6 on, a cache write costs a
-	// quarter more than input; before, the same. GPT-5.6 Sol's price is a
-	// promotion until 2026-11-30; OpenAI has not published the price after it.
-	// Every chat model of OpenAI reads images, calls tools and takes a
-	// reasoning effort. GPT-6.2's pages say only that it refuses none.
+	// quarter more than input; before, the same. Every chat model of OpenAI
+	// reads images, calls tools and takes a reasoning effort. GPT-6.2's pages
+	// say only that it refuses none.
 	ChatCapabilities: reasonsReadsImagesCallsTools,
 	Models: []ProviderModel{{
 		ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra",
@@ -309,14 +308,14 @@ var providers = []Provider{{
 	}, {
 		ID: "gpt-5.6-sol", DisplayName: "GPT-5.6 Sol",
 		MaxContext: 1_050_000, ReleaseDate: "2026-07-09",
-		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
-		CachedInputMicrosPerMTok: 384_000,
-		CacheWriteMicrosPerMTok:  4_800_000,
+		InputMicrosPerMTok: 4_800_000, OutputMicrosPerMTok: 28_800_000,
+		CachedInputMicrosPerMTok: 480_000,
+		CacheWriteMicrosPerMTok:  6_000_000,
 		LongPrompt: &policy.PriceTier{
 			AboveTokens:        272_000,
-			InputMicrosPerMTok: 7_680_000, OutputMicrosPerMTok: 28_800_000,
-			CachedInputMicrosPerMTok: 768_000,
-			CacheWriteMicrosPerMTok:  9_600_000,
+			InputMicrosPerMTok: 9_600_000, OutputMicrosPerMTok: 43_200_000,
+			CachedInputMicrosPerMTok: 960_000,
+			CacheWriteMicrosPerMTok:  12_000_000,
 		},
 		Description: "large - hard work; replaced by GPT-6 Sol",
 	}, {
@@ -387,6 +386,17 @@ var providers = []Provider{{
 		Kind: policy.KindTranscription, MaxContext: 16_000, ReleaseDate: "2026-07-28",
 		AudioMicrosPerMinute: 4_320,
 		Description:          "speech to text in many languages - takes keywords for names and jargon",
+	}, {
+		// OpenAI lists no cache price for its embedding models.
+		ID: "text-embedding-3-large", DisplayName: "text-embedding-3-large",
+		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2024-01-25",
+		InputMicrosPerMTok: 124_800,
+		Description:        "embedding, 3072 dimensions by default - search and RAG in many languages",
+	}, {
+		ID: "text-embedding-3-small", DisplayName: "text-embedding-3-small",
+		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2024-01-25",
+		InputMicrosPerMTok: 19_200,
+		Description:        "small embedding model, 1536 dimensions by default - search and RAG",
 	}},
 }, {
 	Name:    "google",
@@ -464,8 +474,9 @@ var providers = []Provider{{
 	Name:    "deepseek",
 	Summary: "DeepSeek's own models, on DeepSeek's API in China.",
 	// DeepSeek charges half outside its peak hours. The table has one
-	// price, so it holds the full one: a budget never runs over. deepseek-flash is served by V4.1 Flash, so it takes that date.
-	// DeepSeek publishes no price for a cache write.
+	// price, so it holds the full one: a budget never runs over.
+	// deepseek-flash is served by V4.1 Flash, so it takes that date. DeepSeek
+	// publishes no price for a cache write.
 	Endpoint:    "https://api.deepseek.com",
 	CachedInput: true,
 	Location:    "cn",
@@ -515,6 +526,14 @@ var providers = []Provider{{
 		CachedInputMicrosPerMTok: 14_400,
 		Description:              "small and fast, with reasoning - everyday chat, coding and agent tasks",
 		Capabilities:             readsImagesCallsTools,
+	}, {
+		// Its model page says it takes images, but its stated inputs are text
+		// only, so it is not marked as reading them.
+		ID: "zai-glm-5-4", DisplayName: "GLM-5.4",
+		MaxContext: 1_000_000, ReleaseDate: "2026-11-23",
+		InputMicrosPerMTok: 1_344_000, OutputMicrosPerMTok: 4_224_000,
+		CachedInputMicrosPerMTok: 134_400,
+		Description:              "very large, reasons in depth - hard coding and long agent work",
 	}, {
 		ID: "zai-glm-5-3", DisplayName: "GLM-5.3",
 		MaxContext: 1_000_000, ReleaseDate: "2026-08-14",
@@ -883,16 +902,14 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 100_000,
 		Description:        "reranker - orders search results by relevance, in many languages",
 	}, {
-		// stepping stone prices audio by the second; this is the price of a
-		// minute.
 		ID: "openai/whisper-large-v3", DisplayName: "Whisper Large v3",
 		Kind: policy.KindTranscription, MaxContext: 224, ReleaseDate: "2023-11-06",
-		AudioMicrosPerMinute: 120_000,
+		AudioMicrosPerMinute: 3_400,
 		Description:          "speech to text in many languages, with timestamps and subtitles",
 	}, {
 		ID: "mistralai/Voxtral-Mini-3B-2507", DisplayName: "Voxtral Mini 3B",
 		Kind: policy.KindTranscription, MaxContext: 32_768, ReleaseDate: "2025-07-15",
-		AudioMicrosPerMinute: 12_000,
+		AudioMicrosPerMinute: 1_800,
 		Description:          "small speech to text in eight languages - meetings, calls and notes",
 	}},
 }, {
@@ -901,17 +918,18 @@ var providers = []Provider{{
 	Endpoint: "https://maas.phoeniqs.com/v1",
 	Location: "ch",
 	// Ids are Phoeniqs's own names, kept across minor upgrades. Release dates
-	// are of the models served on 2026-10-21: GLM-5.2 for inference-glm5,
-	// GLM-5.3-Flash for inference-glm5-flash and its -compact, and
-	// MinerU2.5-Pro-2605 for inference-miner-u25. Its rerank models are left
-	// out: Phoeniqs does not say which rerank API it speaks. An embedding
-	// writes nothing, so it has no output price.
+	// are of the models served on 2026-12-04: GLM-5.3 for inference-glm5,
+	// DeepSeek V4.1 Flash for inference-deepseek-v4-flash, GLM-5.3-Flash for
+	// inference-glm5-flash and its -compact, and MinerU2.5-Pro-2605 for
+	// inference-miner-u25. Its rerank models are left out: Phoeniqs does not
+	// say which rerank API it speaks. An embedding writes nothing, so it has
+	// no output price.
 	Models: []ProviderModel{{
 		// Phoeniqs names it and Qwen3 VL 235B as the models that work in
 		// Cursor's agent mode, which calls tools.
 		ID: "inference-glm5", DisplayName: "GLM-5",
-		MaxContext: 131_072, ReleaseDate: "2026-06-16",
-		InputMicrosPerMTok: 1_077_000, OutputMicrosPerMTok: 3_386_000,
+		MaxContext: 131_072, ReleaseDate: "2026-08-14",
+		InputMicrosPerMTok: 1_166_700, OutputMicrosPerMTok: 3_666_700,
 		Description:  "large - long agent sessions, hard code and terminal work",
 		Capabilities: callsTools,
 	}, {
@@ -921,10 +939,10 @@ var providers = []Provider{{
 		Description:  "large, reads images - screenshots, diagrams and scans",
 		Capabilities: readsImagesCallsTools,
 	}, {
-		ID: "inference-deepseek-v4-flash", DisplayName: "DeepSeek V4 Flash",
-		MaxContext: 1_000_000, ReleaseDate: "2026-07-31",
-		InputMicrosPerMTok: 146_200, OutputMicrosPerMTok: 392_500,
-		Description: "mid-size and quick - large codebases and long documents",
+		ID: "inference-deepseek-v4-flash", DisplayName: "DeepSeek V4.1 Flash",
+		MaxContext: 1_000_000, ReleaseDate: "2026-10-17",
+		InputMicrosPerMTok: 250_000, OutputMicrosPerMTok: 1_000_000,
+		Description: "large and quick - large codebases and long documents",
 	}, {
 		ID: "inference-glm5-flash", DisplayName: "GLM-5 Flash",
 		MaxContext: 1_000_000, ReleaseDate: "2026-08-26",
@@ -950,22 +968,10 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 115_400, OutputMicrosPerMTok: 461_700,
 		Description: "mid-size, reasons before it answers - everyday work and tool use",
 	}, {
-		ID: "inference-llama4-maverick", DisplayName: "Llama 4 Maverick",
-		MaxContext: 1_048_576, ReleaseDate: "2025-04-05",
-		InputMicrosPerMTok: 269_300, OutputMicrosPerMTok: 1_077_300,
-		Description:  "mid-size, reads up to four images a prompt - long documents",
-		Capabilities: readsImages,
-	}, {
 		ID: "inference-gemma4-31b", DisplayName: "Gemma 4 31B",
 		MaxContext: 131_072, ReleaseDate: "2026-04-02",
 		InputMicrosPerMTok: 118_000, OutputMicrosPerMTok: 325_000,
 		Description:  "mid-size and quick, reads images - documents, chatbots and ordinary code",
-		Capabilities: readsImages,
-	}, {
-		ID: "inference-llama4-scout-17b", DisplayName: "Llama 4 Scout",
-		MaxContext: 62_256, ReleaseDate: "2025-04-05",
-		InputMicrosPerMTok: 192_400, OutputMicrosPerMTok: 638_700,
-		Description:  "small and quick, reads images - short inputs",
 		Capabilities: readsImages,
 	}, {
 		ID: "inference-qwq-32b", DisplayName: "QwQ 32B",
