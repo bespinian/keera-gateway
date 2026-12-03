@@ -32,7 +32,7 @@ func newControlKeyGateway(t *testing.T) controlKeyGateway {
 		slog.New(slog.DiscardHandler))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
-	g := controlKeyGateway{agentsGateway: agentsGateway{t: t, st: tn.srv.st, ctx: tn.ctx, url: ts.URL}}
+	g := controlKeyGateway{t: t, st: tn.srv.st, ctx: tn.ctx, url: ts.URL}
 	token := func(userID string) string {
 		tok, hash := authn.NewCLIToken()
 		if err := g.st.CreateCLIToken(g.ctx, hash, userID, time.Now().Add(time.Hour), nil); err != nil {
