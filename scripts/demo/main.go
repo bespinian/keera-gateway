@@ -443,7 +443,7 @@ func (d *demo) guardrails(ctx context.Context) error {
 func (d *demo) keys(ctx context.Context) error {
 	d.keyIDs, d.secrets = map[string]string{}, map[string]string{}
 	issue := func(name, project string, owner ...string) error {
-		args := []string{"key", "create", "--name", name, "--project", project}
+		args := []string{"key", "create", name, "--project", project}
 		if len(owner) > 0 {
 			args = append(args, "--user", owner[0])
 		} else {
