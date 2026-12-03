@@ -130,7 +130,7 @@ export async function routersView(ctx) {
 
   const head = listHead(
     null,
-    [rangePicker(ctx, since)],
+    [rangePicker(ctx, { since })],
     canEdit && {
       label: "Create router",
       onClick: () => createRouter(ctx, routers),
@@ -464,7 +464,7 @@ export async function routerDetailView(ctx) {
     "div",
     {},
     listHead(null, [
-      fresh ? null : rangePicker(ctx, since),
+      fresh ? null : rangePicker(ctx, { since }),
       // Checks the saved route steps, not the draft.
       saved && canEdit && savedSteps.some((s) => s.kind === "route")
         ? busyButton(

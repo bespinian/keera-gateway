@@ -674,30 +674,130 @@ export function remember(key, value, { lasting } = {}) {
 const DEFAULT_RANGE = "168h";
 
 /** currentRange is the chosen window. Screens use it, not a default of
- *  their own. */
-export function currentRange() {
-  return remembered("keera.range") || DEFAULT_RANGE;
+ *  their own. A screen with its own ranges, like Usage, passes its own
+ *  session key and default. */
+export function currentRange({
+  key = "keera.range",
+  fallback = DEFAULT_RANGE,
+} = {}) {
+  return remembered(key) || fallback;
+}
+
+/** zoomed is the span a chart was zoomed to, or null. It is kept in the
+ *  address, not in storage, so a zoomed screen can be linked and Back undoes
+ *  the zoom. */
+export function zoomed(search = location.search) {
+  const q = new URLSearchParams(search);
+  const from = q.get("from");
+  const to = q.get("to");
+  if (!from || !to || !(Date.parse(from) < Date.parse(to))) return null;
+  return { from, to };
+}
+
+/** chartWindow is what a screen with a chart needs: the window to ask for,
+ *  which is the span the chart was zoomed to or else the chosen range, the
+ *  picker for it, and the chart's onZoom. A screen with its own ranges, like
+ *  Usage, passes them with its own session key and default. */
+export function chartWindow(
+  ctx,
+  { ranges = RANGES, key = "keera.range", fallback = DEFAULT_RANGE } = {},
+) {
+  const win = zoomed() || { since: currentRange({ key, fallback }) };
+  return {
+    win,
+    picker: rangePicker(ctx, win, { ranges, key }),
+    onZoom: (from, to) => ctx.navigate(zoomPath({ from, to })),
+  };
+}
+
+/** windowLabel says what a window covers, for a screen's subtitle. */
+export function windowLabel(win) {
+  if (win.from) return spanLabel(win.from, win.to);
+  return rangeOf(win.since)?.long || "";
+}
+
+// zoomPath is this screen's address with a span, or with null without one.
+// Each is its own history entry, so Back undoes a zoom.
+function zoomPath(span) {
+  const q = new URLSearchParams(location.search);
+  for (const k of ["from", "to"]) {
+    if (span) q.set(k, span[k]);
+    else q.delete(k);
+  }
+  const rest = q.toString();
+  return location.pathname + (rest ? `?${rest}` : "");
+}
+
+const DAY = { month: "short", day: "numeric" };
+const CLOCK = { hour: "2-digit", minute: "2-digit" };
+
+/** dayLabel and clockLabel are how the panel names a day and a time of
+ *  day, on a chart's axis as in a span. */
+export const dayLabel = (d, timeZone) =>
+  d.toLocaleDateString(undefined, { ...DAY, timeZone });
+export const clockLabel = (d) => d.toLocaleTimeString(undefined, CLOCK);
+
+/** spanLabel names from..to as briefly as it can: whole days by their dates,
+ *  anything else with its times. The end is left out of the span, so a span
+ *  that ends at midnight ends on the day before.
+ *
+ *  A chart by the day counts UTC days, so those are whole days too, named
+ *  as UTC dates. */
+export function spanLabel(from, to) {
+  const a = new Date(from);
+  const b = new Date(to);
+  const midnight = (d, utc) =>
+    utc
+      ? d.getUTCHours() === 0 && d.getUTCMinutes() === 0
+      : d.getHours() === 0 && d.getMinutes() === 0;
+  for (const timeZone of ["UTC", undefined]) {
+    if (midnight(a, timeZone) && midnight(b, timeZone)) {
+      const first = dayLabel(a, timeZone);
+      const last = dayLabel(new Date(b.getTime() - 1), timeZone);
+      return first === last ? first : `${first} – ${last}`;
+    }
+  }
+  const sameDay = a.toDateString() === b.toDateString();
+  const end = sameDay ? clockLabel(b) : `${dayLabel(b)}, ${clockLabel(b)}`;
+  return `${dayLabel(a)}, ${clockLabel(a)} – ${end}`;
 }
 
 /** rangePicker sets the window and reloads the screen. A screen with its own
- *  window, like Usage, passes its own ranges and session key. */
+ *  window, like Usage, passes its own ranges and session key. When a chart
+ *  was zoomed, no range is pressed, and a button with the span undoes the
+ *  zoom. */
 export function rangePicker(
   ctx,
-  since,
+  win,
   { ranges = RANGES, key = "keera.range" } = {},
 ) {
+  const span = win.from ? spanLabel(win.from, win.to) : "";
+  const unzoom = () => ctx.navigate(zoomPath(null));
   return h(
     "div",
     { class: "seg" },
+    span
+      ? h(
+          "button",
+          {
+            class: "seg-zoom",
+            title: "Zoom out to the chosen period",
+            "aria-label": `Zoomed to ${span}. Zoom out`,
+            onClick: unzoom,
+          },
+          span,
+          h("span", { "aria-hidden": "true", class: "seg-zoom-x" }, "×"),
+        )
+      : null,
     ranges.map((r) =>
       h(
         "button",
         {
-          "aria-pressed": String(r.since === since),
+          "aria-pressed": String(r.since === win.since),
           title: r.long,
           onClick: () => {
             remember(key, r.since);
-            ctx.reload();
+            unzoom();
           },
         },
         r.label,

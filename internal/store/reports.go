@@ -121,10 +121,12 @@ func chartBucket(from, to time.Time) string {
 
 // bucketSeries is the SQL that lists every bucket of a chart, so a quiet
 // stretch shows as a dip rather than a missing point. Its arguments are the
-// placeholders of the bucket, the first time and the last.
-func bucketSeries(bucket, from, last string) string {
+// placeholders of the bucket and the window's ends. The window leaves out its
+// end, so a window that ends on the hour has no bucket at that hour.
+func bucketSeries(bucket, from, to string) string {
 	return "generate_series(date_trunc(" + bucket + ", " + from + "::timestamptz), " +
-		"date_trunc(" + bucket + ", " + last + "::timestamptz), ('1 ' || " + bucket + ")::interval)"
+		"date_trunc(" + bucket + ", " + to + "::timestamptz - interval '1 microsecond'), " +
+		"('1 ' || " + bucket + ")::interval)"
 }
 
 // Overview aggregates the usage log for the dashboard, or for one entity when
@@ -189,11 +191,11 @@ func (s *Store) series(ctx context.Context, src usageSource, orgID string, from,
 	bucket string, sc ReportScope,
 ) ([]SeriesPoint, error) {
 	return s.chart(ctx, src, from, to, bucket,
-		"($5 = '' OR e.org_id = $5)"+sc.narrow("e.", 5), append([]any{orgID}, sc.args()...)...)
+		"($4 = '' OR e.org_id = $4)"+sc.narrow("e.", 4), append([]any{orgID}, sc.args()...)...)
 }
 
 // chart is the series of src's rows that match where, whose parameters start
-// at $5. Every bucket in the window is generated, so a quiet stretch shows as
+// at $4. Every bucket in the window is generated, so a quiet stretch shows as
 // a dip.
 func (s *Store) chart(ctx context.Context, src usageSource, from, to time.Time,
 	bucket, where string, args ...any,
@@ -207,7 +209,7 @@ func (s *Store) chart(ctx context.Context, src usageSource, from, to time.Time,
 		window = "e.day >= $1::date AND e.day < $2::date"
 	}
 	return queryAll(ctx, s.pool, scanSeriesPoint, `
-		WITH buckets AS (SELECT `+bucketSeries("$3", "$1", "$4")+` AS at)
+		WITH buckets AS (SELECT `+bucketSeries("$3", "$1", "$2")+` AS at)
 		SELECT b.at, `+requests+`,
 		       COALESCE(sum(e.input_tokens + e.output_tokens), 0),
 		       COALESCE(sum(e.cost_micros), 0),
@@ -218,7 +220,7 @@ func (s *Store) chart(ctx context.Context, src usageSource, from, to time.Time,
 		    AND `+window+`
 		    AND `+where+`
 		GROUP BY b.at ORDER BY b.at`,
-		append([]any{from, to, bucket, src.lastBucket(to)}, args...)...)
+		append([]any{from, to, bucket}, args...)...)
 }
 
 func scanSeriesPoint(r row) (SeriesPoint, error) {

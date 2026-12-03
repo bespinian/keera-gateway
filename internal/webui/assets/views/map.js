@@ -91,7 +91,7 @@ export async function mapView(ctx) {
     },
     words: { paused: "Paused", stopped: "Reconnect" },
   });
-  const head = listHead(null, [live.el, rangePicker(ctx, since)]);
+  const head = listHead(null, [live.el, rangePicker(ctx, { since })]);
 
   const painter = paint(ctx, canvas, tip, scene);
   ctx.onTeardown(painter.stop);

@@ -788,10 +788,18 @@ input[type="checkbox"]:disabled {
 .seg button:last-child {
   border-right: 0;
 }
-.seg button[aria-pressed="true"] {
+.seg button[aria-pressed="true"],
+.seg .seg-zoom {
   background: var(--accent-soft);
   color: var(--accent);
   font-weight: 600;
+}
+.seg-zoom {
+  white-space: nowrap;
+}
+.seg-zoom-x {
+  margin-left: 6px;
+  opacity: 0.7;
 }
 .seg-icons button {
   display: grid;
@@ -1901,6 +1909,23 @@ button.pill:hover {
   stroke: var(--border-strong);
   stroke-width: 1;
   stroke-dasharray: 3 3;
+}
+/* A sideways drag zooms, so only an up or down one scrolls the page. */
+.chart.zoomable {
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.chart .zoom-band {
+  fill: var(--accent);
+  opacity: 0.14;
+  visibility: hidden;
+}
+.chart.dragging .zoom-band {
+  visibility: visible;
+}
+.chart.dragging .hit:hover {
+  fill: transparent;
 }
 
 .chart-tip {

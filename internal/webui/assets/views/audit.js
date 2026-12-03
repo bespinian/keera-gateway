@@ -148,10 +148,14 @@ export async function auditView(ctx) {
   };
 
   const head = listHead(null, [
-    rangePicker(ctx, filter.since, {
-      ranges: RANGES,
-      key: "keera.audit.since",
-    }),
+    rangePicker(
+      ctx,
+      { since: filter.since },
+      {
+        ranges: RANGES,
+        key: "keera.audit.since",
+      },
+    ),
     csvButton("Download all matching entries as CSV", () =>
       api.download("/v1/audit", params),
     ),

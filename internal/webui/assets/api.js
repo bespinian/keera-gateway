@@ -245,8 +245,9 @@ export const api = {
   // what it answered, and why.
   tryFilter: (orgID, alias, prompts) =>
     request("POST", inOrg(orgID, "filters", alias, "/try"), { prompts }),
-  filterReport: (orgID, alias, since) =>
-    get(path`/v1/filters/${alias}/report` + query({ org_id: orgID, since })),
+  // win is { since } or { from, to }, as chartWindow gives it.
+  filterReport: (orgID, alias, win) =>
+    get(path`/v1/filters/${alias}/report` + query({ org_id: orgID, ...win })),
 
   // `stats` adds each router's traffic in the window, and how its route
   // steps decided.
@@ -288,7 +289,8 @@ export const api = {
   checkModel: (orgID, alias) =>
     request("POST", inOrg(orgID, "models", alias, "/check")),
 
-  // toolCalls takes { org_id, since, server, tool, summary, limit }.
+  // toolCalls takes { org_id, since or from and to, server, tool, summary,
+  // limit }.
   mcpServers: (orgID) => get("/v1/mcp-servers" + query({ org_id: orgID })),
   putMCPServer: (orgID, alias, server) =>
     request("PUT", inOrg(orgID, "mcp-servers", alias), server),
@@ -304,14 +306,15 @@ export const api = {
 
   // The dashboard, or with a scope of { project_id }, { key_id } or { alias }
   // one entity's screen: the same report over fewer rows, so they agree.
-  overview: (orgID, since, scope) =>
-    get("/v1/overview" + query({ org_id: orgID, since, ...scope })),
+  // win is as for filterReport.
+  overview: (orgID, win, scope) =>
+    get("/v1/overview" + query({ org_id: orgID, ...win, ...scope })),
 
   // Clients, the models they reach, and the traffic between each pair.
   trafficMap: (orgID, since) =>
     get("/v1/map" + query({ org_id: orgID, since })),
-  usage: (orgID, groupBy, since) =>
-    get("/v1/usage" + query({ org_id: orgID, group_by: groupBy, since })),
+  usage: (orgID, groupBy, win) =>
+    get("/v1/usage" + query({ org_id: orgID, group_by: groupBy, ...win })),
   audit: (params) => get("/v1/audit" + query(params)),
   billing: (orgID, month) =>
     get("/v1/billing" + query({ org_id: orgID, month })),

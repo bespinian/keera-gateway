@@ -152,7 +152,7 @@ func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, 
 		return rep, err
 	}
 	rep.Series, err = s.chart(ctx, rawSource, from, to, rep.Bucket,
-		"e.org_id = $5 AND e.router = $6", orgID, alias)
+		"e.org_id = $4 AND e.router = $5", orgID, alias)
 	return rep, err
 }
 

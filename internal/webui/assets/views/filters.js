@@ -24,6 +24,7 @@ import {
   aliasProblem,
   takenProblem,
   currentRange,
+  chartWindow,
   rangePicker,
   isAdmin,
   plural,
@@ -71,7 +72,7 @@ export async function filtersView(ctx) {
 
   const head = listHead(
     null,
-    [rangePicker(ctx, since)],
+    [rangePicker(ctx, { since })],
     canEdit && {
       label: "Create filter",
       onClick: () => editFilter(ctx, null, readers),
@@ -452,9 +453,9 @@ function report(probe) {
 }
 
 export async function filterDetailView(ctx) {
-  const since = currentRange();
+  const { win, picker, onZoom } = chartWindow(ctx);
   const [res, routers] = await Promise.all([
-    api.filterReport(ctx.orgID, ctx.param, since),
+    api.filterReport(ctx.orgID, ctx.param, win),
     api
       .routers(ctx.orgID)
       .then((r) => r.data || [])
@@ -475,7 +476,7 @@ export async function filterDetailView(ctx) {
     "div",
     {},
     listHead(null, [
-      rangePicker(ctx, since),
+      picker,
       f && canEdit
         ? busyButton(
             { title: "Run this filter on a sample" },
@@ -562,6 +563,7 @@ export async function filterDetailView(ctx) {
             })),
             {
               bucket: rep.bucket,
+              onZoom,
               title: "Runs over time",
               value: (p) => p.runs,
               // Rules run in the gateway and cost nothing.

@@ -20,7 +20,7 @@ import {
   icons,
   chatLink,
   currentRange,
-  rangePicker,
+  chartWindow,
   emptyState,
   isAdmin,
   personName,
@@ -451,14 +451,14 @@ export async function userDetailView(ctx) {
 
 // Above the chart differs per entity; from the chart down is the same report.
 async function screen(ctx, spec) {
-  const since = currentRange();
-  const res = await api.overview(ctx.orgID, since, spec.scope);
+  const { win, picker, onZoom } = chartWindow(ctx);
+  const res = await api.overview(ctx.orgID, win, spec.scope);
   const o = res.overview;
   const names = namesFrom(res);
 
   ctx.setTitle(spec.title, spec.identity || "", spec.titleChip);
 
-  const head = listHead(null, [rangePicker(ctx, since), spec.actions]);
+  const head = listHead(null, [picker, spec.actions]);
 
   const wrap = h("div", {}, head);
   if (spec.banner) {
@@ -472,6 +472,7 @@ async function screen(ctx, spec) {
     trafficCard(o, {
       failure: (text) => failureJump(ctx, text, spec.sessions),
       none: ["Nothing recorded in this period", "Pick a longer period."],
+      onZoom,
     }),
   );
 
@@ -494,7 +495,7 @@ async function screen(ctx, spec) {
   if (isAdmin(ctx)) {
     const log = spec.sessions ? sessionLog : requestLog;
     wrap.append(
-      await log(ctx, { scope: spec.scope, since, hide: spec.hide || {} }),
+      await log(ctx, { scope: spec.scope, win, hide: spec.hide || {} }),
     );
   }
 
@@ -535,14 +536,15 @@ export function overviewTiles(o) {
 // trafficCard charts the requests, on the dashboard too. failure makes the
 // failed count into a pill, which differs by where the failures are listed.
 // none is the title and body shown instead of a chart with nothing in it.
+// onZoom is the chart's.
 export function trafficCard(
   o,
-  { failure = (text) => dotPill(text, "bad"), chart, none } = {},
+  { failure = (text) => dotPill(text, "bad"), chart, none, onZoom } = {},
 ) {
   const body =
     !o.requests && none
       ? empty(...none)
-      : chart || areaChart(o.series, { bucket: o.bucket });
+      : chart || areaChart(o.series, { bucket: o.bucket, onZoom });
   return card("Traffic", body, {
     style: { marginTop: "16px" },
     tools:

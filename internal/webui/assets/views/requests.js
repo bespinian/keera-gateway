@@ -17,12 +17,12 @@ export async function requestsView(ctx) {
   ctx.setSubtitle(rangeOf(since)?.long || "");
 
   const log = await requestLog(ctx, {
-    since,
+    win: { since },
     filters: true,
     // People open this screen to see what is happening now.
     live: true,
     title: "",
-    trail: rangePicker(ctx, since),
+    trail: rangePicker(ctx, { since }),
     open: asked,
   });
   // The section is made to sit under a chart. Here it is the screen.

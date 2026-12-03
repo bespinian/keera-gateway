@@ -425,6 +425,17 @@ func TestOverviewPlotsEveryBucketInTheWindow(t *testing.T) {
 		t.Errorf("the series holds %d requests, want 5", plotted)
 	}
 
+	// The window leaves its end out, so one that ends on the hour, as a
+	// zoomed chart's does, has no point at that hour.
+	hour := now.Truncate(time.Hour)
+	o, err = st.Overview(ctx, f.orgID, hour.Add(-2*time.Hour), hour.Add(time.Hour), ReportScope{})
+	if err != nil {
+		t.Fatalf("Overview: %v", err)
+	}
+	if len(o.Series) != 3 || !o.Series[2].At.Equal(hour) {
+		t.Errorf("Series = %+v, want three hours, the last from %v", o.Series, hour)
+	}
+
 	// Four days, so daily buckets.
 	daily, err := st.Overview(ctx, f.orgID, now.AddDate(0, 0, -2), now.AddDate(0, 0, 2), ReportScope{})
 	if err != nil {

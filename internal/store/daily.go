@@ -163,12 +163,3 @@ func (src usageSource) group(groupBy string) string {
 	}
 	return groupColumns[groupBy]
 }
-
-// lastBucket is the time of a chart's last bucket. A widened window ends at
-// the midnight after it, which is not a day of its own.
-func (src usageSource) lastBucket(to time.Time) time.Time {
-	if src.daily {
-		return to.AddDate(0, 0, -1)
-	}
-	return to
-}

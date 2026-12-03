@@ -112,7 +112,11 @@ export async function sessionsView(ctx) {
   const wrap = h("div", {});
 
   wrap.append(
-    listHead(null, [watch.el, rangePicker(ctx, since), sessionsCSV(params)]),
+    listHead(null, [
+      watch.el,
+      rangePicker(ctx, { since }),
+      sessionsCSV(params),
+    ]),
     narrowRow(ctx, narrowed, res.filters || {}, names),
   );
 
@@ -249,12 +253,12 @@ function follow(ctx, watch, since, narrowed, update) {
 
 /** sessionLog is the session list on an entity's screen. It takes the
  *  outcome and ranking but no filters, as the screen is already narrowed. */
-export async function sessionLog(ctx, { scope = {}, since, hide = {} }) {
+export async function sessionLog(ctx, { scope = {}, win = {}, hide = {} }) {
   const outcome = currentOutcome();
   const rank = ranking(ctx, SORT_KEY);
   const params = {
     org_id: ctx.orgID,
-    since,
+    ...win,
     limit: PAGE,
     sort: rank.by,
     outcome,

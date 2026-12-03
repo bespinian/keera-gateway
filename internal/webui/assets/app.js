@@ -350,7 +350,10 @@ function decode(segment) {
 function navigate(path) {
   closeDrawer();
   closeDialogs();
-  if (location.pathname !== path) history.pushState({}, "", path);
+  // The query counts too: a zoomed chart differs from the same screen unzoomed.
+  if (location.pathname + location.search !== path) {
+    history.pushState({}, "", path);
+  }
   renderRoute();
 }
 

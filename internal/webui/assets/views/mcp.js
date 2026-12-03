@@ -19,8 +19,7 @@ import {
   storedSecret,
   aliasProblem,
   takenProblem,
-  currentRange,
-  rangePicker,
+  chartWindow,
   bytes,
   plural,
   isAdmin,
@@ -136,11 +135,16 @@ export async function mcpView(ctx) {
 // the address alone.
 export async function mcpDetailView(ctx) {
   const canEdit = isAdmin(ctx);
-  const since = currentRange();
+  const { win, picker, onZoom } = chartWindow(ctx);
   const read = (params) =>
     canEdit
       ? api
-          .toolCalls({ org_id: ctx.orgID, since, server: ctx.param, ...params })
+          .toolCalls({
+            org_id: ctx.orgID,
+            ...win,
+            server: ctx.param,
+            ...params,
+          })
           .catch(() => null)
       : null;
   const [servers, connect, series, summary, calls] = await Promise.all([
@@ -162,7 +166,7 @@ export async function mcpDetailView(ctx) {
     "div",
     {},
     listHead(m ? address(baseOf(connect), m.alias) : null, [
-      canEdit ? rangePicker(ctx, since) : null,
+      canEdit ? picker : null,
       m && canEdit
         ? h(
             "button",
@@ -223,6 +227,7 @@ export async function mcpDetailView(ctx) {
         // Failures are rare and would vanish on the same scale.
         chart: areaChart(series.data || [], {
           bucket: series.bucket,
+          onZoom,
           title: "Calls over time",
           value: (p) => p.calls,
           describe: (p) => [

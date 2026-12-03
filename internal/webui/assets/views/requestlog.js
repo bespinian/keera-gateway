@@ -64,6 +64,7 @@ const REFRESH_MS = 3000;
 /** requestLog is the section itself.
  *
  *  `scope` is what the caller is about ({ project_id }, { key_id }, { alias }).
+ *  `win` is the window, { since } or { from, to }.
  *  `filters` shows the narrowing controls instead of the outcome buttons.
  *  `hide` drops columns that would repeat the scope. `title` is empty when
  *  the page title already says it. `trail` goes at the right end of the
@@ -76,7 +77,7 @@ export async function requestLog(
   ctx,
   {
     scope = {},
-    since,
+    win = {},
     hide = {},
     filters = false,
     title = "Requests",
@@ -93,7 +94,7 @@ export async function requestLog(
   // The scope wins over whatever was last picked on the dashboard.
   const params = {
     org_id: ctx.orgID,
-    since,
+    ...win,
     limit: PAGE,
     outcome,
     sort: rank.by,
@@ -246,7 +247,7 @@ export async function requestLog(
     // log's end instead of replaying the window.
     const listen = {
       org_id: ctx.orgID,
-      since,
+      since: win.since,
       outcome,
       ...narrowed,
       ...scope,

@@ -97,7 +97,7 @@ export async function modelsView(ctx) {
   const head = listHead(
     null,
     [
-      rangePicker(ctx, since),
+      rangePicker(ctx, { since }),
       !canAdd
         ? h(
             "a",

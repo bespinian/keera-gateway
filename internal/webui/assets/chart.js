@@ -1,7 +1,17 @@
 // The panel's charts, drawn as inline SVG by hand: a charting library would
 // be the largest dependency in a binary with almost none.
 
-import { h, svg, compact, money, num, empty } from "./ui.js";
+import {
+  h,
+  svg,
+  compact,
+  money,
+  num,
+  empty,
+  spanLabel,
+  dayLabel,
+  clockLabel,
+} from "./ui.js";
 
 const PAD = { top: 12, right: 8, bottom: 22, left: 42 };
 
@@ -15,7 +25,8 @@ const HEIGHT = 190;
  * areaChart draws requests over time with failures as a baseline bar.
  * points: [{ at, requests, tokens, cost_micros, failed }]. For something
  * other than requests, value reads a point's count, describe gives its lines
- * in the tip and title names the chart.
+ * in the tip and title names the chart. With onZoom, a drag across the chart
+ * picks a span, which onZoom gets as two RFC 3339 times.
  */
 export function areaChart(
   points,
@@ -24,6 +35,7 @@ export function areaChart(
     value = (p) => p.requests,
     describe = describeRequests,
     title = "Requests over time",
+    onZoom = null,
   } = {},
 ) {
   if (!points || points.length === 0) {
@@ -32,7 +44,7 @@ export function areaChart(
   // A single point has no line, so it becomes a flat pair.
   const data = points.length === 1 ? [points[0], { ...points[0] }] : points;
   return responsive((w, tip) =>
-    paintArea(data, w, HEIGHT, { bucket, tip, value, describe, title }),
+    paintArea(data, w, HEIGHT, { bucket, tip, value, describe, title, onZoom }),
   );
 }
 
@@ -48,6 +60,7 @@ function describeRequests(p) {
  * lines: [{ label, color, counts, dashed }], counts holding one number per
  * time in at. For something other than requests, value formats a count in
  * the tip, axis on the axis, title names the chart and none says it is empty.
+ * onZoom is as for areaChart.
  */
 export function lineChart(
   at,
@@ -58,6 +71,7 @@ export function lineChart(
     axis = compact,
     title = "Requests over time",
     none = "No requests in this period",
+    onZoom = null,
   } = {},
 ) {
   if (!at || at.length === 0 || !lines || lines.length === 0) {
@@ -69,7 +83,14 @@ export function lineChart(
       ? lines.map((l) => ({ ...l, counts: [l.counts[0], l.counts[0]] }))
       : lines;
   const holder = responsive((w, tip) =>
-    paintLines(times, series, w, HEIGHT, { bucket, tip, value, axis, title }),
+    paintLines(times, series, w, HEIGHT, {
+      bucket,
+      tip,
+      value,
+      axis,
+      title,
+      onZoom,
+    }),
   );
   holder.append(
     h(
@@ -124,9 +145,16 @@ function responsive(paint) {
   return holder;
 }
 
-// frame is what every chart shares: scales, grid, time labels, and a hover
-// target per time that fills the tip through describe.
-function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
+// frame is what every chart shares: scales, grid, time labels, a hover
+// target per time that fills the tip through describe, and with onZoom a drag
+// that picks a span.
+function frame(
+  times,
+  maxY,
+  W,
+  H,
+  { bucket, tip, describe, axis = compact, onZoom = null },
+) {
   const n = times.length;
   const innerW = W - PAD.left - PAD.right;
   const innerH = H - PAD.top - PAD.bottom;
@@ -171,6 +199,17 @@ function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
     opacity: 0,
   });
 
+  // The tip sits beside from..to, for a hover as for a drag.
+  const showTip = (from, to, ...children) => {
+    tip.replaceChildren(...children);
+    placeTip(tip, from, to, 12, W);
+    tip.style.top = "6px";
+  };
+  const hideTip = () => {
+    cursor.setAttribute("opacity", 0);
+    tip.style.display = "none";
+  };
+
   const hits = times.map((at, i) => {
     const w = innerW / n;
     return svg("rect", {
@@ -183,18 +222,14 @@ function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
         cursor.setAttribute("x1", x(i).toFixed(1));
         cursor.setAttribute("x2", x(i).toFixed(1));
         cursor.setAttribute("opacity", 1);
-        tip.style.display = "";
-        tip.replaceChildren(
+        showTip(
+          x(i),
+          x(i),
           h("div", { class: "t" }, bucketLabel(at, bucket, true)),
           ...describe(i),
         );
-        placeTip(tip, x(i), x(i), 12, W);
-        tip.style.top = "6px";
       },
-      onMouseleave: () => {
-        cursor.setAttribute("opacity", 0);
-        tip.style.display = "none";
-      },
+      onMouseleave: hideTip,
     });
   });
 
@@ -221,24 +256,154 @@ function frame(times, maxY, W, H, { bucket, tip, describe, axis = compact }) {
       : null,
   );
 
-  const chart = (label, ...marks) =>
-    svg(
+  // A chart of one bucket has nothing to pick from.
+  const zoomable = onZoom && times[0] !== times[last];
+  const band = zoomable
+    ? svg("rect", { class: "zoom-band", y: PAD.top, height: innerH })
+    : null;
+
+  const chart = (label, ...marks) => {
+    const plot = svg(
       "svg",
       {
-        class: "chart",
+        class: "chart" + (zoomable ? " zoomable" : ""),
         viewBox: `0 0 ${W} ${H}`,
         width: W,
         height: H,
         role: "img",
-        "aria-label": label,
+        "aria-label": zoomable ? `${label}. Drag across it to zoom in.` : label,
       },
       grid,
       ...marks,
+      band,
       cursor,
       labels,
       hits,
     );
+    if (zoomable) {
+      dragToZoom(plot, band, {
+        times,
+        bucket,
+        W,
+        innerW,
+        x,
+        showTip,
+        hideTip,
+        onZoom,
+      });
+    }
+    return plot;
+  };
   return { x, y, path, innerW, innerH, chart };
+}
+
+// A press that moves less than this is a click, which zooms nothing.
+const DRAG_PX = 4;
+
+const BUCKET_MS = { hour: 3600e3, day: 86400e3 };
+
+// dragToZoom lets a drag across plot pick whole buckets, which band shows
+// while the pointer is down. Letting go calls onZoom with the span.
+function dragToZoom(
+  plot,
+  band,
+  { times, bucket, W, innerW, x, showTip, hideTip, onZoom },
+) {
+  const n = times.length;
+  let start = null;
+  let picked = null;
+  let shown = "";
+  // The chart is drawn at its real width, but a narrow screen squeezes it.
+  // It is measured once a press starts, as a drag does not move it.
+  let left = 0;
+  let scale = 1;
+
+  const at = (e) => {
+    const px = (e.clientX - left) * scale;
+    return Math.min(PAD.left + innerW, Math.max(PAD.left, px));
+  };
+  // Escape gives up a drag, so a wrong pick need not be zoomed into.
+  const escape = (e) => e.key === "Escape" && reset();
+  // clear takes back what a drag shows. A plain click leaves the tip alone.
+  const clear = () => {
+    picked = null;
+    shown = "";
+    if (plot.classList.contains("dragging")) {
+      plot.classList.remove("dragging");
+      hideTip();
+    }
+  };
+  const reset = () => {
+    start = null;
+    clear();
+    document.removeEventListener("keydown", escape);
+  };
+
+  plot.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    const box = plot.getBoundingClientRect();
+    left = box.left;
+    scale = W / box.width;
+    start = at(e);
+    plot.setPointerCapture(e.pointerId);
+    document.addEventListener("keydown", escape);
+  });
+  plot.addEventListener("pointermove", (e) => {
+    if (start === null) return;
+    const now = at(e);
+    if (Math.abs(now - start) < DRAG_PX) return clear();
+    const [lo, hi] = pickBuckets(start, now, PAD.left, innerW, n);
+    // Most moves stay on the same buckets, which are drawn already.
+    if (shown === `${lo}-${hi}`) return;
+    shown = `${lo}-${hi}`;
+    picked = zoomSpan(times[lo], times[hi], bucket);
+    // A bucket's point is in the middle of the band drawn for it.
+    const half = innerW / (n - 1) / 2;
+    const x1 = Math.max(PAD.left, x(lo) - half);
+    const x2 = Math.min(PAD.left + innerW, x(hi) + half);
+    band.setAttribute("x", x1.toFixed(1));
+    band.setAttribute("width", (x2 - x1).toFixed(1));
+    hideTip();
+    plot.classList.add("dragging");
+    showTip(
+      x1,
+      x2,
+      h("div", { class: "t" }, spanLabel(picked.from, picked.to)),
+      h("div", { class: "muted" }, "Let go to zoom in"),
+    );
+  });
+  plot.addEventListener("pointerup", () => {
+    const span = picked;
+    reset();
+    if (span) onZoom(span.from, span.to);
+  });
+  // Capture is lost after pointerup, and also when the browser cancels the
+  // pointer, as it does for a swipe that scrolls the page.
+  plot.addEventListener("lostpointercapture", reset);
+}
+
+/**
+ * pickBuckets is the first and last bucket a drag from a to b covers, both
+ * in pixels across a plot that starts at left and is width wide, with n
+ * buckets spread evenly across it. Each takes the bucket nearest to it.
+ */
+export function pickBuckets(a, b, left, width, n) {
+  const index = (px) =>
+    Math.min(n - 1, Math.max(0, Math.round(((px - left) / width) * (n - 1))));
+  return [index(Math.min(a, b)), index(Math.max(a, b))];
+}
+
+/**
+ * zoomSpan is the span from the start of the first bucket to the end of the
+ * last, as RFC 3339 times. The end is left out of the span, as it is in every
+ * report's window.
+ */
+export function zoomSpan(first, last, bucket) {
+  const iso = (ms) => new Date(ms).toISOString().replace(".000Z", "Z");
+  return {
+    from: iso(Date.parse(first)),
+    to: iso(Date.parse(last) + BUCKET_MS[bucket]),
+  };
 }
 
 /**
@@ -254,7 +419,10 @@ export function placeTip(tip, from, to, gap, width) {
   tip.style.left = `${left.toFixed(1)}px`;
 }
 
-function paintArea(data, W, H, { bucket, tip, value, describe, title }) {
+// The paint functions hand their options on to frame, which takes what it
+// shares across charts.
+function paintArea(data, W, H, opts) {
+  const { value, describe, title } = opts;
   const counts = data.map(value);
   const f = frame(
     data.map((p) => p.at),
@@ -262,8 +430,7 @@ function paintArea(data, W, H, { bucket, tip, value, describe, title }) {
     W,
     H,
     {
-      bucket,
-      tip,
+      ...opts,
       describe: (i) =>
         describe(data[i]).map((line) => h("div", { class: "muted" }, line)),
     },
@@ -300,11 +467,10 @@ function paintArea(data, W, H, { bucket, tip, value, describe, title }) {
   );
 }
 
-function paintLines(times, lines, W, H, { bucket, tip, value, axis, title }) {
+function paintLines(times, lines, W, H, opts) {
+  const { value, title } = opts;
   const f = frame(times, Math.max(...lines.flatMap((l) => l.counts)), W, H, {
-    bucket,
-    tip,
-    axis,
+    ...opts,
     describe: (i) =>
       lines.map((l) =>
         h(
@@ -350,9 +516,9 @@ function bucketLabel(iso, bucket, long) {
           hour: "2-digit",
           minute: "2-digit",
         })
-      : d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+      : clockLabel(d);
   }
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  return dayLabel(d);
 }
 
 function niceCeil(v) {

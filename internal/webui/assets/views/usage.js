@@ -8,7 +8,7 @@ import {
   money,
   amount,
   plural,
-  rangePicker,
+  chartWindow,
   remembered,
   remember,
   RANGES as SHARED_RANGES,
@@ -57,9 +57,13 @@ export async function usageView(ctx) {
     !ctx.orgID && ctx.state.me.unrestricted ? [ORG_GROUP, ...GROUPS] : GROUPS;
   const stored = remembered("keera.usage.group");
   const groupBy = groups.some((g) => g.key === stored) ? stored : "project";
-  const since = remembered("keera.usage.range") || "720h";
+  const { win, picker, onZoom } = chartWindow(ctx, {
+    ranges: RANGES,
+    key: "keera.usage.range",
+    fallback: "720h",
+  });
 
-  const res = await api.usage(ctx.orgID, groupBy, since);
+  const res = await api.usage(ctx.orgID, groupBy, win);
   const rows = res.data || [];
   // Every grouping resolves to a name: raw ids are no use to anyone.
   const names = {
@@ -80,12 +84,12 @@ export async function usageView(ctx) {
   );
 
   const head = listHead(null, [
-    rangePicker(ctx, since, { ranges: RANGES, key: "keera.usage.range" }),
+    picker,
     csvButton("Download this report as CSV", () =>
       api.download("/v1/usage", {
         org_id: ctx.orgID,
         group_by: groupBy,
-        since,
+        ...win,
       }),
     ),
   ]);
@@ -193,15 +197,16 @@ export async function usageView(ctx) {
           dashed: l.other,
           counts: l.counts,
         })),
-        cost
-          ? {
-              bucket: chartData.bucket,
-              value: money,
-              axis: axisMoney,
-              title: "Cost over time",
-              none: "Nothing spent in this period",
-            }
-          : { bucket: chartData.bucket },
+        {
+          bucket: chartData.bucket,
+          onZoom,
+          ...(cost && {
+            value: money,
+            axis: axisMoney,
+            title: "Cost over time",
+            none: "Nothing spent in this period",
+          }),
+        },
       ),
       { tools: picker, style: { marginBottom: "16px" } },
     );

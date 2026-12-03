@@ -3,11 +3,10 @@ import {
   h,
   link,
   dotPill,
-  currentRange,
-  rangePicker,
+  chartWindow,
   isAdmin,
   banner,
-  rangeOf,
+  windowLabel,
   card,
   listHead,
 } from "../ui.js";
@@ -26,7 +25,7 @@ function catalogue() {
 }
 
 export async function dashboardView(ctx) {
-  const since = currentRange();
+  const { win, picker, onZoom } = chartWindow(ctx);
 
   // A dashboard of zeroes helps nobody, so the checklist replaces it at first.
   if (isAdmin(ctx)) {
@@ -54,13 +53,13 @@ export async function dashboardView(ctx) {
   }
   ctx.setTitle("Dashboard");
 
-  const res = await api.overview(ctx.orgID, since);
+  const res = await api.overview(ctx.orgID, win);
   const o = res.overview;
   const names = res.project_names || {};
 
-  ctx.setSubtitle(rangeOf(since)?.long || "");
+  ctx.setSubtitle(windowLabel(win));
 
-  const header = listHead(null, [rangePicker(ctx, since)]);
+  const header = listHead(null, [picker]);
 
   const panels = h(
     "div",
@@ -96,11 +95,15 @@ export async function dashboardView(ctx) {
     {},
     header,
     overviewTiles(o),
-    trafficCard(o, { failure: (text) => failureLink(ctx, text) }),
+    trafficCard(o, {
+      failure: (text) => failureLink(ctx, text),
+      onZoom,
+    }),
     panels,
   );
 
-  if (o.requests === 0) {
+  // A quiet span zoomed into is no sign the gateway is unused.
+  if (o.requests === 0 && !win.from) {
     wrap.prepend(
       banner(
         "info",

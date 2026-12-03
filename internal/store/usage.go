@@ -524,7 +524,7 @@ func (s *Store) UsageChart(ctx context.Context, q UsageQuery) (UsageChart, error
 		var t time.Time
 		return t, r.Scan(&t)
 	}, `SELECT `+bucketSeries("$3", "$1", "$2"),
-		from, src.lastBucket(to), c.Bucket)
+		from, to, c.Bucket)
 	if err != nil {
 		return c, err
 	}
