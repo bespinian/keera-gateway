@@ -65,10 +65,14 @@ export function menuOrgs(choices, recent = []) {
   const byID = new Map(choices.map((o) => [o.id, o]));
   const current = choices.find((o) => o.current);
   const shown = current ? [current] : [];
+  // An operator can always go back to all of them.
+  const all = choices.find((o) => o.all);
+  if (all && !all.current) shown.push(all);
+  const fixed = shown.length;
   for (const id of recent) {
+    if (shown.length - fixed >= RECENT_MAX) break;
     const o = byID.get(id);
     if (o && !shown.includes(o)) shown.push(o);
-    if (shown.length > RECENT_MAX) break;
   }
   return { shown, more: true };
 }

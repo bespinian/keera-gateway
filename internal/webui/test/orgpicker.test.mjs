@@ -71,7 +71,7 @@ test("a few organisations all fit in the menu", () => {
   });
 });
 
-test("many organisations show the current one and three used last", () => {
+test("many organisations show the current one, all of them, and three used last", () => {
   const names = Array.from({ length: 200 }, (_, i) => `Org ${i}`);
   const choices = orgChoices(operator(names, "org_5"));
   assert.ok(choices.length > MENU_MAX);
@@ -86,7 +86,16 @@ test("many organisations show the current one and three used last", () => {
   assert.equal(more, true);
   assert.deepEqual(
     shown.map((o) => o.id),
-    ["org_5", "org_9", "org_1", "org_7"],
+    ["org_5", "", "org_9", "org_1", "org_7"],
+  );
+
+  // Viewing all of them, the three used last follow.
+  const atAll = orgChoices(operator(names, ""));
+  assert.deepEqual(
+    menuOrgs(atAll, ["org_9", "org_1", "org_7", "org_3"]).shown.map(
+      (o) => o.id,
+    ),
+    ["", "org_9", "org_1", "org_7"],
   );
 });
 
