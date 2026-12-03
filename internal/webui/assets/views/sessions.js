@@ -476,11 +476,7 @@ function statusCell(a) {
       { class: "row-tight nowrap" },
       pill(label, tone),
       trouble.length
-        ? h(
-            "span",
-            { class: "faint", style: { fontSize: "11px" } },
-            trouble.join(" · "),
-          )
+        ? h("span", { class: "faint tiny" }, trouble.join(" · "))
         : null,
     ),
     a.last_error

@@ -1599,19 +1599,24 @@ th.num .th-sort {
   color: var(--muted);
   white-space: nowrap;
 }
-.pill-good {
+/* Pills and banners share their tones. */
+.pill-good,
+.banner-good {
   background: var(--good-soft);
   color: var(--good);
 }
-.pill-warn {
+.pill-warn,
+.banner-warn {
   background: var(--warn-soft);
   color: var(--warn);
 }
-.pill-bad {
+.pill-bad,
+.banner-bad {
   background: var(--bad-soft);
   color: var(--bad);
 }
-.pill-accent {
+.pill-accent,
+.banner-info {
   background: var(--accent-soft);
   color: var(--accent);
 }
@@ -1806,6 +1811,10 @@ button.pill:hover {
 }
 .small {
   font-size: 11.5px;
+}
+/* The second line under a row's name, such as its id. */
+.tiny {
+  font-size: 11px;
 }
 .spacer {
   flex: 1;
@@ -2605,22 +2614,6 @@ button.pill:hover {
   font-size: 12.5px;
   margin-bottom: 16px;
   line-height: 1.5;
-}
-.banner-bad {
-  background: var(--bad-soft);
-  color: var(--bad);
-}
-.banner-warn {
-  background: var(--warn-soft);
-  color: var(--warn);
-}
-.banner-info {
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.banner-good {
-  background: var(--good-soft);
-  color: var(--good);
 }
 
 /* Numbered steps, worked down once. */

@@ -108,7 +108,7 @@ export function plural(n, word, many = word + "s") {
 }
 
 /** lowerFirst puts a label mid-sentence: "Cost (CHF)" reads "cost (CHF)", "API key" stays. */
-export function lowerFirst(s) {
+function lowerFirst(s) {
   return /^\p{Lu}\p{Ll}/u.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
 }
 
@@ -213,10 +213,19 @@ export function ago(iso, now = Date.now()) {
   return secs < 0 ? "in " + text : text + " ago";
 }
 
+/** blank focuses a required input left empty, so a form's submit can stop
+ *  there with `if (blank(name)) return false`. */
+export function blank(input) {
+  if (input.value.trim()) return false;
+  input.focus();
+  return true;
+}
+
 /** when is how every screen shows a moment: relative, with the full date and
- *  time on hover. note adds to the hover what the moment is. */
-export function when(iso, { cls = "muted nowrap", note } = {}) {
-  if (!iso) return dash();
+ *  time on hover. note adds to the hover what the moment is, and none is the
+ *  words for no moment, such as "Never", in place of a dash. */
+export function when(iso, { cls = "muted nowrap", note, none } = {}) {
+  if (!iso) return none ? h("span", { class: "faint nowrap" }, none) : dash();
   return h(
     "span",
     { class: cls, title: dateTime(iso) + (note ? " - " + note : "") },

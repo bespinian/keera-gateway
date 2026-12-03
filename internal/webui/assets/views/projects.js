@@ -21,6 +21,7 @@ import {
   pct,
   formModal,
   busyButton,
+  blank,
 } from "../ui.js";
 import {
   openGuardrails,
@@ -84,11 +85,7 @@ export async function projectsView(ctx) {
               "This project's traffic, cost and requests",
             ),
             rowNote(t.description),
-            h(
-              "span",
-              { class: "faint mono", style: { fontSize: "11px" } },
-              t.id,
-            ),
+            h("span", { class: "faint mono tiny" }, t.id),
           ),
       },
       { label: "Models", cell: (t) => modelsCell(t.limits) },
@@ -247,10 +244,7 @@ function newProject(ctx) {
     done: "Project created",
     ctx,
     submit: async () => {
-      if (!name.value.trim()) {
-        name.focus();
-        return false;
-      }
+      if (blank(name)) return false;
       await api.createProject(
         ctx.orgID || ctx.state.me.org_id,
         name.value.trim(),

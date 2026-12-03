@@ -20,6 +20,7 @@ import {
   controlID,
   when,
   timeKey,
+  blank,
 } from "../ui.js";
 import { orgChoices, noteRecent, pickOrg } from "../orgpicker.js";
 
@@ -49,11 +50,7 @@ export async function orgsView(ctx) {
               h("strong", {}, o.name),
               o.limited ? pill("Limited", "warn") : null,
             ),
-            h(
-              "span",
-              { class: "faint mono", style: { fontSize: "11px" } },
-              o.id,
-            ),
+            h("span", { class: "faint mono tiny" }, o.id),
           ),
       },
       {
@@ -180,10 +177,7 @@ export function newOrg(ctx, { switchTo = false } = {}) {
     done: "Organisation created",
     ctx,
     submit: async () => {
-      if (!name.value.trim()) {
-        name.focus();
-        return false;
-      }
+      if (blank(name)) return false;
       const org = await api.createOrg(name.value.trim(), domain.value.trim());
       // The shell's list, as in keepOrg, is ordered by creation.
       (ctx.state.orgs = ctx.state.orgs || []).push(org);
@@ -260,10 +254,7 @@ function orgSettings(ctx, org) {
     done: "Organisation saved",
     ctx,
     submit: async () => {
-      if (!name.value.trim()) {
-        name.focus();
-        return false;
-      }
+      if (blank(name)) return false;
       const saved = await api.updateOrg(
         org.id,
         name.value.trim(),

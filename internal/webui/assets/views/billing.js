@@ -149,11 +149,7 @@ async function billSection(ctx) {
             r.org_name
               ? h("span", {}, r.org_name)
               : h("span", { class: "faint" }, "Deleted"),
-            h(
-              "span",
-              { class: "mono faint", style: { fontSize: "11px" } },
-              r.org_id,
-            ),
+            h("span", { class: "mono faint tiny" }, r.org_id),
           ),
         sortKey: (r) => r.org_name || r.org_id,
       }
@@ -177,7 +173,7 @@ async function billSection(ctx) {
           h("span", { class: "mono" }, r.backend_model),
           h(
             "span",
-            { class: "faint", style: { fontSize: "11px" } },
+            { class: "faint tiny" },
             (r.provider || "Self-hosted") +
               (r.gateway_fee ? " · gateway fee" : ""),
           ),
@@ -508,17 +504,11 @@ async function creditSection(ctx) {
             p.kind === "charge" && p.period_start
               ? h(
                   "span",
-                  { class: "faint", style: { fontSize: "11px" } },
+                  { class: "faint tiny" },
                   `Recurring charge, ${period(p)}`,
                 )
               : null,
-            p.note
-              ? h(
-                  "span",
-                  { class: "faint", style: { fontSize: "11px" } },
-                  p.note,
-                )
-              : null,
+            p.note ? h("span", { class: "faint tiny" }, p.note) : null,
           ),
       },
       {
@@ -624,13 +614,7 @@ function chargesTable(ctx, charges, a) {
             "div",
             { class: "stack" },
             h("span", {}, c.name),
-            c.error
-              ? h(
-                  "span",
-                  { class: "faint", style: { fontSize: "11px" } },
-                  c.error,
-                )
-              : null,
+            c.error ? h("span", { class: "faint tiny" }, c.error) : null,
           ),
       },
       {

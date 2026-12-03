@@ -234,11 +234,7 @@ export async function usageView(ctx) {
         "div",
         { class: "stack" },
         h("span", {}, r.group),
-        h(
-          "span",
-          { class: "faint", style: { fontSize: "11px" } },
-          orgNameOf(ctx, r.org_id),
-        ),
+        h("span", { class: "faint tiny" }, orgNameOf(ctx, r.org_id)),
       );
     }
     if (groupBy === "org") {
@@ -246,11 +242,7 @@ export async function usageView(ctx) {
         "div",
         { class: "stack" },
         h("span", {}, orgNameOf(ctx, r.group)),
-        h(
-          "span",
-          { class: "mono faint", style: { fontSize: "11px" } },
-          r.group,
-        ),
+        h("span", { class: "mono faint tiny" }, r.group),
       );
     }
     if (groupBy === "model") return h("span", {}, r.group);
@@ -262,11 +254,7 @@ export async function usageView(ctx) {
         "span",
         { class: "stack" },
         h("span", { class: "faint" }, "Deleted"),
-        h(
-          "span",
-          { class: "mono faint", style: { fontSize: "11px" } },
-          r.group,
-        ),
+        h("span", { class: "mono faint tiny" }, r.group),
       );
     }
     return h(
@@ -276,19 +264,11 @@ export async function usageView(ctx) {
       // Under the name, a user's address, or the id unless it is the name.
       groupBy === "user"
         ? fullNames[r.group]
-          ? h(
-              "span",
-              { class: "faint", style: { fontSize: "11px" } },
-              names.user[r.group],
-            )
+          ? h("span", { class: "faint tiny" }, names.user[r.group])
           : null
         : named === r.group
           ? null
-          : h(
-              "span",
-              { class: "mono faint", style: { fontSize: "11px" } },
-              r.group,
-            ),
+          : h("span", { class: "mono faint tiny" }, r.group),
     );
   };
 

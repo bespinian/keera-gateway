@@ -220,17 +220,13 @@ export async function keyDetailView(ctx) {
             ? ["Issued by", agentsLink(ctx, key.id) || agentsPill()]
             : null,
           ["Issued", when(key.created_at, { cls: "muted" })],
-          [
-            "Expires",
-            key.expires_at
-              ? when(key.expires_at, { cls: "muted" })
-              : h("span", { class: "faint" }, "Never"),
-          ],
+          ["Expires", when(key.expires_at, { cls: "muted", none: "Never" })],
           [
             "Last used",
-            key.last_used_at
-              ? when(key.last_used_at, { cls: "muted" })
-              : h("span", { class: "faint" }, `Not ${inPeriod(since)}`),
+            when(key.last_used_at, {
+              cls: "muted",
+              none: `Not ${inPeriod(since)}`,
+            }),
           ],
           [
             "Guardrails",
@@ -388,12 +384,11 @@ export async function userDetailView(ctx) {
       ["Added", when(user.created_at, { cls: "muted" })],
       [
         "Last active",
-        user.last_active_at
-          ? when(user.last_active_at, {
-              cls: "muted",
-              note: "last sign-in or request through one of their keys",
-            })
-          : h("span", { class: "faint" }, "Never"),
+        when(user.last_active_at, {
+          cls: "muted",
+          note: "last sign-in or request through one of their keys",
+          none: "Never",
+        }),
       ],
       user.disabled_at
         ? ["Disabled", when(user.disabled_at, { cls: "muted" })]

@@ -1492,7 +1492,7 @@ function editModel(ctx, existing, providers, pick) {
   // The product id sits just above the provider key.
   const productSlot = h("div", {});
 
-  const hosted = hostedFields(ctx, providers, {
+  const hosted = hostedFields(providers, {
     fields,
     marks,
     state,
@@ -1751,7 +1751,7 @@ function providerAnswers(p, known) {
 // model and a key should be the whole job, so what the provider implies is
 // filled in, locked and folded away. A value an entry already overrode, such
 // as an egress proxy address, stays editable.
-function hostedFields(ctx, providers, form) {
+function hostedFields(providers, form) {
   if (!providers || !providers.length) return null;
   const {
     fields,

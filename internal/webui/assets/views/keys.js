@@ -32,6 +32,7 @@ import {
   when,
   agentsPill,
   timeKey,
+  blank,
 } from "../ui.js";
 import { openGuardrails, ceilingsFor, summarise } from "./guardrails.js";
 import { budgetText } from "./limits.js";
@@ -103,11 +104,7 @@ export async function keysView(ctx) {
               ),
               k.issued_by === "agents" ? agentsPill() : null,
             ),
-            h(
-              "span",
-              { class: "faint mono", style: { fontSize: "11px" } },
-              prefixOf(k),
-            ),
+            h("span", { class: "faint mono tiny" }, prefixOf(k)),
             k.kind === "subscription"
               ? h(
                   "span",
@@ -154,10 +151,7 @@ export async function keysView(ctx) {
         shrink: true,
         sortKey: (k) => timeKey(k.last_used_at),
         sortDir: "desc",
-        cell: (k) =>
-          k.last_used_at
-            ? when(k.last_used_at)
-            : h("span", { class: "faint nowrap" }, `Not ${inPeriod(since)}`),
+        cell: (k) => when(k.last_used_at, { none: `Not ${inPeriod(since)}` }),
       },
       {
         label: range.long,
@@ -206,10 +200,7 @@ export async function keysView(ctx) {
         label: "Expires",
         shrink: true,
         sortKey: (k) => timeKey(k.expires_at),
-        cell: (k) =>
-          k.expires_at
-            ? when(k.expires_at)
-            : h("span", { class: "faint" }, "Never"),
+        cell: (k) => when(k.expires_at, { none: "Never" }),
       },
       {
         // Limits are worth reading in any state; revoking needs a live key.
@@ -383,7 +374,7 @@ export function stateOf(k) {
 }
 
 // Expired keys can be revoked too: a project cannot be deleted until they are.
-export function canBeRevoked(k) {
+function canBeRevoked(k) {
   return stateOf(k) !== "revoked";
 }
 
@@ -391,7 +382,7 @@ export function canBeRevoked(k) {
 // key an app issued is held by that app, so a new secret would reach nobody.
 // A member's new key ends when the old one would have, so an expired key is
 // an administrator's to rotate.
-export function canRotate(ctx, k) {
+function canRotate(ctx, k) {
   const state = stateOf(k);
   if (state === "expired" && !isAdmin(ctx)) return false;
   return (
@@ -729,10 +720,7 @@ function issueKey(ctx, projects, users, last = {}) {
     ),
     submitLabel: "Issue key",
     submit: async (close) => {
-      if (!name.value.trim()) {
-        name.focus();
-        return false;
-      }
+      if (blank(name)) return false;
       const span = EXPIRIES.find((e) => e.value === expiry.value);
       let lifetime = span?.hours
         ? { expires_in_seconds: span.hours * 3600 }
@@ -825,7 +813,7 @@ function showPending(ctx, email, again) {
 }
 
 // again, when given, opens the form for another key.
-function closeButtons(ctx, close, again) {
+export function closeButtons(ctx, close, again) {
   return [
     again
       ? h(

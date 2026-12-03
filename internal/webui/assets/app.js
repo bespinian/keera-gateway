@@ -103,7 +103,6 @@ const routes = [
     view: playgroundView,
   },
 
-  // Usage is here because it is the organisation's spend, not the reader's.
   {
     path: "/models",
     group: "Organisation",
@@ -181,6 +180,7 @@ const routes = [
     perOrg: "Projects",
     detail: { label: "Project", view: projectDetailView },
   },
+  // Usage is here because it is the organisation's spend, not the reader's.
   {
     path: "/usage",
     group: "Organisation",

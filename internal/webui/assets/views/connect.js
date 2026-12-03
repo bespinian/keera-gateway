@@ -74,9 +74,8 @@ export function usableKeys(a) {
 }
 
 /** openConnectClient opens Connect client. Without a key to offer, it goes to
- *  My access, which says why. created is a
- *  key whose secret was just shown. It resolves to whether the dialog
- *  opened. */
+ *  My access, which says why. created is a key whose secret was just shown.
+ *  It resolves to whether the dialog opened. */
 export async function openConnectClient(ctx, button, created = null) {
   button.disabled = true;
   let catalogue, a;

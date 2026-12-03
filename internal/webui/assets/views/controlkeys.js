@@ -7,7 +7,6 @@ import {
   table,
   modal,
   confirm,
-  toast,
   date,
   when,
   listHead,
@@ -17,6 +16,7 @@ import {
   timeKey,
   icons,
   iconButton,
+  blank,
 } from "../ui.js";
 import {
   stateOf,
@@ -24,6 +24,7 @@ import {
   renameKey,
   EXPIRIES,
   expirySelect,
+  closeButtons,
 } from "./keys.js";
 
 // The wire names each role; the panel says what it may do.
@@ -70,11 +71,7 @@ export async function controlKeysView(ctx) {
             "div",
             { class: "stack" },
             h("span", {}, k.name),
-            h(
-              "span",
-              { class: "faint mono", style: { fontSize: "11px" } },
-              k.prefix + "…",
-            ),
+            h("span", { class: "faint mono tiny" }, k.prefix + "…"),
           ),
       },
       {
@@ -89,19 +86,13 @@ export async function controlKeysView(ctx) {
         shrink: true,
         sortKey: (k) => timeKey(k.last_used_at),
         sortDir: "desc",
-        cell: (k) =>
-          k.last_used_at
-            ? when(k.last_used_at)
-            : h("span", { class: "faint nowrap" }, "Never"),
+        cell: (k) => when(k.last_used_at, { none: "Never" }),
       },
       {
         label: "Expires",
         shrink: true,
         sortKey: (k) => timeKey(k.expires_at),
-        cell: (k) =>
-          k.expires_at
-            ? when(k.expires_at)
-            : h("span", { class: "faint" }, "Never"),
+        cell: (k) => when(k.expires_at, { none: "Never" }),
       },
       {
         label: "Created",
@@ -228,11 +219,9 @@ function confirmRevoke(ctx, k) {
       (k.last_used_at ? "" : " This key has never been used."),
     confirmLabel: "Revoke",
     danger: true,
-    onConfirm: async () => {
-      await api.revokeControlKey(k.id);
-      toast("Control key revoked", "good");
-      ctx.reload();
-    },
+    onConfirm: () => api.revokeControlKey(k.id),
+    done: "Control key revoked",
+    ctx,
   });
 }
 
@@ -274,10 +263,7 @@ function createKey(ctx) {
     ),
     submitLabel: "Create key",
     submit: async (close) => {
-      if (!name.value.trim()) {
-        name.focus();
-        return false;
-      }
+      if (blank(name)) return false;
       const span = EXPIRIES.find((e) => e.value === expiry.value);
       const created = await api.createControlKey({
         org_id: ctx.orgID || ctx.state.me.org_id,
@@ -310,18 +296,6 @@ function showSecret(ctx, created, title = "Control key created") {
         ".",
       ),
     ),
-    actions: (close) => [
-      h(
-        "button",
-        {
-          class: "btn btn-primary",
-          onClick: () => {
-            close();
-            ctx.reload();
-          },
-        },
-        "Done",
-      ),
-    ],
+    actions: (close) => closeButtons(ctx, close),
   });
 }

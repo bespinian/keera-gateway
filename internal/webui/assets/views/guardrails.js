@@ -118,7 +118,7 @@ export async function openGuardrails(
     why,
   };
   if (canEdit) render(ctx, args);
-  else renderReadOnly(ctx, args);
+  else renderReadOnly(args);
 }
 
 /** readers is every model a request through the router may reach: where it
@@ -958,10 +958,16 @@ function locationBoxes(env) {
 
 /** For someone who may not change the guardrails. Unlike a disabled form,
  *  each line combines every level and names the one that decided. */
-function renderReadOnly(
-  ctx,
-  { scope, name, models, filters, ceilings, limits, orgName, why },
-) {
+function renderReadOnly({
+  scope,
+  name,
+  models,
+  filters,
+  ceilings,
+  limits,
+  orgName,
+  why,
+}) {
   const meta = SCOPES[scope] || SCOPES.project;
   // Outermost first: the order limits combine and prompts are sent in.
   const levels = [...ceilings, { label: name, limits: limits || {} }];

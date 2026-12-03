@@ -311,7 +311,7 @@ export function statusCell(badge, code, message) {
       "div",
       { class: "row-tight nowrap" },
       badge,
-      h("span", { class: "mono faint", style: { fontSize: "11px" } }, code),
+      h("span", { class: "mono faint tiny" }, code),
     ),
     message
       ? h(

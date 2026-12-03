@@ -696,7 +696,7 @@ function messageEl(msg, ctx, byAlias) {
     body,
     msg.error ? banner("bad", msg.error) : null,
     msg.stopped ? h("div", { class: "faint msg-foot" }, "Stopped.") : null,
-    !msg.streaming && !msg.error ? footer(msg, ctx, byAlias) : null,
+    !msg.streaming && !msg.error ? footer(msg, byAlias) : null,
   );
 }
 
@@ -711,7 +711,7 @@ function reasoningEl(msg) {
   );
 }
 
-function footer(msg, ctx, byAlias) {
+function footer(msg, byAlias) {
   const bits = [];
   if (msg.usage) {
     // OpenAI field names, from the chat completions response.

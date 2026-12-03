@@ -163,16 +163,9 @@ function keyCard(k, ctx) {
     ),
     fact(
       "Last used",
-      k.last_used_at
-        ? when(k.last_used_at, { cls: null })
-        : h("span", { class: "faint" }, "Not this month"),
+      when(k.last_used_at, { cls: null, none: "Not this month" }),
     ),
-    fact(
-      "Expires",
-      k.expires_at
-        ? when(k.expires_at, { cls: null })
-        : h("span", { class: "faint" }, "Never"),
-    ),
+    fact("Expires", when(k.expires_at, { cls: null, none: "Never" })),
     fact(
       "This month",
       h(
@@ -249,11 +242,7 @@ function keyCard(k, ctx) {
         "div",
         { class: "stack" },
         h("h2", {}, k.name),
-        h(
-          "span",
-          { class: "faint mono", style: { fontSize: "11px" } },
-          prefixOf(k),
-        ),
+        h("span", { class: "faint mono tiny" }, prefixOf(k)),
       ),
       h("div", { class: "spacer" }),
       statePill(k.state),
