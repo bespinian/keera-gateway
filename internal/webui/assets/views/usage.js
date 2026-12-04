@@ -266,12 +266,13 @@ export async function usageView(ctx) {
       "div",
       { class: "stack" },
       h("span", {}, named),
-      // Under the name, a user's address, or the id unless it is the name.
+      // Under the name, a user's address, or the id unless it is the name. A
+      // client's key is only how Keera matched it, so it is left out.
       groupBy === "user"
         ? fullNames[r.group]
           ? h("span", { class: "faint tiny" }, names.user[r.group])
           : null
-        : named === r.group
+        : groupBy === "client" || named === r.group
           ? null
           : h("span", { class: "mono faint tiny" }, r.group),
     );
