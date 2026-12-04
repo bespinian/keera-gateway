@@ -1,102 +1,88 @@
 # AGENTS.md
 
-Keera is the AI stack run in Switzerland: **Keera Gateway** is the one endpoint
-every AI request passes through, **Keera Engine** serves the open-weight coding
-models behind it. See [README.md](README.md).
+Keera Gateway is the one endpoint every AI request passes through; see
+[README.md](README.md). This is one Go module: the gateway, the `keera` CLI and
+the packages under `internal/`, plus the image (`Containerfile`) and the
+compose deployment (`compose`).
 
-The repository is one Go module: a gateway (`cmd/keera-gateway`), a CLI
-(`cmd/keera`), and the packages under `internal/`. `vendor/` is gitignored - run
-`go mod vendor` after cloning and again whenever `go.mod` changes, and do not
-edit what it writes. The repository also holds the gateway's image
-(`Containerfile`) and the compose deployment (`compose`).
+`vendor/` is gitignored. Run `go mod vendor` after cloning and whenever `go.mod`
+changes, and do not edit it.
 
 ## Layout
 
-| Path                 | What it is                                                       |
-| -------------------- | ---------------------------------------------------------------- |
-| `cmd/keera-gateway`  | The server binary. It only starts `internal/server`.             |
-| `cmd/keera`          | Administration command line, over the control API.               |
-| `internal/server`    | Wiring and lifecycle of the server binary.                       |
-| `internal/cli`       | The `keera` command: every subcommand and its help.              |
-| `internal/gateway`   | Inference data plane: guardrails, streaming, accounting.         |
-| `internal/control`   | Control plane: tenancy, guardrails, reports, audit.              |
-| `internal/authn`     | Roles, permissions, OpenID Connect, LDAP, passkeys, CLI sign-in. |
-| `internal/auth`      | API key hashing and verification.                                |
-| `internal/webui`     | The control panel, embedded in the server binary.                |
-| `internal/policy`    | The tenancy model and how limits combine.                        |
-| `internal/catalog`   | The model template file and the hosted-provider catalogue.       |
-| `internal/registry`  | The gateway's in-memory view of the control plane.               |
-| `internal/connect`   | The client list the panel and `keera connect` share.             |
-| `internal/ratelimit` | Request and token rate limiting.                                 |
-| `internal/usage`     | The usage recorder behind billing and reports.                   |
-| `internal/payment`   | Prepaid credit by card, through PostFinance Checkout.            |
-| `internal/metrics`   | The Prometheus exposition on `/metrics`.                         |
-| `internal/secret`    | Encryption for stored credentials and directory refresh tokens.  |
-| `internal/store`     | Postgres schema and queries.                                     |
-| `internal/config`    | Every setting, read from the environment.                        |
-| `internal/httpx`     | Shared HTTP plumbing: prefixes, compression, request ids.        |
-| `internal/openapi`   | The OpenAPI spec of every route, served at `/openapi.json`.      |
-| `internal/id`        | The identifiers every row and every key are named with.          |
-| `internal/version`   | The build version both binaries report.                          |
-| `Containerfile`      | The image the gateway ships in. `FROM scratch`.                  |
-| `compose`            | Single-host deployment, and the development loop.                |
-| `scripts`            | Third-party notices, and demo data for an organisation.          |
+| Path                 | What it is                                                |
+| -------------------- | --------------------------------------------------------- |
+| `cmd/keera-gateway`  | The server binary. It only starts `internal/server`.      |
+| `cmd/keera`          | The CLI, over the control API.                            |
+| `internal/server`    | Wiring and lifecycle of the server.                       |
+| `internal/cli`       | Every `keera` subcommand and its help.                    |
+| `internal/gateway`   | Inference: guardrails, streaming, accounting.             |
+| `internal/control`   | Control plane: tenancy, guardrails, reports, audit.       |
+| `internal/authn`     | Roles, permissions, OIDC, LDAP, passkeys, CLI sign-in.    |
+| `internal/auth`      | API key hashing and verification.                         |
+| `internal/webui`     | The control panel, embedded in the binary.                |
+| `internal/policy`    | The tenancy model and how limits combine.                 |
+| `internal/catalog`   | The model template file and hosted-provider catalogue.    |
+| `internal/registry`  | The gateway's in-memory view of the control plane.        |
+| `internal/connect`   | The client list the panel and `keera connect` share.      |
+| `internal/ratelimit` | Request and token rate limits.                            |
+| `internal/usage`     | The usage recorder behind billing and reports.            |
+| `internal/payment`   | Prepaid credit by card, through PostFinance Checkout.     |
+| `internal/metrics`   | Prometheus on `/metrics`.                                 |
+| `internal/secret`    | Encryption for stored credentials and refresh tokens.     |
+| `internal/store`     | Postgres schema and queries.                              |
+| `internal/config`    | Every setting, read from the environment.                 |
+| `internal/httpx`     | Shared HTTP plumbing: prefixes, compression, request ids. |
+| `internal/openapi`   | The OpenAPI spec, served at `/openapi.json`.              |
+| `internal/id`        | Identifiers for rows and keys.                            |
+| `internal/version`   | The build version both binaries report.                   |
+| `scripts`            | Third-party notices, and demo data for an organisation.   |
 
 ## Commands
 
 ```sh
 make build             # both binaries
 make check             # test + vet + fmt-check, and check-js when node is there
-make check-js          # the panel's JavaScript: node --check, and node:test unit tests
-make test              # go test -race -cover ./...
-make test-integration  # store, control and ratelimit tests, against Postgres and Redis
+make test-integration  # tests against Postgres and Redis
 make check-all         # check + test-integration
-make lint              # golangci-lint; says how to install it if missing
-make dev               # the development loop: backends in containers, gateway under air
+make lint              # golangci-lint
+make dev               # backends in containers, gateway under air
 make dev TIER=gpu      # the same with vLLM instead of llama.cpp, for tool calls
-make dev-down          # remove the backend containers make dev left, keep the volumes
-make image             # the gateway image, tagged localhost/keera-gateway:latest
-make sbom              # rebuild the image and write build/sbom/keera-gateway.cdx.json
-make notices           # the licences of what is compiled in, to build/THIRD_PARTY_NOTICES
-make dist              # the keera command for every release platform, to build/dist
+make dev-down          # remove the dev containers, keep the volumes
+make image             # localhost/keera-gateway:latest
+make dist              # the keera command for every release platform
 nix build .#keera -o build/result  # update vendorHash in flake.nix when go.mod changes
 ```
 
-Everything those write goes to `build/`, except `compose/.env`; `make clean`
-removes `build/` and keeps `.env`.
+Everything goes to `build/` (`make clean` removes it), except `compose/.env`.
+The Makefile has the rest: `sbom`, `notices`, `check-js`.
 
-Run `make check` before handing work back. Never add yourself to commits or
-commit messages.
+Run `make check` before handing work back. Never add yourself to commits.
 
 ## Conventions
 
-- Format with `golangci-lint fmt`, which runs gofumpt; `make lint` checks it.
-- Standard library first, no extra dependencies unless asked.
-- Comments explain why something is the way it is, not what the code does.
-- Keep comments, docs and user-facing text short, easy to read and in simple
-  language.
-- Tests live beside the code. Tests that need Postgres or Redis skip without
+- Format with `golangci-lint fmt` (gofumpt).
+- Standard library first. No new dependencies unless asked.
+- Comments say why, not what.
+- Comments, docs and user-facing text are short and in simple language.
+- Tests live beside the code. Tests needing Postgres or Redis skip without
   `KEERA_TEST_DATABASE_URL` / `KEERA_TEST_REDIS_URL`.
-- Secrets are never logged and keys are never stored in plaintext.
-- Every control route checks permissions in its handler. A new route needs a
-  case in `internal/control/isolation_integration_test.go`, which calls it as
-  another tenant; the test fails until it has one.
-- Every route is described in `internal/openapi/openapi.yaml`. A test in
-  `internal/server` fails while a route is missing from it, or it describes one
-  that is gone.
-- `internal/store/migrations` holds one file per release that changes the
-  schema, such as `0002_v0.5.0.sql`. A schema change goes in the file of the
-  next release, which is created with the first change. Once a release has
-  shipped, its file is never edited: the gateway runs each file once and
-  remembers it by name.
-- The CLI paints its output only when the stream is a terminal, and the words
-  say the same thing without the colour. Paint through `style`/`styleErr` in
-  `internal/cli/style.go`, and write table rows to `*table`, which measures a
-  cell by what it shows.
+- Never log secrets. Never store keys in plaintext.
+- Every control route checks permissions in its handler and needs a case in
+  `internal/control/isolation_integration_test.go`, which calls it as another
+  tenant.
+- Every route is in `internal/openapi/openapi.yaml`; a test in
+  `internal/server` fails otherwise.
+- `internal/store/migrations` has one file per release that changes the
+  schema, like `0002_v0.5.0.sql`. Changes go in the next release's file,
+  created with the first change. Never edit a shipped release's file: each runs
+  once and is remembered by name.
+- The CLI paints output only on a terminal, and the words alone must say the
+  same. Paint through `style`/`styleErr` in `internal/cli/style.go`, and write
+  table rows to `*table`.
 
 ## Docs
 
-The docs are at https://docs.keera.ch, from the keera-docs repository: how to
-install, run, use and manage Keera, and every setting. This repository has no
-docs folder. Comments, CLI help, errors, the panel and `openapi.yaml` link
-there. When behaviour changes, update keera-docs too.
+The docs live at https://docs.keera.ch, from the keera-docs repository. This
+repository has no docs folder; code, help, errors, the panel and `openapi.yaml`
+link there. When behaviour changes, update keera-docs too.
