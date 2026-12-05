@@ -44,7 +44,8 @@ type Options struct {
 	// MetricsToken reads /metrics and nothing else, so a scrape configuration
 	// does not need the operator key. Empty leaves /metrics to operators.
 	MetricsToken string
-	// Secrets seals the credentials of hosted models and MCP servers.
+	// Secrets seals the credentials of hosted models, MCP servers and endpoint
+	// filters.
 	Secrets *secret.Box
 	// Providers are the identity providers, in the order the sign-in screen
 	// shows them. With none and no passkeys, only the operator key can sign in.

@@ -2,7 +2,11 @@ package store
 
 import (
 	"bytes"
+	"regexp"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func TestResealSecretsReplacesOnlyWhatItIsGiven(t *testing.T) {
@@ -43,6 +47,37 @@ func TestResealSecretsReplacesOnlyWhatItIsGiven(t *testing.T) {
 		}
 		if !bytes.Equal(got, []byte(want)) {
 			t.Errorf("%s: %q, want %q", id, got, want)
+		}
+	}
+}
+
+// A sealed column left out of sealedColumns is not moved to a new key, and
+// stops working once the previous key is dropped.
+func TestResealSecretsCoversEverySealedColumn(t *testing.T) {
+	st, ctx := db(t)
+	rows, err := st.Pool().Query(ctx, `SELECT table_name || '.' || column_name
+		FROM information_schema.columns
+		WHERE table_schema = current_schema() AND data_type = 'bytea'
+			AND (column_name LIKE '%\_ct' OR column_name = 'refresh_token')`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(stored) == 0 {
+		t.Fatal("found no sealed columns")
+	}
+	for _, col := range stored {
+		table, column, _ := strings.Cut(col, ".")
+		selects := regexp.MustCompile(`\b` + column + `\s+FROM\s+` + table + `\b`)
+		covered := false
+		for _, c := range sealedColumns {
+			covered = covered || selects.MatchString(c.query)
+		}
+		if !covered {
+			t.Errorf("%s holds sealed values but is not in sealedColumns", col)
 		}
 	}
 }

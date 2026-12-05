@@ -1,7 +1,7 @@
 // Package secret encrypts the credentials the gateway must read back: hosted
-// provider API keys, MCP server credentials and sign-in refresh tokens. The key
-// lives only in the environment, so a database dump holds no working
-// credential.
+// provider API keys, MCP server and endpoint filter credentials, and sign-in
+// refresh tokens. The key lives only in the environment, so a database dump
+// holds no working credential.
 package secret
 
 import (

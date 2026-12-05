@@ -293,6 +293,8 @@ func resealSecrets(ctx context.Context, st *store.Store, secrets *secret.Box, lo
 			name = registry.ModelSecretName(v.OrgID, v.Alias)
 		case store.SealedMCP:
 			name = registry.MCPSecretName(v.OrgID, v.Alias)
+		case store.SealedFilter:
+			name = registry.FilterSecretName(v.OrgID, v.Alias)
 		default:
 			name = control.RefreshTokenName(v.ExternalID)
 		}

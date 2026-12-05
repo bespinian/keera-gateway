@@ -13,14 +13,15 @@ type SealedKind string
 const (
 	SealedModel        SealedKind = "model"
 	SealedMCP          SealedKind = "mcp"
+	SealedFilter       SealedKind = "filter"
 	SealedRefreshToken SealedKind = "refresh-token"
 )
 
 // SealedValue is one value encrypted with KEERA_SECRET_KEY, and what names it.
 type SealedValue struct {
 	Kind SealedKind
-	// OrgID and Alias name a model's or an MCP server's credential,
-	// ExternalID a refresh token.
+	// OrgID and Alias name a model's, an MCP server's or a filter's
+	// credential, ExternalID a refresh token.
 	OrgID, Alias, ExternalID string
 	Sealed                   []byte
 }
@@ -41,6 +42,11 @@ var sealedColumns = []struct {
 		SealedMCP,
 		"SELECT org_id, alias, api_key_ct FROM mcp_servers WHERE api_key_ct IS NOT NULL FOR UPDATE",
 		"UPDATE mcp_servers SET api_key_ct = $3 WHERE org_id = $1 AND alias = $2",
+	},
+	{
+		SealedFilter,
+		"SELECT org_id, alias, api_key_ct FROM filters WHERE api_key_ct IS NOT NULL FOR UPDATE",
+		"UPDATE filters SET api_key_ct = $3 WHERE org_id = $1 AND alias = $2",
 	},
 	{
 		SealedRefreshToken,
