@@ -444,8 +444,8 @@ func TestADeletedOrganisationIsDropped(t *testing.T) {
 	s.mu.Lock()
 	s.models = []policy.Model{{OrgID: "org_2", Alias: "fast"}}
 	s.mu.Unlock()
-	if err := r.refreshOrg(t.Context(), "org_1"); err != nil {
-		t.Fatalf("refreshOrg: %v", err)
+	if err := r.refresh(t.Context(), "org_1"); err != nil {
+		t.Fatalf("refresh: %v", err)
 	}
 	if _, ok := r.Model("org_1", "fast"); ok {
 		t.Error("a deleted organisation's model is still served")
@@ -795,8 +795,8 @@ func TestTheCatalogueIsReplacedWholeOrNotAtAll(t *testing.T) {
 	s.loadErr = errors.New("connection refused")
 	s.mu.Unlock()
 
-	if err := r.refreshAll(t.Context()); err == nil {
-		t.Fatal("refreshAll succeeded with a database it could not read")
+	if err := r.refresh(t.Context(), ""); err == nil {
+		t.Fatal("refresh succeeded with a database it could not read")
 	}
 	if _, ok := r.Model("", "large"); ok {
 		t.Error("half of a failed refresh was adopted")

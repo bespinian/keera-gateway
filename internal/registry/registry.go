@@ -179,7 +179,7 @@ func New(ctx context.Context, st Source, opts Options, log *slog.Logger) (*Regis
 		lookups: make(chan struct{}, maxLookups),
 		reload:  make(chan struct{}, 1),
 	}
-	if err := r.refreshAll(ctx); err != nil {
+	if err := r.refresh(ctx, ""); err != nil {
 		return nil, err
 	}
 	if err := r.refreshSpend(ctx); err != nil {
@@ -266,7 +266,7 @@ func (r *Registry) refreshPending(ctx context.Context) error {
 	r.pendMu.Unlock()
 
 	if p.all {
-		err := r.refreshAll(ctx)
+		err := r.refresh(ctx, "")
 		if err != nil {
 			r.want(anyChange)
 		}
@@ -274,7 +274,7 @@ func (r *Registry) refreshPending(ctx context.Context) error {
 	}
 	var errs []error
 	for org := range p.orgs {
-		if err := r.refreshOrg(ctx, org); err != nil {
+		if err := r.refresh(ctx, org); err != nil {
 			r.want(OrgChange(org))
 			errs = append(errs, err)
 		}
@@ -339,119 +339,70 @@ func (r *Registry) dropKeys(match func(policy.Key) bool) {
 	}
 }
 
-// refreshAll reloads models, MCP servers, filters and routers in one pass.
-// They name each other, so all four are read before any is replaced. A
-// failure changes nothing until the next pass.
-func (r *Registry) refreshAll(ctx context.Context) error {
-	limited, err := r.store.LimitedOrgs(ctx)
+// refresh reloads models, MCP servers, filters and routers: every
+// organisation's when orgID is "", or else that one's. They name each other, so
+// all four are read before any is replaced, and a failure changes nothing until
+// the next pass. A deleted organisation reads as empty, which removes it.
+func (r *Registry) refresh(ctx context.Context, orgID string) error {
+	limited, err := load(ctx, orgID, r.store.LimitedOrgs, r.limitedOrg)
 	if err != nil {
 		return err
 	}
-	models, err := r.store.LoadModels(ctx)
+	models, err := load(ctx, orgID, r.store.LoadModels, r.store.ListModels)
 	if err != nil {
 		return err
 	}
-	mcp, err := r.store.LoadMCPServers(ctx)
+	mcp, err := load(ctx, orgID, r.store.LoadMCPServers, r.store.ListMCPServers)
 	if err != nil {
 		return err
 	}
-	filters, err := r.store.LoadFilters(ctx)
+	filters, err := load(ctx, orgID, r.store.LoadFilters, r.store.ListFilters)
 	if err != nil {
 		return err
 	}
-	routers, err := r.store.LoadRouters(ctx)
+	routers, err := load(ctx, orgID, r.store.LoadRouters, r.store.ListRouters)
 	if err != nil {
 		return err
 	}
-	replaceAll(&r.models, models, func(m *policy.Model) (string, string) {
+	replace(&r.models, orgID, models, func(m *policy.Model) (string, string) {
 		r.finishModel(m, limited)
 		return m.OrgID, m.Alias
 	})
-	replaceAll(&r.mcp, mcp, func(m *policy.MCPServer) (string, string) {
+	replace(&r.mcp, orgID, mcp, func(m *policy.MCPServer) (string, string) {
 		r.finishMCP(m, limited)
 		return m.OrgID, m.Alias
 	})
-	replaceAll(&r.filters, filters, func(f *policy.Filter) (string, string) {
+	replace(&r.filters, orgID, filters, func(f *policy.Filter) (string, string) {
 		r.finishFilter(f, limited)
 		return f.OrgID, f.Alias
 	})
-	replaceAll(&r.routers, routers, func(p *policy.Router) (string, string) { return p.OrgID, p.Alias })
+	replace(&r.routers, orgID, routers, func(p *policy.Router) (string, string) { return p.OrgID, p.Alias })
 	return nil
 }
 
-// refreshOrg reloads one organisation's models, MCP servers, filters and
-// routers. All four are read before any is replaced, so a failure changes
-// nothing. A deleted organisation reads as empty, which removes it.
-func (r *Registry) refreshOrg(ctx context.Context, orgID string) error {
-	limited, err := r.limitedOrg(ctx, orgID)
-	if err != nil {
-		return err
+// load reads every organisation's things when orgID is "", or else that one's.
+func load[T any](ctx context.Context, orgID string,
+	all func(context.Context) (T, error), one func(context.Context, string) (T, error),
+) (T, error) {
+	if orgID == "" {
+		return all(ctx)
 	}
-	models, err := r.store.ListModels(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	mcp, err := r.store.ListMCPServers(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	filters, err := r.store.ListFilters(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	routers, err := r.store.ListRouters(ctx, orgID)
-	if err != nil {
-		return err
-	}
-	replaceOrg(&r.models, orgID, models, func(m *policy.Model) string {
-		r.finishModel(m, limited)
-		return m.Alias
-	})
-	replaceOrg(&r.mcp, orgID, mcp, func(m *policy.MCPServer) string {
-		r.finishMCP(m, limited)
-		return m.Alias
-	})
-	replaceOrg(&r.filters, orgID, filters, func(f *policy.Filter) string {
-		r.finishFilter(f, limited)
-		return f.Alias
-	})
-	replaceOrg(&r.routers, orgID, routers, func(p *policy.Router) string { return p.Alias })
-	return nil
+	return one(ctx, orgID)
 }
 
-// replaceOrg swaps in a new index with one organisation's things replaced by
-// list. The others are shared with the old index, which is never changed in
-// place.
-func replaceOrg[T any](into *atomic.Pointer[map[string]map[string]T], orgID string, list []T,
-	alias func(*T) string,
-) {
-	old := *into.Load()
-	byOrg := make(map[string]map[string]T, len(old)+1)
-	maps.Copy(byOrg, old)
-	delete(byOrg, orgID)
-	if len(list) > 0 {
-		own := make(map[string]T, len(list))
-		for i := range list {
-			own[alias(&list[i])] = list[i]
-		}
-		byOrg[orgID] = own
-	}
-	into.Store(&byOrg)
-}
-
-// Filter implements policy.Source.
-func (r *Registry) Filter(orgID, alias string) (policy.Filter, bool) {
-	return find(&r.filters, orgID, alias)
-}
-
-// replaceAll swaps in a new index of list, by org and then alias. key names
-// where each one goes, and may first finish it, such as by opening its
-// credential. The index is never changed in place, so readers never see half
-// an update.
-func replaceAll[T any](into *atomic.Pointer[map[string]map[string]T], list []T,
+// replace swaps in a new index of list, by org and then alias. With an orgID,
+// list replaces that organisation's things alone and the others are shared
+// with the old index. key names where each one goes, and may first finish it,
+// such as by opening its credential. The index is never changed in place, so
+// readers never see half an update.
+func replace[T any](into *atomic.Pointer[map[string]map[string]T], orgID string, list []T,
 	key func(*T) (org, alias string),
 ) {
 	byOrg := make(map[string]map[string]T)
+	if orgID != "" {
+		maps.Copy(byOrg, *into.Load())
+		delete(byOrg, orgID)
+	}
 	for i := range list {
 		org, alias := key(&list[i])
 		if byOrg[org] == nil {
@@ -460,6 +411,11 @@ func replaceAll[T any](into *atomic.Pointer[map[string]map[string]T], list []T,
 		byOrg[org][alias] = list[i]
 	}
 	into.Store(&byOrg)
+}
+
+// Filter implements policy.Source.
+func (r *Registry) Filter(orgID, alias string) (policy.Filter, bool) {
+	return find(&r.filters, orgID, alias)
 }
 
 func find[T any](index *atomic.Pointer[map[string]map[string]T], orgID, alias string) (T, bool) {
