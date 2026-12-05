@@ -127,8 +127,8 @@ func New(st *store.Store, reg *registry.Registry, m *metrics.Registry, rec *usag
 	opts Options, log *slog.Logger,
 ) *Server {
 	opts.SessionGap = cmp.Or(opts.SessionGap, store.DefaultSessionGap)
-	return &Server{
-		st: st, reg: reg, metrics: m, recorder: rec, opts: opts,
+	s := &Server{
+		st: st, reg: reg, metrics: m, recorder: rec,
 		operatorKey:  newSecretHash(opts.OperatorKey),
 		metricsToken: newSecretHash(opts.MetricsToken),
 		serviceKey:   newSecretHash(opts.AgentsServiceKey),
@@ -136,6 +136,10 @@ func New(st *store.Store, reg *registry.Registry, m *metrics.Registry, rec *usag
 		feed:         newRequestFeed(),
 		log:          log,
 	}
+	// Only the hashes are kept.
+	opts.OperatorKey, opts.MetricsToken, opts.AgentsServiceKey = "", "", ""
+	s.opts = opts
+	return s
 }
 
 // Sweep bounds the memory the sign-in throttle holds: one bucket per address

@@ -24,7 +24,9 @@ type Redis struct {
 	log     *slog.Logger
 	report  Reporter
 
-	// mu guards the fields below.
+	chargeEvery time.Duration
+
+	// mu guards view, complain and resting.
 	mu       sync.Mutex
 	view     map[string]view
 	complain time.Time
@@ -33,7 +35,6 @@ type Redis struct {
 	// request.
 	resting time.Time
 
-	chargeEvery time.Duration
 	// owedMu guards owed: the charges held until the next Flush, by bucket.
 	owedMu sync.Mutex
 	owed   map[string]owed

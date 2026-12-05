@@ -116,7 +116,7 @@ func (s *Server) checkDeployment(ctx context.Context, d *Diagnosis, p *authn.Pri
 
 	s.checkIdentity(d)
 
-	if s.opts.MetricsToken == "" {
+	if !s.metricsToken.set {
 		d.add(area, "Metrics", VerdictWarn,
 			"no token, so only the operator key can scrape /metrics - and that key also "+
 				"sets every guardrail in the deployment",

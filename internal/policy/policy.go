@@ -57,8 +57,8 @@ func (p Period) Next(t time.Time) time.Time {
 
 func (p Period) Valid() bool { return p == PeriodDay || p == PeriodMonth }
 
-// Adjective names the period in a message, as in "its monthly budget". Like
-// Start, it reads anything but a month as a day.
+// Adjective names the period in a message, as in "its monthly budget". It
+// reads anything but a month or a minute as a day.
 func (p Period) Adjective() string {
 	switch p {
 	case PeriodMonth:
@@ -1012,7 +1012,7 @@ func (r *Resolved) MayCallRouter(p Router, find func(alias string) (Model, bool)
 // Resolve combines the guardrails of a key's org, project and the key itself.
 //
 // A level can narrow what it inherits but never widen it: allow-lists
-// intersect and ceilings take the minimum. The exceptions:
+// intersect. The exceptions:
 //
 //   - Budgets and rate limits are kept per level, and each must hold.
 //   - System prompts concatenate outermost first.
