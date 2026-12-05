@@ -1281,11 +1281,8 @@ function toggleBox(t, checked, onChange) {
  *    search       (row) => string - the text the search box matches. Passing
  *                 it adds the box.
  *    searchLabel  what is being searched, for the placeholder
- *    toggles      [{ label, test, hidden, on, onChange }] - a checkbox that,
- *                 while checked, keeps only the rows test() accepts. hidden()
- *                 instead drops those rows while unchecked. `on` is whether it
- *                 starts checked. onChange(checked) is for a toggle whose
- *                 caller fetches a different list.
+ *    toggles      [{ label, hidden }] - a checkbox, unchecked at first, that
+ *                 shows the rows hidden() drops while it is unchecked.
  *    choices      [{ label, options: [{ value, label }], test }] - a dropdown
  *                 that keeps the rows test(row, value) accepts. Its first
  *                 option is "All".
@@ -1320,34 +1317,15 @@ export function table(columns, rows, opts = {}) {
   const toggles = opts.toggles || [];
   const choices = opts.choices || [];
 
-  if (!rows.length) {
-    const card = emptyState(
-      opts.emptyTitle || "Nothing here yet",
-      opts.emptyBody,
-    );
-    // Over an empty table, only a toggle that fetches its own list can bring
-    // rows back.
-    const fetches = toggles.filter((t) => t.onChange);
-    if (!fetches.length) return card;
-    return h(
-      "div",
-      {},
-      h(
-        "div",
-        { class: "toolbar" },
-        fetches.map((t) => toggleBox(t, !!t.on, (v) => t.onChange(v))),
-        h("div", { class: "spacer" }),
-      ),
-      card,
-    );
-  }
+  if (!rows.length)
+    return emptyState(opts.emptyTitle || "Nothing here yet", opts.emptyBody);
 
   // columnFor is the sortable column with label, or null.
   const columnFor = (label) =>
     columns.find((c) => c.sortKey && c.label === label) || null;
   const view = {
     q: "",
-    on: toggles.map((t) => !!t.on),
+    on: toggles.map(() => false),
     picked: choices.map(() => ""),
     sort: opts.rank ? null : columnFor(opts.sortBy),
     dir: opts.sortDir === "desc" ? -1 : 1,
@@ -1410,11 +1388,7 @@ export function table(columns, rows, opts = {}) {
       );
     }
     toggles.forEach((t, i) => {
-      if (view.on[i]) {
-        if (t.test) out = out.filter(t.test);
-      } else if (t.hidden) {
-        out = out.filter((r) => !t.hidden(r));
-      }
+      if (!view.on[i]) out = out.filter((r) => !t.hidden(r));
     });
     choices.forEach((c, i) => {
       const v = view.picked[i];
@@ -1590,7 +1564,6 @@ export function table(columns, rows, opts = {}) {
         toggleBox(t, view.on[i], (v) => {
           view.on[i] = v;
           draw();
-          if (t.onChange) t.onChange(v);
         }),
       ),
       // One group, so a narrow screen wraps it whole, still on the right.
