@@ -200,12 +200,9 @@ func (s *Store) deleteAllowed(ctx context.Context, table, orgID, alias string,
 				return err
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE guardrails p
-			SET allowed_models = array_remove(p.allowed_models, $2)
-			WHERE $2 = ANY (p.allowed_models) AND (
-			     (p.scope_type = 'org' AND p.scope_id = $1)
-			  OR (p.scope_type = 'project' AND p.scope_id IN (SELECT id FROM projects WHERE org_id = $1))
-			  OR (p.scope_type = 'key' AND p.scope_id IN (SELECT id FROM api_keys WHERE org_id = $1)))`,
+		_, err = tx.Exec(ctx, `UPDATE guardrails
+			SET allowed_models = array_remove(allowed_models, $2)
+			WHERE $2 = ANY (allowed_models) AND `+scopedInOrg("scope_id"),
 			orgID, alias)
 		return err
 	})

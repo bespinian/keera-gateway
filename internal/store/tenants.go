@@ -266,12 +266,7 @@ func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error)
 		}
 		gone.ID = orgID
 
-		scoped := func(owner string) string {
-			return `(scope_type = 'org'     AND ` + owner + ` = $1)
-			OR (scope_type = 'project' AND ` + owner + ` IN (SELECT id FROM projects WHERE org_id = $1))
-			OR (scope_type = 'key'     AND ` + owner + ` IN (SELECT id FROM api_keys WHERE org_id = $1))`
-		}
-		if err := deleteScoped(ctx, tx, scoped, orgID); err != nil {
+		if err := deleteScoped(ctx, tx, scopedInOrg, orgID); err != nil {
 			return err
 		}
 		if gone.CardToken, err = forgetCard(ctx, tx, orgID); err != nil {
@@ -281,6 +276,14 @@ func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error)
 		return err
 	})
 	return gone, err
+}
+
+// scopedInOrg matches the rows whose scope, named by owner, is organisation
+// $1 or one of its projects or keys.
+func scopedInOrg(owner string) string {
+	return `((scope_type = 'org'     AND ` + owner + ` = $1)
+		OR (scope_type = 'project' AND ` + owner + ` IN (SELECT id FROM projects WHERE org_id = $1))
+		OR (scope_type = 'key'     AND ` + owner + ` IN (SELECT id FROM api_keys WHERE org_id = $1)))`
 }
 
 // scopeOwner is the scope a spend row belongs to. A rate limit per day or
