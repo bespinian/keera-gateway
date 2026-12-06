@@ -290,7 +290,7 @@ func (s *Server) levelState(res *policy.Resolved, sc policy.Scope, orgName strin
 func allowedModels(res *policy.Resolved, models []policy.Model, routers []policy.Router) []string {
 	out := []string{}
 	for _, m := range models {
-		if m.Enabled && res.MayUse(m) {
+		if res.MayCall(m) {
 			out = append(out, m.Alias)
 		}
 	}

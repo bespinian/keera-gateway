@@ -49,6 +49,9 @@ func TestAllowedModelsIsWhatTheKeyCanActuallyCall(t *testing.T) {
 		{Alias: "keera-code", Enabled: true, Location: "ch"},
 		{Alias: "keera-frontier", Enabled: true, Location: "usa"},
 		{Alias: "keera-retired", Location: "ch"}, // disabled
+		// Decision models serve only routers and gates; the gateway refuses
+		// them by name.
+		{Alias: "keera-decide", Enabled: true, Kind: policy.KindDecision, Location: "ch"},
 	}
 	tests := []struct {
 		name  string

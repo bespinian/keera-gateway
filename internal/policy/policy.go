@@ -986,6 +986,12 @@ func (r *Resolved) MayUse(m Model) bool {
 		r.AllowsLocation(m.Location)
 }
 
+// MayCall reports whether the key may name m in a request: an enabled model
+// it may use. Decision models serve only routers and gates.
+func (r *Resolved) MayCall(m Model) bool {
+	return m.Enabled && m.Kind != KindDecision && r.MayUse(m)
+}
+
 // MayCallRouter reports whether the key may name the router. Allowing a router
 // allows where it sends. A subscription key may call none, since a router
 // would put it on models the organisation pays for.

@@ -369,9 +369,9 @@ func catalogueOf(projectID string, projects []store.Project, res *policy.Resolve
 	for _, p := range projects {
 		out.Projects = append(out.Projects, serviceProject{ID: p.ID, Name: p.Name})
 	}
-	// A standard key cannot reach subscription models, which MayUse checks.
+	// A standard key cannot reach subscription models, which MayCall checks.
 	for _, m := range catalogue {
-		if !m.Enabled || !res.MayUse(m) {
+		if !res.MayCall(m) {
 			continue
 		}
 		sm := serviceModel{Alias: m.Alias, Kind: "model", Capabilities: m.Capabilities}

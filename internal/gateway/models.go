@@ -63,9 +63,8 @@ func (s *Server) listModels(w http.ResponseWriter, r *http.Request) {
 	}
 	out := []modelEntry{}
 	for _, m := range s.src.Models(res.Key.OrgID) {
-		// Locked models would only refuse, and decision models serve only
-		// routers and gates.
-		if m.Enabled && !m.Locked && m.Kind != policy.KindDecision && res.MayUse(m) {
+		// Locked models would only refuse.
+		if !m.Locked && res.MayCall(m) {
 			out = append(out, modelEntryOf(m))
 		}
 	}
@@ -128,8 +127,7 @@ func (s *Server) callable(res *policy.Resolved, alias string, kind policy.Kind) 
 	}
 	// Models first. The control plane keeps router and model aliases apart.
 	if m, found := s.findModel(res.Key, alias); found {
-		ok := m.Enabled && m.Kind != policy.KindDecision && (kind == "" || m.Kind == kind) &&
-			res.MayUse(m)
+		ok := res.MayCall(m) && (kind == "" || m.Kind == kind)
 		return named{model: m}, ok
 	}
 	if kind != "" && kind != policy.KindChat {
@@ -145,7 +143,7 @@ func (s *Server) callable(res *policy.Resolved, alias string, kind policy.Kind) 
 // the wrong endpoint. It is "" for a model the key may not use.
 func (s *Server) servedAt(res *policy.Resolved, alias string) string {
 	m, found := s.findModel(res.Key, alias)
-	if !found || !m.Enabled || !res.MayUse(m) {
+	if !found || !res.MayCall(m) {
 		return ""
 	}
 	switch m.Kind {
