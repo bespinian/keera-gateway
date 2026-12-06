@@ -325,8 +325,15 @@ func TestARefusedRevocationLeavesTheKeyWorking(t *testing.T) {
 
 func TestTheDevelopersOwnScreenShowsOnlyTheirOwnKeys(t *testing.T) {
 	// This screen shows only the caller's own keys and spend, for members and
-	// administrators alike.
+	// administrators alike. Nor does it show the keys of their agents: they
+	// hold no secret for those.
 	tn := twoTenants(t)
+	if _, err := tn.srv.st.CreateKey(tn.ctx, store.KeyInfo{
+		ID: "key_alices_agent", OrgID: "org_a", UserID: "user_alice", Name: "alice's agent",
+		Prefix: "sk-g", IssuedBy: store.IssuedByAgents,
+	}, []byte("hash-of-key_alices_agent")); err != nil {
+		t.Fatal(err)
+	}
 
 	read := func(p *authn.Principal) map[string]any {
 		t.Helper()

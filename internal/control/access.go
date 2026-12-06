@@ -107,6 +107,11 @@ func (s *Server) access(w http.ResponseWriter, r *http.Request, p *authn.Princip
 		s.fail(w, err)
 		return
 	}
+	// A key Keera Agents issued is in the person's name, but it is their
+	// agent's: they never hold its secret, so they cannot use it here, in
+	// Keera Chat or with keera connect. Administrators still see it under
+	// API keys.
+	keys = slices.DeleteFunc(keys, func(k store.KeySummary) bool { return k.IssuedBy != "" })
 	shown, err := s.accessKeys(r, p.OrgID, orgName, keys, now)
 	if err != nil {
 		s.fail(w, err)
