@@ -3938,6 +3938,13 @@ paths:
             type: string
             enum:
               - "1"
+        - name: outcomes
+          in: query
+          description: "`0` leaves out `outcomes`, which cost a pass over the window."
+          schema:
+            type: string
+            enum:
+              - "0"
       responses:
         "200":
           description: The report, or with `format=csv` a spreadsheet.
@@ -3964,7 +3971,7 @@ paths:
                           $ref: "#/components/schemas/RequestLogEntry"
                       outcomes:
                         $ref: "#/components/schemas/RequestOutcomes"
-                        description: Counts over the whole window. First page only.
+                        description: Counts over the whole window. First page only, unless `outcomes=0`.
                       filters:
                         $ref: "#/components/schemas/RequestFacets"
                         description: With `facets=1`, first page only.
@@ -4186,6 +4193,13 @@ paths:
             type: string
             enum:
               - "1"
+        - name: totals
+          in: query
+          description: "`0` leaves out `totals`, which cost a pass over the window."
+          schema:
+            type: string
+            enum:
+              - "0"
       responses:
         "200":
           description: The report, or with `format=csv` a spreadsheet.
@@ -4217,7 +4231,7 @@ paths:
                         description: The idle gap that cut these sessions.
                       totals:
                         $ref: "#/components/schemas/AgentSessionTotals"
-                        description: Over the whole window. First page only.
+                        description: Over the whole window. First page only, unless `totals=0`.
                       filters:
                         $ref: "#/components/schemas/RequestFacets"
                         description: With `facets=1`, first page only.

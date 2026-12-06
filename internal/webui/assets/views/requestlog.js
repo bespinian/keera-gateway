@@ -258,7 +258,12 @@ export async function requestLog(
     // A ranked page is refetched, as the control plane decides where a new
     // row ranks.
     const rerank = throttled(async () => {
-      const next = await api.requests({ ...params, facets: "" });
+      // The stream keeps the counts, so they are not counted again.
+      const next = await api.requests({
+        ...params,
+        facets: "",
+        outcomes: "0",
+      });
       addNames(names, next);
       rows.splice(0, rows.length, ...(next.data || []));
       log.redraw();

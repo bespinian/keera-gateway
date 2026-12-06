@@ -76,6 +76,10 @@ import {
 } from "./people.js";
 
 export async function projectDetailView(ctx) {
+  const report = startReport(ctx, {
+    scope: { project_id: ctx.param },
+    hide: { project: true },
+  });
   const projectsRes = await api.projects(ctx.orgID);
   const project = (projectsRes.data || []).find((t) => t.id === ctx.param);
   if (!project) {
@@ -112,11 +116,9 @@ export async function projectDetailView(ctx) {
     ]),
   );
 
-  return screen(ctx, {
+  return screen(ctx, report, {
     title: project.name,
     identity: project.description,
-    scope: { project_id: project.id },
-    hide: { project: true },
     actions: [
       busyButton(
         { title: "Guardrails for this project's keys" },
@@ -155,6 +157,11 @@ export async function projectDetailView(ctx) {
 }
 
 export async function keyDetailView(ctx) {
+  // Both columns would repeat the key.
+  const report = startReport(ctx, {
+    scope: { key_id: ctx.param },
+    hide: { key: true, project: true },
+  });
   // So Last used covers the same span as the numbers below it.
   const since = currentRange();
   const [keysRes, projectsRes, usersRes] = await Promise.all([
@@ -179,14 +186,9 @@ export async function keyDetailView(ctx) {
   const state = stateOf(key);
   const guardrails = keyGuardrails(key.limits);
 
-  return screen(ctx, {
+  return screen(ctx, report, {
     title: key.name,
     identity: prefixOf(key),
-    scope: { key_id: key.id },
-    // A key is one person or pipeline, so its traffic reads best as tasks.
-    sessions: true,
-    // Both columns would repeat the key.
-    hide: { key: true, project: true },
     titleChip: state === "revoked" ? statePill(state) : null,
     // Rotation revokes the old key, so the screen moves to the new one.
     actions: keyActions(ctx, key, {
@@ -246,6 +248,10 @@ export async function keyDetailView(ctx) {
 }
 
 export async function modelDetailView(ctx) {
+  const report = startReport(ctx, {
+    scope: { alias: ctx.param },
+    hide: { model: true },
+  });
   const models = (await api.models(ctx.orgID)).data || [];
   const model = models.find((m) => m.alias === ctx.param);
   const canEdit = isAdmin(ctx);
@@ -278,13 +284,11 @@ export async function modelDetailView(ctx) {
       )
     : null;
 
-  return screen(ctx, {
+  return screen(ctx, report, {
     title: ctx.param,
     identity: model
       ? [servedName(model), model.description].filter(Boolean).join(" · ")
       : `not one of ${orgNameOf(ctx)}'s models`,
-    scope: { alias: ctx.param },
-    hide: { model: true },
     titleChip: !model
       ? pill("Deleted", "bad")
       : model.enabled
@@ -356,6 +360,11 @@ export async function modelDetailView(ctx) {
 }
 
 export async function userDetailView(ctx) {
+  // A person's traffic reads best as the tasks they ran.
+  const report = startReport(ctx, {
+    scope: { user_id: ctx.param },
+    sessions: true,
+  });
   const [usersRes, keysRes] = await Promise.all([
     api.users(ctx.orgID),
     api.keys(ctx.orgID).catch(() => ({ data: [] })),
@@ -406,14 +415,11 @@ export async function userDetailView(ctx) {
     ]),
   );
 
-  return screen(ctx, {
+  return screen(ctx, report, {
     title: personName(user),
     identity: user.name
       ? `${user.email}, ${signsInWith(user)}`
       : signsInWith(user),
-    scope: { user_id: user.id },
-    // A person's traffic reads best as the tasks they ran.
-    sessions: true,
     titleChip: user.disabled_at ? pill("Disabled", "bad") : null,
     actions: editable
       ? [
@@ -449,21 +455,27 @@ export async function userDetailView(ctx) {
   });
 }
 
-// Above the chart differs per entity; from the chart down is the same report.
-async function screen(ctx, spec) {
+// startReport asks for an entity's numbers and log at once, before its
+// screen reads the entity itself: on a busy key each takes a while. The scope
+// comes from the address, so neither has to wait.
+function startReport(ctx, { scope, hide = {}, sessions = false }) {
   const { win, picker, onZoom } = chartWindow(ctx);
+  const overview = api.overview(ctx.orgID, win, scope);
+  // An entity that does not exist leaves it unread.
+  overview.catch(() => {});
   // Only an admin gets the log here. A member's log holds only their own
-  // keys' requests, which would not match the charts.
-  // It is asked for beside the overview, not after it: on a busy key each
-  // takes a while. A log that fails returns a banner, never a rejection.
+  // keys' requests, which would not match the charts. A log that fails
+  // returns a banner, never a rejection.
   const log = isAdmin(ctx)
-    ? (spec.sessions ? sessionLog : requestLog)(ctx, {
-        scope: spec.scope,
-        win,
-        hide: spec.hide || {},
-      })
+    ? (sessions ? sessionLog : requestLog)(ctx, { scope, win, hide })
     : null;
-  const res = await api.overview(ctx.orgID, win, spec.scope);
+  return { picker, onZoom, overview, log, sessions };
+}
+
+// Above the chart differs per entity; from the chart down is the same report.
+async function screen(ctx, report, spec) {
+  const { picker, onZoom, log } = report;
+  const res = await report.overview;
   const o = res.overview;
   const names = namesFrom(res);
 
@@ -481,7 +493,7 @@ async function screen(ctx, spec) {
   // The chart's failure count narrows the log below in place.
   wrap.append(
     trafficCard(o, {
-      failure: (text) => failureJump(ctx, text, spec.sessions),
+      failure: (text) => failureJump(ctx, text, report.sessions),
       none: ["Nothing recorded in this period", "Pick a longer period."],
       onZoom,
     }),

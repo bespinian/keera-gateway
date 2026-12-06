@@ -227,25 +227,26 @@ func (s *Server) requests(w http.ResponseWriter, r *http.Request, p *authn.Princ
 	}
 	names.addTo(out)
 	// Only the first page carries the counts: they do not change while paging,
-	// and they cost a second query.
-	if rq.Before == 0 {
+	// and they cost a second query. A reader that has them already, such as
+	// the panel refetching a ranked page live, says outcomes=0.
+	first := rq.Before == 0
+	if first && q.Get("outcomes") != "0" {
 		counts, err := s.st.Outcomes(r.Context(), rq)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		out["outcomes"] = counts
-
-		// The filter choices, only when asked for. An entity's own screen is
-		// already narrowed and draws no such filters.
-		if httpx.Flag(q, "facets") {
-			facets, err := s.st.RequestFilters(r.Context(), rq)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			out["filters"] = facets
+	}
+	// The filter choices, only when asked for. An entity's own screen is
+	// already narrowed and draws no such filters.
+	if first && httpx.Flag(q, "facets") {
+		facets, err := s.st.RequestFilters(r.Context(), rq)
+		if err != nil {
+			s.fail(w, err)
+			return
 		}
+		out["filters"] = facets
 	}
 	if len(rows) > 0 && rq.Sort == store.SortRecent {
 		out["next_before"] = rows[len(rows)-1].ID

@@ -26,6 +26,13 @@ function catalogue() {
 
 export async function dashboardView(ctx) {
   const { win, picker, onZoom } = chartWindow(ctx);
+  // Asked for beside the checks below when the counts the panel already holds
+  // say the dashboard shows. Otherwise it waits for them, as the guide that
+  // replaces it can come with plenty of traffic, which is costly to count.
+  const early =
+    !firstRunDue(ctx, ctx.state.setup) && !memberRunDue(ctx, ctx.state.access);
+  const overview = early ? api.overview(ctx.orgID, win) : null;
+  overview?.catch(() => {});
 
   // A dashboard of zeroes helps nobody, so the checklist replaces it at first.
   if (isAdmin(ctx)) {
@@ -53,7 +60,7 @@ export async function dashboardView(ctx) {
   }
   ctx.setTitle("Dashboard");
 
-  const res = await api.overview(ctx.orgID, win);
+  const res = await (overview || api.overview(ctx.orgID, win));
   const o = res.overview;
   const names = res.project_names || {};
 

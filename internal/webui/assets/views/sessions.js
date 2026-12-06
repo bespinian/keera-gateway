@@ -90,6 +90,9 @@ export async function sessionsView(ctx) {
     sort: rank.by,
     ...narrowed,
     facets: "1",
+    // This list draws no totals, and they cost a pass over the window on
+    // every live refresh.
+    totals: "0",
   };
   const res = await api.sessions(params);
   const rows = res.data || [];
@@ -187,6 +190,7 @@ async function namedSessionView(ctx, named) {
     limit: PAGE,
     sort: rank.by,
     ...named,
+    totals: "0",
   });
   const rows = res.data || [];
   if (rows.length === 1) {
@@ -253,7 +257,7 @@ function follow(ctx, watch, since, narrowed, update) {
 
 /** sessionLog is the session list on an entity's screen. It takes the
  *  outcome and ranking but no filters, as the screen is already narrowed. */
-export async function sessionLog(ctx, { scope = {}, win = {}, hide = {} }) {
+export async function sessionLog(ctx, { scope = {}, win = {} }) {
   const outcome = currentOutcome();
   const rank = ranking(ctx, SORT_KEY);
   const params = {
@@ -313,7 +317,7 @@ export async function sessionLog(ctx, { scope = {}, win = {}, hide = {} }) {
     return wrap;
   }
 
-  const list = sessionTable(ctx, rows, names, hide, rank);
+  const list = sessionTable(ctx, rows, names, {}, rank);
   wrap.append(
     h("div", { style: { marginTop: "12px" } }, list),
     ...[more(params, rows, names, rank, list)].filter(Boolean),
@@ -370,7 +374,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
       sortKey: (a) => a.last_status,
       cell: (a) => statusCell(a),
     },
-    !hide.model && {
+    {
       label: "Model",
       shrink: true,
       sortKey: (a) => (a.models || []).join(", ") || null,
@@ -390,7 +394,7 @@ function sessionTable(ctx, rows, names, hide, rank) {
             )
           : h("span", { class: "faint" }, "No key"),
     },
-    !hide.project && {
+    {
       label: "Project",
       shrink: true,
       sortKey: (a) => names.projects[a.project_id] || a.project_id || null,

@@ -265,6 +265,37 @@ func TestSessionsFindTheSessionAClientNamed(t *testing.T) {
 	}
 }
 
+// A reader that draws no counts can leave them out, as each costs a pass over
+// the window. The panel refreshes its lists every few seconds while live.
+func TestTheWindowsCountsCanBeLeftOut(t *testing.T) {
+	st, _ := testStore(t)
+	from, to := sessionFixture(t, st)
+	ts := sessionServer(t, st)
+	window := "org_id=org_1&from=" + from.Format(time.RFC3339) + "&to=" + to.Format(time.RFC3339)
+
+	var sessions map[string]json.RawMessage
+	if code := getJSON(t, ts, httpx.ControlPrefix+"/v1/sessions?"+window+"&totals=0&facets=1", &sessions); code != http.StatusOK {
+		t.Fatalf("the session list answered %d", code)
+	}
+	if _, ok := sessions["totals"]; ok {
+		t.Error("totals=0 still carries totals")
+	}
+	if _, ok := sessions["filters"]; !ok {
+		t.Error("totals=0 dropped the filter choices too")
+	}
+
+	var requests map[string]json.RawMessage
+	if code := getJSON(t, ts, httpx.ControlPrefix+"/v1/requests?"+window+"&outcomes=0", &requests); code != http.StatusOK {
+		t.Fatalf("the request log answered %d", code)
+	}
+	if _, ok := requests["outcomes"]; ok {
+		t.Error("outcomes=0 still carries outcomes")
+	}
+	if string(requests["data"]) == "[]" {
+		t.Error("outcomes=0 dropped the rows")
+	}
+}
+
 // The request log ranks the way the session list does, and offers the same
 // filter choices beside it.
 func TestRequestsAndSessionsRankAndNarrowAlike(t *testing.T) {

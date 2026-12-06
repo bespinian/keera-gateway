@@ -140,50 +140,57 @@ func (s *Store) Overview(ctx context.Context, orgID string, from, to time.Time,
 ) (Overview, error) {
 	src, from, to := sourceFor(from, to)
 	o := Overview{From: from, To: to, Bucket: chartBucket(from, to)}
+	q := UsageQuery{OrgID: orgID, ReportScope: sc, From: from, To: to}
+	args := append([]any{from, to, orgID}, sc.args()...)
 
-	err := s.pool.QueryRow(ctx, `
+	// Each query fills its own fields, so they can run at once.
+	queries := []func() error{
+		func() error {
+			return s.pool.QueryRow(ctx, `
 		SELECT `+src.all+`,
 		       COALESCE(sum(input_tokens), 0), COALESCE(sum(output_tokens), 0),
 		       COALESCE(sum(cost_micros), 0), COALESCE(sum(list_cost_micros), 0),
 		       `+src.refused+`, `+src.failed+`
 		FROM `+src.table+`
 		WHERE `+src.window+` AND ($3 = '' OR org_id = $3)`+sc.narrow("", 3),
-		append([]any{from, to, orgID}, sc.args()...)...,
-	).Scan(&o.Requests, &o.InputTokens, &o.OutputTokens, &o.CostMicros, &o.SubscriptionMicros,
-		&o.Refused, &o.Failed)
-	if err != nil {
-		return o, err
-	}
-	err = s.pool.QueryRow(ctx, `
+				args...,
+			).Scan(&o.Requests, &o.InputTokens, &o.OutputTokens, &o.CostMicros,
+				&o.SubscriptionMicros, &o.Refused, &o.Failed)
+		},
+		// Medians cannot be added up from usage_daily, so this one always
+		// reads the raw rows.
+		func() error {
+			return s.pool.QueryRow(ctx, `
 		SELECT COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms)
 		                      FILTER (WHERE ttft_ms > 0)), 0)::bigint,
 		       COALESCE(round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms)
 		                      FILTER (WHERE ttft_ms > 0)), 0)::bigint
 		FROM usage_events
 		WHERE ts >= $1 AND ts < $2 AND ($3 = '' OR org_id = $3)`+sc.narrow("", 3),
-		append([]any{from, to, orgID}, sc.args()...)...,
-	).Scan(&o.TTFTMedianMS, &o.TTFTP95MS)
-	if err != nil {
-		return o, err
-	}
-	if o.Series, err = s.series(ctx, src, orgID, from, to, o.Bucket, sc); err != nil {
-		return o, err
-	}
-
-	q := UsageQuery{OrgID: orgID, ReportScope: sc, From: from, To: to}
-	if o.TopProjects, err = s.topUsage(ctx, q, "project"); err != nil {
-		return o, err
-	}
-	if o.TopModels, err = s.topUsage(ctx, q, "model"); err != nil {
-		return o, err
+				args...,
+			).Scan(&o.TTFTMedianMS, &o.TTFTP95MS)
+		},
+		func() (err error) {
+			o.Series, err = s.series(ctx, src, orgID, from, to, o.Bucket, sc)
+			return err
+		},
+		func() (err error) {
+			o.TopProjects, err = s.topUsage(ctx, q, "project")
+			return err
+		},
+		func() (err error) {
+			o.TopModels, err = s.topUsage(ctx, q, "model")
+			return err
+		},
 	}
 	// Across a whole organisation the key list is long and says little.
 	if !sc.Empty() {
-		if o.TopKeys, err = s.topUsage(ctx, q, "key"); err != nil {
-			return o, err
-		}
+		queries = append(queries, func() (err error) {
+			o.TopKeys, err = s.topUsage(ctx, q, "key")
+			return err
+		})
 	}
-	return o, nil
+	return o, s.together(queries...)
 }
 
 // series is the dashboard's chart.

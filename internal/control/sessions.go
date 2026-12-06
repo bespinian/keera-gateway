@@ -88,7 +88,8 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request, p *authn.Princ
 		s.fail(w, err)
 		return
 	}
-	asCSV := r.URL.Query().Get("format") == "csv"
+	v := r.URL.Query()
+	asCSV := v.Get("format") == "csv"
 	if asCSV {
 		q.Before, q.Limit = 0, csvExportRows
 	}
@@ -109,24 +110,26 @@ func (s *Server) sessions(w http.ResponseWriter, r *http.Request, p *authn.Princ
 	}
 	names.addTo(out)
 	// Only the first page carries the totals: they do not change while
-	// paging, and they cost a second pass over the window.
-	if q.Before == 0 {
+	// paging, and they cost a second pass over the window. A reader that
+	// draws none, such as the panel's session list refreshing live, says
+	// totals=0 so that pass is not run every few seconds.
+	first := q.Before == 0
+	if first && v.Get("totals") != "0" {
 		totals, err := s.st.AgentSessionSummary(r.Context(), q)
 		if err != nil {
 			s.fail(w, err)
 			return
 		}
 		out["totals"] = totals
-
-		// The filter choices, only when asked for, as on the request log.
-		if httpx.Flag(r.URL.Query(), "facets") {
-			facets, err := s.st.AgentSessionFilters(r.Context(), q)
-			if err != nil {
-				s.fail(w, err)
-				return
-			}
-			out["filters"] = facets
+	}
+	// The filter choices, only when asked for, as on the request log.
+	if first && httpx.Flag(v, "facets") {
+		facets, err := s.st.AgentSessionFilters(r.Context(), q)
+		if err != nil {
+			s.fail(w, err)
+			return
 		}
+		out["filters"] = facets
 	}
 	if len(rows) > 0 && q.Sort == store.SortRecent {
 		out["next_before"] = rows[len(rows)-1].ID

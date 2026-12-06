@@ -1103,8 +1103,17 @@ function clientNode(scene, key) {
   return node;
 }
 
-/** refresh reloads the report every half minute, for what the stream cannot
- *  update: medians, new models, and traffic leaving the window. */
+/** refreshEvery is how often the map rereads its window: every half minute
+ *  for a day, every few minutes for a week, every quarter hour for a month.
+ *  Each read covers every request in the window, and over a long window the
+ *  medians barely move in between. The stream keeps the counts live. */
+export function refreshEvery(since) {
+  const hours = parseFloat(since) || 24;
+  return Math.min(Math.max(hours * 1250, 30e3), 15 * 60e3);
+}
+
+/** refresh rereads the report for what the stream cannot update: medians,
+ *  new models, and traffic leaving the window. */
 function refresh(ctx, { since, scene, painter }) {
   const timer = setInterval(async () => {
     if (document.hidden) return;
@@ -1124,7 +1133,7 @@ function refresh(ctx, { since, scene, painter }) {
     } catch {
       // Stale numbers are fine; the stream shows if the control plane is down.
     }
-  }, 30000);
+  }, refreshEvery(since));
   ctx.onTeardown(() => clearInterval(timer));
 }
 

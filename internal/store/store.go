@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -72,6 +73,9 @@ type Store struct {
 	pool *pgxpool.Pool
 	// referenceSlots bounds the LockReferences held at once.
 	referenceSlots chan struct{}
+	// reportSlots bounds the extra connections reports take to run their
+	// queries at once. See together.
+	reportSlots chan struct{}
 }
 
 // Open connects to Postgres and verifies the connection.
@@ -102,7 +106,36 @@ func Open(ctx context.Context, dsn string, maxConns int32) (*Store, error) {
 	return &Store{
 		pool:           pool,
 		referenceSlots: make(chan struct{}, max(1, pool.Config().MaxConns/2)),
+		reportSlots:    make(chan struct{}, max(1, pool.Config().MaxConns/4)),
 	}, nil
+}
+
+// together runs the queries of one report at once where it can, and returns
+// their errors.
+//
+// A report holds one connection, as it would running them in turn. The extra
+// ones come from reportSlots, a quarter of the pool shared by every report, so
+// a few dashboards cannot starve the gateway's writes. Without a free slot a
+// query runs in turn, so a busy pool is no worse off than before.
+func (s *Store) together(queries ...func() error) error {
+	errs := make([]error, len(queries))
+	var wg sync.WaitGroup
+	for i := 1; i < len(queries); i++ {
+		select {
+		case s.reportSlots <- struct{}{}:
+			wg.Go(func() {
+				defer func() { <-s.reportSlots }()
+				errs[i] = queries[i]()
+			})
+		default:
+			errs[i] = queries[i]()
+		}
+	}
+	if len(queries) > 0 {
+		errs[0] = queries[0]()
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 func (s *Store) Close() { s.pool.Close() }
