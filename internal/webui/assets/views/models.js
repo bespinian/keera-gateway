@@ -24,8 +24,6 @@ import {
   releaseDay,
   readRow,
   go,
-  currentRange,
-  rangePicker,
   isAdmin,
   plural,
   field,
@@ -83,21 +81,20 @@ function canAddModel(ctx) {
 }
 
 export async function modelsView(ctx) {
-  const since = currentRange();
-  const res = await api.models(ctx.orgID, { stats: true, since });
-  const models = res.data || [];
-  const stats = res.stats || {};
   const canAdd = canAddModel(ctx);
   // The hosted endpoints only fill in a form, so the screen works without
   // them.
-  const providers = canAdd ? await presets() : [];
+  const [res, providers] = await Promise.all([
+    api.models(ctx.orgID),
+    canAdd ? presets() : [],
+  ]);
+  const models = res.data || [];
   ctx.setSubtitle(`${models.length} ${plural(models.length, "model")}`);
 
   // Models are added from the catalogue, which also offers self-hosted.
   const head = listHead(
     null,
     [
-      rangePicker(ctx, { since }),
       !canAdd
         ? h(
             "a",
@@ -170,14 +167,6 @@ export async function modelsView(ctx) {
         shrink: true,
         sortKey: kindOf,
         cell: kindCell,
-      },
-      {
-        // Same median and window as the model's own screen.
-        label: "First token",
-        num: true,
-        shrink: true,
-        sortKey: (m) => stats[m.alias]?.ttft_median_ms || null,
-        cell: (m) => ttftCell(stats[m.alias]),
       },
       {
         label: "Price CHF / MTok",
@@ -637,16 +626,6 @@ export function servesCell(m) {
         h("span", { class: "mono muted" }, ` - ${m.backend_model}`),
       )
     : h("span", { class: "mono" }, m.backend_model);
-}
-
-function ttftCell(st) {
-  if (!st?.ttft_median_ms) return dash();
-  return h(
-    "div",
-    { class: "stack nowrap" },
-    h("span", {}, ms(st.ttft_median_ms)),
-    h("span", { class: "faint small" }, `p95 ${ms(st.ttft_p95_ms)}`),
-  );
 }
 
 export async function openModel(ctx, m) {

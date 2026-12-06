@@ -276,11 +276,7 @@ export const api = {
   connect: () => get("/v1/connect"),
   renderConnect: (models) => request("POST", "/v1/connect/render", { models }),
 
-  // `stats` adds how fast each model answered in the window.
-  models: (orgID, { stats, since } = {}) =>
-    get(
-      "/v1/models" + query({ org_id: orgID, stats: stats ? "1" : "", since }),
-    ),
+  models: (orgID) => get("/v1/models" + query({ org_id: orgID })),
   providers: () => get("/v1/providers"),
   putModel: (orgID, alias, model) =>
     request("PUT", inOrg(orgID, "models", alias), model),
