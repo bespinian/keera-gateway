@@ -313,6 +313,76 @@ func TestASessionStraddlingTheWindowIsReportedWhole(t *testing.T) {
 	}
 }
 
+// The newest sessions are read from the last hours first. Page by page, they
+// must be the ones the whole window gives.
+func TestTheNewestSessionsArePagedAsTheWholeWindowGivesThem(t *testing.T) {
+	st, ctx := db(t)
+	f := newFixture(t, st, ctx)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	// A long task, one call every twenty minutes for six hours: it started
+	// long before the first span read, and is still going.
+	var events []Event
+	for i := range 19 {
+		events = append(events, Event{
+			TS:    now.Add(-6*time.Hour + time.Duration(i)*20*time.Minute),
+			OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-code",
+			SessionKey: DerivedSessionKey("llllllllllllllll"), Status: 200, CostMicros: 10,
+		})
+	}
+	// Ten short tasks, one every half hour.
+	for i := range 10 {
+		events = append(events, Event{
+			TS:    now.Add(-15*time.Minute - time.Duration(i)*30*time.Minute),
+			OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-code",
+			SessionKey: DerivedSessionKey(strings.Repeat(string(rune('a'+i)), 16)),
+			Status:     200, CostMicros: 1,
+		})
+	}
+	// In time order, as the gateway writes them: paging relies on ids
+	// following time.
+	slices.SortFunc(events, func(a, b Event) int { return a.TS.Compare(b.TS) })
+	if err := st.WriteEvents(ctx, events); err != nil {
+		t.Fatalf("WriteEvents: %v", err)
+	}
+
+	q := AgentSessionQuery{
+		Gap: DefaultSessionGap, OrgID: f.orgID, From: now.Add(-24 * time.Hour), To: now.Add(time.Minute),
+	}
+	whole, err := st.AgentSessions(ctx, q)
+	if err != nil {
+		t.Fatalf("AgentSessions: %v", err)
+	}
+	if len(whole) != 11 {
+		t.Fatalf("%d sessions, want 11", len(whole))
+	}
+
+	var paged []AgentSession
+	q.Limit = 3
+	for {
+		page, err := st.AgentSessions(ctx, q)
+		if err != nil {
+			t.Fatalf("AgentSessions: %v", err)
+		}
+		paged = append(paged, page...)
+		if len(page) < q.Limit {
+			break
+		}
+		q.Before = page[len(page)-1].ID
+	}
+	same := slices.EqualFunc(whole, paged, func(a, b AgentSession) bool {
+		return a.ID == b.ID && a.Requests == b.Requests && a.StartedAt.Equal(b.StartedAt)
+	})
+	if !same {
+		t.Fatalf("paged sessions differ from the whole window's:\n got %+v\nwant %+v", paged, whole)
+	}
+	long := paged[len(paged)-1]
+	if long.Requests != 19 || long.CostMicros != 190 {
+		t.Errorf("the long task = %d calls costing %d, want all 19 costing 190",
+			long.Requests, long.CostMicros)
+	}
+}
+
 // Sessions rank by cost, tokens, requests and duration.
 func TestSessionsRankByWhatMakesOneWorthOpening(t *testing.T) {
 	st, ctx := db(t)

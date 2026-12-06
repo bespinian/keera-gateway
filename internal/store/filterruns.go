@@ -4,6 +4,8 @@ import (
 	"context"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/bespinian/keera-gateway/internal/policy"
 )
 
@@ -64,26 +66,92 @@ type FilterStat struct {
 	FirstRunAt *time.Time `json:"first_run_at,omitempty"`
 }
 
-// filterStatColumns is the select list for one filter's totals and the list,
-// so the two are always computed the same way.
-var filterStatColumns = `count(*),
+// filterStatColumns adds up filter_runs into a FilterStat, all but its
+// latencies. The rows are grouped by latency too, and filterTally adds them
+// up, so the list and one filter's screen are computed the same way.
+var filterStatColumns = `latency_ms, count(*),
 	` + countOf("outcome", FilterPass) + `,
 	` + countOf("outcome", FilterRewrite) + `,
 	` + countOf("outcome", FilterRefuse) + `,
 	` + countOf("outcome", FilterError) + `,
 	count(*) FILTER (WHERE shadow),
-	COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY latency_ms)), 0)::bigint,
-	COALESCE(round(percentile_cont(0.95) WITHIN GROUP (ORDER BY latency_ms)), 0)::bigint,
 	COALESCE(sum(cost_micros), 0), COALESCE(sum(segments), 0), COALESCE(sum(changed), 0),
 	min(ts), max(ts)`
 
-// filterStatTargets points at the fields filterStatColumns fills, in its order.
-func filterStatTargets(s *FilterStat) []any {
-	return []any{
-		&s.Runs, &s.Passed, &s.Rewrote, &s.Refused, &s.Errored, &s.Shadowed,
-		&s.LatencyMedianMS, &s.LatencyP95MS, &s.CostMicros, &s.Segments, &s.Changed,
-		&s.FirstRunAt, &s.LastRunAt,
+// filterTally adds up rows of filterStatColumns into one filter's FilterStat.
+type filterTally struct {
+	FilterStat
+	latency valueCounts
+}
+
+func (t *filterTally) add(st FilterStat, latencyMS int64) {
+	t.Runs += st.Runs
+	t.Passed += st.Passed
+	t.Rewrote += st.Rewrote
+	t.Refused += st.Refused
+	t.Errored += st.Errored
+	t.Shadowed += st.Shadowed
+	t.CostMicros += st.CostMicros
+	t.Segments += st.Segments
+	t.Changed += st.Changed
+	if t.FirstRunAt == nil || st.FirstRunAt.Before(*t.FirstRunAt) {
+		t.FirstRunAt = st.FirstRunAt
 	}
+	if t.LastRunAt == nil || st.LastRunAt.After(*t.LastRunAt) {
+		t.LastRunAt = st.LastRunAt
+	}
+	if t.latency == nil {
+		t.latency = valueCounts{}
+	}
+	t.latency.add(latencyMS, st.Runs)
+}
+
+func (t *filterTally) stat() FilterStat {
+	st := t.FilterStat
+	st.LatencyMedianMS = t.latency.percentile(0.5)
+	st.LatencyP95MS = t.latency.percentile(0.95)
+	return st
+}
+
+// filterStats reads the runs of the filters that match where inside a
+// window, keyed by alias. where follows from, to and the organisation, as $4
+// on. A filter with no runs is absent.
+func (s *Store) filterStats(ctx context.Context, orgID string, from, to time.Time,
+	where string, args ...any,
+) (map[string]FilterStat, error) {
+	rows, err := s.pool.Query(ctx, `SELECT filter, `+filterStatColumns+`
+		FROM filter_runs
+		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND `+where+`
+		GROUP BY filter, latency_ms`, append([]any{from, to, orgID}, args...)...)
+	if err != nil {
+		return nil, err
+	}
+	tallies := map[string]*filterTally{}
+	var (
+		st      FilterStat
+		latency int64
+	)
+	_, err = pgx.ForEachRow(rows, []any{
+		&st.Filter, &latency, &st.Runs, &st.Passed, &st.Rewrote, &st.Refused,
+		&st.Errored, &st.Shadowed, &st.CostMicros, &st.Segments, &st.Changed,
+		&st.FirstRunAt, &st.LastRunAt,
+	}, func() error {
+		t := tallies[st.Filter]
+		if t == nil {
+			t = &filterTally{FilterStat: FilterStat{Filter: st.Filter}}
+			tallies[st.Filter] = t
+		}
+		t.add(st, latency)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]FilterStat, len(tallies))
+	for alias, t := range tallies {
+		out[alias] = t.stat()
+	}
+	return out, nil
 }
 
 // FilterStats summarises how each of aliases ran inside a window, keyed by
@@ -92,24 +160,7 @@ func filterStatTargets(s *FilterStat) []any {
 func (s *Store) FilterStats(ctx context.Context, orgID string, aliases []string,
 	from, to time.Time,
 ) (map[string]FilterStat, error) {
-	stats, err := queryAll(ctx, s.pool, scanFilterStat, `SELECT filter, `+filterStatColumns+`
-		FROM filter_runs
-		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND filter = ANY($4)
-		GROUP BY filter`, from, to, orgID, aliases)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]FilterStat, len(stats))
-	for _, st := range stats {
-		out[st.Filter] = st
-	}
-	return out, nil
-}
-
-func scanFilterStat(r row) (FilterStat, error) {
-	var st FilterStat
-	err := r.Scan(append([]any{&st.Filter}, filterStatTargets(&st)...)...)
-	return st, err
+	return s.filterStats(ctx, orgID, from, to, "filter = ANY($4)", aliases)
 }
 
 // FilterPoint is one bucket of a filter's chart. Refusals and errors are
@@ -159,12 +210,12 @@ func (s *Store) FilterReportFor(ctx context.Context, orgID, alias string,
 		Filter: alias,
 	}
 
-	err := s.pool.QueryRow(ctx, `SELECT `+filterStatColumns+`
-		FROM filter_runs
-		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND filter = $4`,
-		from, to, orgID, alias).Scan(filterStatTargets(&rep.FilterStat)...)
+	stats, err := s.filterStats(ctx, orgID, from, to, "filter = $4", alias)
 	if err != nil {
 		return rep, err
+	}
+	if st, ok := stats[alias]; ok {
+		rep.FilterStat = st
 	}
 	if rep.Series, err = s.filterSeries(ctx, orgID, alias, from, to, bucket); err != nil {
 		return rep, err

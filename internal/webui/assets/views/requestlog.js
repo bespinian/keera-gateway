@@ -101,8 +101,22 @@ export async function requestLog(
     ...narrowed,
     ...scope,
     request_id: searchedID,
-    facets: filters ? "1" : "",
   };
+
+  // The filter choices count the whole window, which takes a while on a busy
+  // organisation, so the log is drawn without waiting for them. Their call
+  // lists one request too, newest first, which is the cheapest list.
+  const counted = filters
+    ? api.requests({
+        ...params,
+        sort: "",
+        limit: 1,
+        outcomes: "0",
+        facets: "1",
+      })
+    : null;
+  // Without counts the filters still work, so a failure is not reported.
+  counted?.catch(() => {});
 
   let res;
   try {
@@ -124,8 +138,11 @@ export async function requestLog(
     refused: 0,
     interrupted: 0,
   };
-  const facets = res.filters || {};
   const names = namesFrom(res);
+  const facets = counted?.then((more) => {
+    addNames(names, more);
+    return more.filters || {};
+  });
   if (filters && open) {
     const q = rows.find(
       (r) => r.request_id === open || r.client_request_id === open,
@@ -259,11 +276,7 @@ export async function requestLog(
     // row ranks.
     const rerank = throttled(async () => {
       // The stream keeps the counts, so they are not counted again.
-      const next = await api.requests({
-        ...params,
-        facets: "",
-        outcomes: "0",
-      });
+      const next = await api.requests({ ...params, outcomes: "0" });
       addNames(names, next);
       rows.splice(0, rows.length, ...(next.data || []));
       log.redraw();

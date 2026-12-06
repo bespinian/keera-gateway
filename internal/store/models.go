@@ -137,13 +137,32 @@ type ModelStat struct {
 func (s *Store) ModelStats(ctx context.Context, orgID string, from, to time.Time) (
 	map[string]ModelStat, error,
 ) {
-	return queryMap(ctx, s.pool, func(st *ModelStat) []any {
-		return []any{&st.TTFTMedianMS, &st.TTFTP95MS}
-	}, `
-		SELECT alias,
-		       round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms))::bigint,
-		       round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms))::bigint
+	rows, err := s.pool.Query(ctx, `
+		SELECT alias, ttft_ms, count(*)
 		FROM usage_events
 		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND ttft_ms > 0
-		GROUP BY alias`, from, to, orgID)
+		GROUP BY alias, ttft_ms`, from, to, orgID)
+	if err != nil {
+		return nil, err
+	}
+	ttft := map[string]valueCounts{}
+	var (
+		alias string
+		v, n  int64
+	)
+	_, err = pgx.ForEachRow(rows, []any{&alias, &v, &n}, func() error {
+		if ttft[alias] == nil {
+			ttft[alias] = valueCounts{}
+		}
+		ttft[alias].add(v, n)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]ModelStat, len(ttft))
+	for alias, c := range ttft {
+		out[alias] = ModelStat{TTFTMedianMS: c.percentile(0.5), TTFTP95MS: c.percentile(0.95)}
+	}
+	return out, nil
 }

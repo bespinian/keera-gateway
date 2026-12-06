@@ -266,18 +266,6 @@ type FacetCount struct {
 	Count int64  `json:"count"`
 }
 
-// holderFacets counts table's rows by key, project and person, for a facet
-// query to append to its own branches.
-func holderFacets(table string) string {
-	return `
-		UNION ALL
-		SELECT 'key', key_id, count(*) FROM ` + table + ` WHERE key_id <> '' GROUP BY key_id
-		UNION ALL
-		SELECT 'project', project_id, count(*) FROM ` + table + ` WHERE project_id <> '' GROUP BY project_id
-		UNION ALL
-		SELECT 'user', user_id, count(*) FROM ` + table + ` WHERE user_id <> '' GROUP BY user_id`
-}
-
 // facets runs a facet query. Every facet starts empty rather than null.
 func (s *Store) facets(ctx context.Context, sql string, args ...any) (RequestFacets, error) {
 	f := RequestFacets{
@@ -332,23 +320,29 @@ func (f *RequestFacets) add(facet string, c FacetCount) {
 // RequestFilters counts the window by model, key, project, person and status.
 // It reads only q's tenant, holder, outcome and time bounds, so the screen
 // still offers other values after one is picked.
+//
+// Every count comes from one pass over the window, as grouping sets. The
+// value is the one column of its set that is not null.
 func (s *Store) RequestFilters(ctx context.Context, q RequestQuery) (RequestFacets, error) {
 	return s.facets(ctx, `
-		WITH matching AS (
-		    SELECT alias, COALESCE(key_id, '') AS key_id,
-		           COALESCE(project_id, '') AS project_id, COALESCE(user_id, '') AS user_id,
-		           status
-		    FROM usage_events
-		    WHERE `+outcomeClause(q.Outcome)+`
-		      AND ($1 = '' OR org_id = $1)
-		      AND ($2::timestamptz IS NULL OR ts >= $2)
-		      AND ($3::timestamptz IS NULL OR ts < $3)
-		      AND ($4 = '' OR user_id = $4)
-		)
-		SELECT 'model' AS facet, alias AS value, count(*) FROM matching
-		    WHERE alias <> '' GROUP BY alias`+holderFacets("matching")+`
-		UNION ALL
-		SELECT 'status', status::text, count(*) FROM matching GROUP BY status
+		SELECT CASE WHEN grouping(alias) = 0 THEN 'model'
+		            WHEN grouping(key_id) = 0 THEN 'key'
+		            WHEN grouping(project_id) = 0 THEN 'project'
+		            WHEN grouping(user_id) = 0 THEN 'user'
+		            ELSE 'status' END AS facet,
+		       COALESCE(alias, key_id, project_id, user_id, status::text) AS value,
+		       count(*)
+		FROM (SELECT alias, COALESCE(key_id, '') AS key_id,
+		             COALESCE(project_id, '') AS project_id,
+		             COALESCE(user_id, '') AS user_id, status
+		      FROM usage_events
+		      WHERE `+outcomeClause(q.Outcome)+`
+		        AND ($1 = '' OR org_id = $1)
+		        AND ($2::timestamptz IS NULL OR ts >= $2)
+		        AND ($3::timestamptz IS NULL OR ts < $3)
+		        AND ($4 = '' OR user_id = $4)) AS matching
+		GROUP BY GROUPING SETS ((alias), (key_id), (project_id), (user_id), (status))
+		HAVING COALESCE(alias, key_id, project_id, user_id, status::text) <> ''
 		ORDER BY facet, 3 DESC, value`,
 		q.OrgID, nullableTime(q.From), nullableTime(q.To), q.Holder)
 }

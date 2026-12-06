@@ -1,8 +1,14 @@
 package store
 
 import (
+	"cmp"
 	"context"
+	"maps"
+	"slices"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 // The topology map shows which clients connect to which models. It comes from
@@ -23,21 +29,66 @@ type Cell struct {
 	TTFTMedianMS int64 `json:"ttft_median_ms"`
 }
 
-// cellColumns aggregates usage_events into a Cell. cellTargets scans the same
-// columns in the same order.
-var cellColumns = `count(*),
+// cellSums adds up usage_events into a Cell, all but its median.
+var cellSums = `count(*),
 	COALESCE(sum(input_tokens), 0), COALESCE(sum(output_tokens), 0),
 	COALESCE(sum(cost_micros), 0),
 	` + countOutcome(OutcomeRefused) + `,
-	` + countOutcome(OutcomeFailed) + `,
+	` + countOutcome(OutcomeFailed)
+
+// cellColumns aggregates usage_events into a Cell. cellTargets scans the same
+// columns in the same order.
+var cellColumns = cellSums + `,
 	COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms)
 	               FILTER (WHERE ttft_ms > 0)), 0)::bigint`
 
 func cellTargets(c *Cell) []any {
+	return append(sumTargets(c), &c.TTFTMedianMS)
+}
+
+// sumTargets scans the columns of cellSums.
+func sumTargets(c *Cell) []any {
 	return []any{
 		&c.Requests, &c.InputTokens, &c.OutputTokens, &c.CostMicros,
-		&c.Refused, &c.Failed, &c.TTFTMedianMS,
+		&c.Refused, &c.Failed,
 	}
+}
+
+// cellTally adds up the rows of cellSums, each for one time to first token,
+// into a Cell with its median.
+type cellTally struct {
+	Cell
+	ttft valueCounts
+}
+
+func (t *cellTally) add(c Cell, ttftMS int64) {
+	t.Requests += c.Requests
+	t.InputTokens += c.InputTokens
+	t.OutputTokens += c.OutputTokens
+	t.CostMicros += c.CostMicros
+	t.Refused += c.Refused
+	t.Failed += c.Failed
+	// A request with no first token, such as a refused one, has no wait.
+	if ttftMS > 0 {
+		if t.ttft == nil {
+			t.ttft = valueCounts{}
+		}
+		t.ttft.add(ttftMS, c.Requests)
+	}
+}
+
+// tallyOf is m's tally for k, added if there is none.
+func tallyOf[K comparable](m map[K]*cellTally, k K) *cellTally {
+	if m[k] == nil {
+		m[k] = &cellTally{}
+	}
+	return m[k]
+}
+
+func (t *cellTally) cell() Cell {
+	c := t.Cell
+	c.TTFTMedianMS = t.ttft.percentile(0.5)
+	return c
 }
 
 // Flow is the traffic between one client and one model: an edge of the map.
@@ -59,49 +110,57 @@ type FlowReport struct {
 // Flows aggregates one organisation's window for the map: the total, per
 // client, per model and per pair. A holder keeps it to that person's keys.
 //
-// GROUPING SETS does it in one pass. The database computes the coarser rows,
-// because medians cannot be added up.
+// One pass counts each pair by time to first token. The coarser cells are
+// added up from those, medians included, as the counts add up.
 func (s *Store) Flows(ctx context.Context, orgID, holder string, from, to time.Time) (FlowReport, error) {
 	rep := FlowReport{
 		Clients: map[string]Cell{},
 		Models:  map[string]Cell{},
 		Flows:   []Flow{},
 	}
-	// grouping() is 1 for a column the row aggregates over. It tells "every
-	// client" from "the client with no name", which are both empty.
 	rows, err := s.pool.Query(ctx, `
-		SELECT COALESCE(client, ''), COALESCE(alias, ''),
-		       grouping(client), grouping(alias), `+cellColumns+`
+		SELECT COALESCE(client, ''), COALESCE(alias, ''), ttft_ms, `+cellSums+`
 		FROM usage_events
 		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND ($4 = '' OR user_id = $4)
-		GROUP BY GROUPING SETS ((client, alias), (client), (alias), ())`,
+		GROUP BY 1, 2, 3`,
 		from, to, orgID, holder)
 	if err != nil {
 		return rep, err
 	}
-	defer rows.Close()
-
-	for rows.Next() {
-		var (
-			f                   Flow
-			anyClient, anyAlias int
-		)
-		if err := rows.Scan(append([]any{&f.Client, &f.Alias, &anyClient, &anyAlias},
-			cellTargets(&f.Cell)...)...); err != nil {
-			return rep, err
-		}
-		switch {
-		case anyClient == 1 && anyAlias == 1:
-			rep.Total = f.Cell
-		case anyClient == 1:
-			rep.Models[f.Alias] = f.Cell
-		case anyAlias == 1:
-			rep.Clients[f.Client] = f.Cell
-		default:
-			rep.Flows = append(rep.Flows, f)
-		}
+	var (
+		total   cellTally
+		clients = map[string]*cellTally{}
+		models  = map[string]*cellTally{}
+		pairs   = map[[2]string]*cellTally{}
+		client  string
+		alias   string
+		ttft    int64
+		c       Cell
+	)
+	_, err = pgx.ForEachRow(rows, append([]any{&client, &alias, &ttft}, sumTargets(&c)...),
+		func() error {
+			total.add(c, ttft)
+			tallyOf(clients, client).add(c, ttft)
+			tallyOf(models, alias).add(c, ttft)
+			tallyOf(pairs, [2]string{client, alias}).add(c, ttft)
+			return nil
+		})
+	if err != nil {
+		return rep, err
 	}
-	return rep, rows.Err()
+	rep.Total = total.cell()
+	for k, t := range clients {
+		rep.Clients[k] = t.cell()
+	}
+	for k, t := range models {
+		rep.Models[k] = t.cell()
+	}
+	for _, pair := range slices.SortedFunc(maps.Keys(pairs), func(a, b [2]string) int {
+		return cmp.Or(strings.Compare(a[0], b[0]), strings.Compare(a[1], b[1]))
+	}) {
+		rep.Flows = append(rep.Flows, Flow{Client: pair[0], Alias: pair[1], Cell: pairs[pair].cell()})
+	}
+	return rep, nil
 }
 
 // lastMinuteLookback is how far back LastMinute looks for requests that

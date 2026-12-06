@@ -160,15 +160,15 @@ func (s *Store) Overview(ctx context.Context, orgID string, from, to time.Time,
 		// Medians cannot be added up from usage_daily, so this one always
 		// reads the raw rows.
 		func() error {
-			return s.pool.QueryRow(ctx, `
-		SELECT COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY ttft_ms)
-		                      FILTER (WHERE ttft_ms > 0)), 0)::bigint,
-		       COALESCE(round(percentile_cont(0.95) WITHIN GROUP (ORDER BY ttft_ms)
-		                      FILTER (WHERE ttft_ms > 0)), 0)::bigint
+			ttft, err := s.valueCountsOf(ctx, `
+		SELECT ttft_ms, count(*)
 		FROM usage_events
-		WHERE ts >= $1 AND ts < $2 AND ($3 = '' OR org_id = $3)`+sc.narrow("", 3),
-				args...,
-			).Scan(&o.TTFTMedianMS, &o.TTFTP95MS)
+		WHERE ts >= $1 AND ts < $2 AND ttft_ms > 0
+		  AND ($3 = '' OR org_id = $3)`+sc.narrow("", 3)+`
+		GROUP BY ttft_ms`,
+				args...)
+			o.TTFTMedianMS, o.TTFTP95MS = ttft.percentile(0.5), ttft.percentile(0.95)
+			return err
 		},
 		func() (err error) {
 			o.Series, err = s.series(ctx, src, orgID, from, to, o.Bucket, sc)

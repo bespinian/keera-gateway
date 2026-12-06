@@ -89,14 +89,23 @@ export async function sessionsView(ctx) {
     limit: PAGE,
     sort: rank.by,
     ...narrowed,
-    facets: "1",
     // This list draws no totals, and they cost a pass over the window on
     // every live refresh.
     totals: "0",
   };
+  // The filter choices count the whole window, which takes seconds on a busy
+  // organisation, so the list is drawn without waiting for them. Their call
+  // lists one session too, newest first, which is the cheapest list.
+  const counted = api.sessions({ ...params, sort: "", limit: 1, facets: "1" });
+  // Without counts the filters still work, so a failure is not reported.
+  counted.catch(() => {});
   const res = await api.sessions(params);
   const rows = res.data || [];
   const names = namesFrom(res);
+  const facets = counted.then((more) => {
+    addNames(names, more);
+    return more.filters || {};
+  });
   const anyNarrowed = Object.values(narrowed).some(Boolean);
 
   const watch = liveControl({
@@ -120,7 +129,7 @@ export async function sessionsView(ctx) {
       rangePicker(ctx, { since }),
       sessionsCSV(params),
     ]),
-    narrowRow(ctx, narrowed, res.filters || {}, names),
+    narrowRow(ctx, narrowed, facets, names),
   );
 
   if (!rows.length) {
@@ -143,7 +152,7 @@ export async function sessionsView(ctx) {
     // No table yet, so the first session redraws the screen. A request
     // outside any session, such as an embedding, does not.
     follow(ctx, watch, since, narrowed, async () => {
-      const next = await api.sessions({ ...params, facets: "" });
+      const next = await api.sessions(params);
       if ((next.data || []).length) ctx.reload();
     });
     return wrap;
@@ -158,7 +167,7 @@ export async function sessionsView(ctx) {
     // As many sessions as are shown, so loaded pages stay.
     const limit =
       rank.by === "" ? Math.min(Math.max(rows.length, PAGE), MAX_ROWS) : PAGE;
-    const next = await api.sessions({ ...params, limit, facets: "" });
+    const next = await api.sessions({ ...params, limit });
     addNames(names, next);
     rows.splice(0, rows.length, ...(next.data || []));
     list.redraw();

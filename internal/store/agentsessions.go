@@ -185,9 +185,9 @@ func (q *AgentSessionQuery) setDefaults() {
 	}
 }
 
-// sessionCTE cuts the usage rows into sessions. `ev` adds each row's idle gap,
-// `runs` numbers the sessions by counting gaps, and `grouped` makes one row per
-// session.
+// sessionCTE cuts the usage rows into sessions. `ev` marks the rows that start
+// and end a session, `runs` numbers the sessions by counting starts, and
+// `grouped` makes one row per session.
 //
 // The window starts one gap early, and sessions that ended in that margin are
 // dropped in the HAVING, so a task already running when the window opened is
@@ -196,18 +196,26 @@ func (q *AgentSessionQuery) setDefaults() {
 //
 // Rows are ordered by (ts, id), so ties always cut the same way.
 //
-// `ev` names only the columns `grouped` reads. Every row of the window goes
-// through two sorts, and wide columns such as spans would spill them to disk.
+// Every row of the window is sorted once, so that sort decides the cost:
+//   - `ev` names only the columns `grouped` reads, and keeps of the error only
+//     whether there is one. Wide columns would spill the sort to disk.
+//   - The session key sorts in the C collation, by bytes. It is a hash, so
+//     the order does not matter, and a language's rules are much slower.
+//   - Gaps are compared as intervals. As seconds they are numerics, which
+//     are slow.
+//   - The first and last rows are marked in `ev`. Aggregates ordered by time
+//     would sort every session's rows again.
 //
 // It takes $1..$9: org, from, to, gap seconds, key, project, user, key id and
 // alias. matched takes $10 and $11. Later parameters start at $12.
 var sessionCTE = `
 	WITH ev AS (
-	    SELECT id, ts, session_key, latency_ms, status, error, alias,
+	    SELECT id, ts, session_key COLLATE "C" AS session_key, latency_ms, status,
+	           CASE WHEN error IS NOT NULL THEN '' END AS error, alias,
 	           input_tokens, output_tokens, cost_micros, ttft_ms,
 	           project_id, user_id, key_id,
-	           EXTRACT(EPOCH FROM (ts - lag(ts)
-	               OVER (PARTITION BY session_key ORDER BY ts, id))) AS gap
+	           (ts - lag(ts) OVER w > make_interval(secs => $4)) IS NOT FALSE AS starts,
+	           (lead(ts) OVER w - ts > make_interval(secs => $4)) IS NOT FALSE AS ends
 	    FROM usage_events
 	    WHERE session_key IS NOT NULL
 	      AND ($1 = '' OR org_id = $1)
@@ -218,16 +226,18 @@ var sessionCTE = `
 	      AND ($6 = '' OR project_id = $6)
 	      AND ($7 = '' OR user_id = $7)
 	      AND ($8 = '' OR key_id = $8)
+	    WINDOW w AS (PARTITION BY session_key COLLATE "C" ORDER BY ts, id)
 	),
 	runs AS (
-	    SELECT *, count(*) FILTER (WHERE gap IS NULL OR gap > $4)
+	    SELECT *, count(*) FILTER (WHERE starts)
 	                OVER (PARTITION BY session_key ORDER BY ts, id
 	                      ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS run
 	    FROM ev
 	),
 	grouped AS (
 	    SELECT session_key,
-	           (array_agg(id ORDER BY ts, id))[1] AS id,
+	           max(id) FILTER (WHERE starts) AS id,
+	           max(id) FILTER (WHERE ends) AS last_id,
 	           min(ts) AS started_at,
 	           max(ts + latency_ms * interval '1 millisecond') AS ended_at,
 	           count(*) AS requests,
@@ -245,8 +255,7 @@ var sessionCTE = `
 	           COALESCE(max(project_id), '') AS project_id,
 	           COALESCE(max(user_id), '') AS user_id,
 	           COALESCE(max(key_id), '') AS key_id,
-	           (array_agg(status ORDER BY ts DESC, id DESC))[1] AS last_status,
-	           (array_agg(COALESCE(error, '') ORDER BY ts DESC, id DESC))[1] AS last_error
+	           max(status) FILTER (WHERE ends) AS last_status
 	    FROM runs
 	    GROUP BY session_key, run
 	    HAVING ($2::timestamptz IS NULL OR max(ts) >= $2)
@@ -266,14 +275,20 @@ var sessionOutcomes = map[Outcome]string{
 }
 
 // matched is the sessions of q's outcome and status, as one more CTE after
-// sessionCTE.
+// sessionCTE. Read it once: a CTE read twice is kept whole, which costs as
+// much as cutting the sessions.
 func (q AgentSessionQuery) matched() string {
+	return `,
+	matched AS (SELECT * FROM grouped WHERE ` + q.matches() + `)`
+}
+
+// matches is the condition on a session of q's outcome and status.
+func (q AgentSessionQuery) matches() string {
 	cond, ok := sessionOutcomes[q.Outcome]
 	if !ok {
 		cond = sessionOutcomes[OutcomeAny]
 	}
-	return `,
-	matched AS (SELECT * FROM grouped WHERE ` + cond + `
+	return `(` + cond + `
 	    AND ($10 = 0 OR last_status = $10)
 	    AND ($11 = 0 OR last_status / 100 = $11))`
 }
@@ -304,18 +319,68 @@ func scanAgentSession(r row) (AgentSession, error) {
 	return a, nil
 }
 
+// recentSpan is how far back AgentSessions first looks for the newest
+// sessions. Each try that finds too few looks back four times as far.
+const recentSpan = time.Hour
+
 // AgentSessions groups the event log into sessions and returns them in the
 // order q asks for.
+//
+// Newest first, the page holds the sessions that started last, so it first
+// reads only the last hour, then longer spans, before the whole window. A
+// session that started inside a span is whole in it, as the span reads one
+// gap early. Sessions that started before it come later in the order, so the
+// page is right once its last session started inside the span.
 func (s *Store) AgentSessions(ctx context.Context, q AgentSessionQuery) ([]AgentSession, error) {
 	q.setDefaults()
+	if q.Sort != SortRecent || q.From.IsZero() {
+		return s.agentSessions(ctx, q)
+	}
+	end := q.To
+	if end.IsZero() {
+		end = time.Now()
+	}
+	// The page after another starts before that one's first request. Any
+	// time is correct here; a close one only saves tries.
+	if q.Before != 0 {
+		var ts time.Time
+		err := s.pool.QueryRow(ctx, `SELECT ts FROM usage_events WHERE id = $1`,
+			q.Before).Scan(&ts)
+		if err == nil && ts.Before(end) {
+			end = ts
+		}
+	}
+	for span := recentSpan; ; span *= 4 {
+		since := end.Add(-span)
+		if !since.After(q.From) {
+			return s.agentSessions(ctx, q)
+		}
+		part := q
+		part.From = since
+		rows, err := s.agentSessions(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		if len(rows) == q.Limit && !rows[len(rows)-1].StartedAt.Before(since) {
+			return rows, nil
+		}
+	}
+}
+
+func (s *Store) agentSessions(ctx context.Context, q AgentSessionQuery) ([]AgentSession, error) {
+	// The last error is read for the page only, as the sort has no text.
 	return queryAll(ctx, s.pool, scanAgentSession, sessionCTE+q.matched()+`
 		SELECT session_key, id, started_at, ended_at, requests, ok, failed, refused,
 		       interrupted, input_tokens, output_tokens, cost_micros,
-		       ttft_median_ms, models, project_id, user_id, key_id, last_status, last_error
-		FROM matched
-		WHERE ($12 = 0 OR id < $12)
-		ORDER BY `+sessionOrder[q.Sort]+`
-		LIMIT $13`,
+		       ttft_median_ms, models, project_id, user_id, key_id, last_status,
+		       COALESCE(final.error, '')
+		FROM (SELECT * FROM matched
+		      WHERE ($12 = 0 OR id < $12)
+		      ORDER BY `+sessionOrder[q.Sort]+`
+		      LIMIT $13) AS page
+		LEFT JOIN LATERAL (SELECT error FROM usage_events
+		                   WHERE usage_events.id = page.last_id) AS final ON TRUE
+		ORDER BY `+sessionOrder[q.Sort],
 		append(q.args(), q.Before, q.Limit)...)
 }
 
@@ -348,25 +413,31 @@ func (s *Store) AgentSessionSummary(ctx context.Context,
 	q.setDefaults()
 	var t AgentSessionTotals
 	o := &t.Outcomes
-	err := s.pool.QueryRow(ctx, sessionCTE+q.matched()+`
-		SELECT count(*),
-		       count(*) FILTER (WHERE failed + refused + interrupted > 0),
-		       COALESCE(sum(requests), 0),
-		       COALESCE(sum(input_tokens), 0),
-		       COALESCE(sum(output_tokens), 0),
-		       COALESCE(sum(cost_micros), 0),
-		       COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY requests)), 0)::bigint,
+	// One pass over the sessions, which are not kept, with `m` marking those
+	// of q's outcome and status.
+	err := s.pool.QueryRow(ctx, sessionCTE+`
+		SELECT count(*) FILTER (WHERE m),
+		       count(*) FILTER (WHERE m AND failed + refused + interrupted > 0),
+		       COALESCE(sum(requests) FILTER (WHERE m), 0),
+		       COALESCE(sum(input_tokens) FILTER (WHERE m), 0),
+		       COALESCE(sum(output_tokens) FILTER (WHERE m), 0),
+		       COALESCE(sum(cost_micros) FILTER (WHERE m), 0),
+		       COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY requests)
+		           FILTER (WHERE m)), 0)::bigint,
 		       COALESCE(round(percentile_cont(0.5) WITHIN GROUP
-		           (ORDER BY EXTRACT(EPOCH FROM (ended_at - started_at)) * 1000)), 0)::bigint,
-		       COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost_micros)), 0)::bigint,
-		       COALESCE(max(requests), 0),
-		       COALESCE(max(cost_micros), 0),
-		       (SELECT count(*) FROM grouped),
-		       (SELECT count(*) FILTER (WHERE `+sessionOutcomes[OutcomeOK]+`) FROM grouped),
-		       (SELECT count(*) FILTER (WHERE `+sessionOutcomes[OutcomeFailed]+`) FROM grouped),
-		       (SELECT count(*) FILTER (WHERE `+sessionOutcomes[OutcomeRefused]+`) FROM grouped),
-		       (SELECT count(*) FILTER (WHERE `+sessionOutcomes[OutcomeInterrupted]+`) FROM grouped)
-		FROM matched`, q.args()...).Scan(&t.Sessions, &t.Unhappy, &t.Requests,
+		           (ORDER BY EXTRACT(EPOCH FROM (ended_at - started_at)) * 1000)
+		           FILTER (WHERE m)), 0)::bigint,
+		       COALESCE(round(percentile_cont(0.5) WITHIN GROUP (ORDER BY cost_micros)
+		           FILTER (WHERE m)), 0)::bigint,
+		       COALESCE(max(requests) FILTER (WHERE m), 0),
+		       COALESCE(max(cost_micros) FILTER (WHERE m), 0),
+		       count(*),
+		       count(*) FILTER (WHERE `+sessionOutcomes[OutcomeOK]+`),
+		       count(*) FILTER (WHERE `+sessionOutcomes[OutcomeFailed]+`),
+		       count(*) FILTER (WHERE `+sessionOutcomes[OutcomeRefused]+`),
+		       count(*) FILTER (WHERE `+sessionOutcomes[OutcomeInterrupted]+`)
+		FROM (SELECT *, `+q.matches()+` AS m FROM grouped) AS sessions`,
+		q.args()...).Scan(&t.Sessions, &t.Unhappy, &t.Requests,
 		&t.InputTokens, &t.OutputTokens, &t.CostMicros,
 		&t.RequestsMedian, &t.DurationMedianMS, &t.CostMedianMicros,
 		&t.LongestRequests, &t.CostliestMicros,
@@ -387,10 +458,14 @@ func (s *Store) AgentSessionFilters(ctx context.Context,
 	q.ReportScope = ReportScope{}
 	q.Status, q.StatusClass = 0, 0
 	return s.facets(ctx, sessionCTE+q.matched()+`
-		SELECT 'model' AS facet, m AS value, count(*) FROM matched, unnest(models) AS m
-		    GROUP BY m`+holderFacets("matched")+`
-		UNION ALL
-		SELECT 'status', last_status::text, count(*) FROM matched GROUP BY last_status
+		SELECT f.facet, f.value, count(*)
+		FROM matched, LATERAL (
+		    SELECT 'model', m FROM unnest(models) AS m
+		    UNION ALL VALUES ('key', key_id), ('project', project_id), ('user', user_id),
+		                     ('status', last_status::text)
+		) AS f (facet, value)
+		WHERE f.value <> ''
+		GROUP BY f.facet, f.value
 		ORDER BY facet, 3 DESC, value`, q.args()...)
 }
 

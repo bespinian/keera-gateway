@@ -223,16 +223,44 @@ export function outcomeSeg(ctx, outcome, counts, onPick = null) {
 }
 
 /** narrowRow is the filters of a screen with no scope. Each keeps its value
- *  when another or the range changes, as combining them is the point. */
+ *  when another or the range changes, as combining them is the point.
+ *
+ *  facets may be a promise. Counting a busy organisation's window takes
+ *  seconds, so the list need not wait: until the counts come, a set filter
+ *  shows its value alone. */
 export function narrowRow(ctx, narrowed, facets, names, lead = null) {
   const list = narrowings(ctx);
+  const selects = (counts) =>
+    list
+      .map((n) =>
+        narrowSelect(
+          ctx,
+          n,
+          narrowed[n.param],
+          counts && (counts[n.facet] || []),
+          names,
+        ),
+      )
+      .filter(Boolean);
+  const pending = facets instanceof Promise;
+  // Its selects lay out as the row's own.
+  const slot = h(
+    "span",
+    { style: { display: "contents" } },
+    selects(pending ? null : facets),
+  );
+  if (pending) {
+    // A failure leaves the set filters, so they can still be cleared.
+    facets.then(
+      (counts) => slot.replaceChildren(...selects(counts || {})),
+      () => {},
+    );
+  }
   return h(
     "div",
     { class: "row", style: { margin: "0 0 12px", flexWrap: "wrap" } },
     lead,
-    list.map((n) =>
-      narrowSelect(ctx, n, narrowed[n.param], facets[n.facet] || [], names),
-    ),
+    slot,
     list.some((n) => narrowed[n.param])
       ? h(
           "button",
@@ -277,9 +305,12 @@ export function rankedNote(count, what) {
 // occurs is kept with (0), so the filter still shows as set. A filter with
 // fewer than two values is left out, unless it is set.
 function narrowSelect(ctx, n, selected, counts, names) {
-  if (!selected && counts.length < 2) return null;
+  if (!selected && (!counts || counts.length < 2)) return null;
   const label = (v) => (n.name ? n.name(v, names) : v);
-  const options = n.options
+  // Counts not here yet: only the set value, without one.
+  const options = !counts
+    ? [h("option", { value: selected, selected: true }, label(selected))]
+    : n.options
     ? n.options(counts, selected)
     : counts.map((c) =>
         h(
@@ -288,7 +319,12 @@ function narrowSelect(ctx, n, selected, counts, names) {
           `${label(c.value)} (${num(c.count)})`,
         ),
       );
-  if (!n.options && selected && !counts.some((c) => c.value === selected)) {
+  if (
+    counts &&
+    !n.options &&
+    selected &&
+    !counts.some((c) => c.value === selected)
+  ) {
     options.unshift(
       h(
         "option",
