@@ -1235,6 +1235,24 @@ export function loadMore(size, next, end) {
   return wrap;
 }
 
+/** pageMore is loadMore for a list the control plane pages in time order.
+ *  fetch(before) answers the page before the cursor. Its rows go on the end
+ *  of rows, list redraws, and its next_before is the next cursor. */
+export function pageMore(size, before, fetch, rows, list, end) {
+  return loadMore(
+    size,
+    async () => {
+      const next = await fetch(before);
+      const page = next.data || [];
+      rows.push(...page);
+      list.redraw();
+      before = next.next_before;
+      return page.length;
+    },
+    end,
+  );
+}
+
 /** trafficSummary is a row's traffic in two lines: a count, with a pill when
  *  something needs a look, then a faint note. */
 export function trafficSummary(count, noun, flag, note) {

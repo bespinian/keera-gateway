@@ -19,7 +19,7 @@ import {
   dash,
   remembered,
   remember,
-  loadMore,
+  pageMore,
   banner,
   csvButton,
   listHead,
@@ -38,7 +38,7 @@ import {
   narrowRow,
   outcomeSeg,
   ranking,
-  rankedNote,
+  pageOrNote,
   readNarrowing,
   namesFrom,
   addNames,
@@ -230,26 +230,21 @@ export async function requestLog(
           )),
   );
 
-  if (rows.length === PAGE && rank.by !== "") {
-    wrap.append(rankedNote(PAGE, "requests"));
-  } else if (rows.length === PAGE) {
-    let before = res.next_before;
-    wrap.append(
-      loadMore(
-        PAGE,
-        async () => {
-          const next = await api.requests({ ...params, before });
-          const page = next.data || [];
-          addNames(names, next);
-          rows.push(...page);
-          log.redraw();
-          before = next.next_before;
-          return page.length;
-        },
-        "That is the whole period.",
-      ),
-    );
-  }
+  const tail = pageOrNote(rows.length, PAGE, rank, "requests", () =>
+    pageMore(
+      PAGE,
+      res.next_before,
+      async (before) => {
+        const next = await api.requests({ ...params, before });
+        addNames(names, next);
+        return next;
+      },
+      rows,
+      log,
+      "That is the whole period.",
+    ),
+  );
+  if (tail) wrap.append(tail);
   attachLive(log);
   return wrap;
 

@@ -15,7 +15,7 @@ import {
   remembered,
   remember,
   RANGES as SHARED_RANGES,
-  loadMore,
+  pageMore,
   banner,
   csvButton,
   listHead,
@@ -217,18 +217,13 @@ export async function auditView(ctx) {
   const wrap = h("div", {}, head, filters, body);
 
   if (entries.length === PAGE) {
-    let before = res.next_before;
     wrap.append(
-      loadMore(
+      pageMore(
         PAGE,
-        async () => {
-          const next = await api.audit({ ...params, limit: PAGE, before });
-          const rows = next.data || [];
-          entries.push(...rows);
-          list.redraw();
-          before = next.next_before;
-          return rows.length;
-        },
+        res.next_before,
+        (before) => api.audit({ ...params, limit: PAGE, before }),
+        entries,
+        list,
         "That is the whole log.",
       ),
     );

@@ -291,13 +291,22 @@ export function ranking(ctx, key) {
 
 /** rankedNote goes under a full ranked page. Paging works only in time order,
  *  so the rest is reached by narrowing. */
-export function rankedNote(count, what) {
+function rankedNote(count, what) {
   return h(
     "div",
     { class: "hint", style: { marginTop: "12px", textAlign: "center" } },
     `The top ${num(count)} ${what}. Narrow the filters or the period to see ` +
       "others, or sort by time to page through all of them.",
   );
+}
+
+/** pageOrNote goes under a log's first page: nothing when it was not full,
+ *  the pager in time order, and a note under a ranking, since the cursor
+ *  cannot page a ranking. */
+export function pageOrNote(count, size, rank, what, pager) {
+  if (count < size) return null;
+  if (rank.by !== "") return rankedNote(size, what);
+  return pager();
 }
 
 // narrowSelect lists only the values in the window, with their counts, so

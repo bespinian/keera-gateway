@@ -24,7 +24,7 @@ import {
   banner,
   csvButton,
   capitalise,
-  loadMore,
+  pageMore,
   when,
   timeKey,
 } from "../ui.js";
@@ -575,17 +575,12 @@ async function creditSection(ctx) {
 // long ago. A short first page has nothing older.
 function olderPayments(ctx, recent, list) {
   if (recent.length < recentPayments) return null;
-  let before = recent[recent.length - 1].id;
-  return loadMore(
+  return pageMore(
     paymentsPage,
-    async () => {
-      const next = await api.payments(ctx.orgID, before, paymentsPage);
-      const rows = next.data || [];
-      recent.push(...rows);
-      list.redraw();
-      before = next.next_before;
-      return rows.length;
-    },
+    recent[recent.length - 1].id,
+    (before) => api.payments(ctx.orgID, before, paymentsPage),
+    recent,
+    list,
     "That is every payment.",
   );
 }

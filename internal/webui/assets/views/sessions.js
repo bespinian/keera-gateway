@@ -29,7 +29,7 @@ import {
   sectionHead,
   liveControl,
   dash,
-  loadMore,
+  pageMore,
   banner,
   csvButton,
   listHead,
@@ -52,7 +52,7 @@ import {
   narrowRow,
   outcomeSeg,
   ranking,
-  rankedNote,
+  pageOrNote,
   readNarrowing,
   namesFrom,
   addNames,
@@ -334,35 +334,26 @@ export async function sessionLog(ctx, { scope = {}, win = {} }) {
   return wrap;
 }
 
-// more follows a full page: the pager in time order, a note under a ranking,
-// since the cursor cannot page a ranking.
 function more(params, rows, names, rank, list) {
-  if (rows.length < PAGE) return null;
-  if (rank.by !== "") return rankedNote(PAGE, "sessions");
-  return pager(params, rows, names, list);
+  return pageOrNote(rows.length, PAGE, rank, "sessions", () =>
+    pageMore(
+      PAGE,
+      rows[rows.length - 1].id,
+      async (before) => {
+        const next = await api.sessions({ ...params, before });
+        addNames(names, next);
+        return next;
+      },
+      rows,
+      list,
+      "That is the whole period.",
+    ),
+  );
 }
 
 function sessionsCSV(params) {
   return csvButton("Download the matching sessions as CSV, one row each", () =>
     api.download("/v1/sessions", params),
-  );
-}
-
-// pager appends the next page. The cursor is the oldest session shown, as
-// next_before.
-function pager(params, rows, names, list) {
-  return loadMore(
-    PAGE,
-    async () => {
-      const before = rows[rows.length - 1].id;
-      const next = await api.sessions({ ...params, before });
-      const page = next.data || [];
-      addNames(names, next);
-      rows.push(...page);
-      list.redraw();
-      return page.length;
-    },
-    "That is the whole period.",
   );
 }
 
@@ -372,28 +363,23 @@ function sessionTable(ctx, rows, names, hide, rank) {
       label: "Started",
       shrink: true,
       rank: "",
-      sortKey: (a) => timeKey(a.started_at),
-      sortDir: "desc",
       cell: (a) => when(a.started_at),
     },
     {
       // In the list, so nobody opens thirty sessions to find the one that
       // died. A session's status is that of its last request.
       label: "Status",
-      sortKey: (a) => a.last_status,
       cell: (a) => statusCell(a),
     },
     {
       label: "Model",
       shrink: true,
-      sortKey: (a) => (a.models || []).join(", ") || null,
       cell: (a) =>
         (a.models || []).length ? h("span", {}, a.models.join(", ")) : dash(),
     },
     !hide.key && {
       label: "Key",
       shrink: true,
-      sortKey: (a) => names.keys[a.key_id] || a.key_id || null,
       cell: (a) =>
         a.key_id
           ? h(
@@ -406,7 +392,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
     {
       label: "Project",
       shrink: true,
-      sortKey: (a) => names.projects[a.project_id] || a.project_id || null,
       cell: (a) =>
         a.project_id
           ? h(
@@ -421,8 +406,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
       num: true,
       shrink: true,
       rank: "requests",
-      sortKey: (a) => a.requests,
-      sortDir: "desc",
       cell: (a) => h("span", { class: "nowrap muted" }, num(a.requests)),
     },
     {
@@ -430,8 +413,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
       num: true,
       shrink: true,
       rank: "tokens",
-      sortKey: (a) => a.input_tokens + a.output_tokens,
-      sortDir: "desc",
       cell: (a) =>
         h(
           "span",
@@ -444,8 +425,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
       num: true,
       shrink: true,
       rank: "cost",
-      sortKey: (a) => a.cost_micros || null,
-      sortDir: "desc",
       cell: (a) =>
         a.cost_micros
           ? h("span", { class: "nowrap" }, amount(a.cost_micros))
@@ -456,8 +435,6 @@ function sessionTable(ctx, rows, names, hide, rank) {
       num: true,
       shrink: true,
       rank: "duration",
-      sortKey: (a) => new Date(a.ended_at) - new Date(a.started_at),
-      sortDir: "desc",
       cell: (a) =>
         h(
           "span",
