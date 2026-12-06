@@ -452,6 +452,17 @@ export async function userDetailView(ctx) {
 // Above the chart differs per entity; from the chart down is the same report.
 async function screen(ctx, spec) {
   const { win, picker, onZoom } = chartWindow(ctx);
+  // Only an admin gets the log here. A member's log holds only their own
+  // keys' requests, which would not match the charts.
+  // It is asked for beside the overview, not after it: on a busy key each
+  // takes a while. A log that fails returns a banner, never a rejection.
+  const log = isAdmin(ctx)
+    ? (spec.sessions ? sessionLog : requestLog)(ctx, {
+        scope: spec.scope,
+        win,
+        hide: spec.hide || {},
+      })
+    : null;
   const res = await api.overview(ctx.orgID, win, spec.scope);
   const o = res.overview;
   const names = namesFrom(res);
@@ -490,13 +501,8 @@ async function screen(ctx, spec) {
     );
   }
 
-  // Only an admin gets the log here. A member's log holds only their own
-  // keys' requests, which would not match the charts.
-  if (isAdmin(ctx)) {
-    const log = spec.sessions ? sessionLog : requestLog;
-    wrap.append(
-      await log(ctx, { scope: spec.scope, win, hide: spec.hide || {} }),
-    );
+  if (log) {
+    wrap.append(await log);
   }
 
   if (spec.note)

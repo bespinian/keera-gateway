@@ -196,11 +196,17 @@ func (q *AgentSessionQuery) setDefaults() {
 //
 // Rows are ordered by (ts, id), so ties always cut the same way.
 //
+// `ev` names only the columns `grouped` reads. Every row of the window goes
+// through two sorts, and wide columns such as spans would spill them to disk.
+//
 // It takes $1..$9: org, from, to, gap seconds, key, project, user, key id and
 // alias. matched takes $10 and $11. Later parameters start at $12.
 var sessionCTE = `
 	WITH ev AS (
-	    SELECT *, EXTRACT(EPOCH FROM (ts - lag(ts)
+	    SELECT id, ts, session_key, latency_ms, status, error, alias,
+	           input_tokens, output_tokens, cost_micros, ttft_ms,
+	           project_id, user_id, key_id,
+	           EXTRACT(EPOCH FROM (ts - lag(ts)
 	               OVER (PARTITION BY session_key ORDER BY ts, id))) AS gap
 	    FROM usage_events
 	    WHERE session_key IS NOT NULL
