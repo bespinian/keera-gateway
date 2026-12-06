@@ -129,17 +129,8 @@ func findAgent(ctx context.Context, a *agents, given string) (agentEntry, error)
 }
 
 func (r *agentRun) list(ctx context.Context, a *agents) error {
-	all, err := list[agentEntry](ctx, a, "/api/v1/agents")
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, all, func(w *table) {
-		if len(all) == 0 {
-			printNone(w, "agents", "keera agent create <name> --model <model>")
-			return
-		}
-		printAgents(w, all...)
-	})
+	return listOut(ctx, a, "/api/v1/agents", r.asJSON, "agents", "keera agent create <name> --model <model>",
+		func(w *table, all []agentEntry) { printAgents(w, all...) })
 }
 
 func oneAgent(w *table, e agentEntry) { printAgents(w, e) }

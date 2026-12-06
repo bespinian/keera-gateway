@@ -118,11 +118,7 @@ func (r *controlKeyRun) list(ctx context.Context) error {
 	if !r.all {
 		keys = slices.DeleteFunc(keys, func(k store.ControlKey) bool { return k.RevokedAt != nil })
 	}
-	return out(r.asJSON, keys, func(w *table) {
-		if len(keys) == 0 {
-			printNone(w, "control keys", "keera control-key create <name> --role <role>")
-			return
-		}
+	return outList(r.asJSON, keys, "control keys", "keera control-key create <name> --role <role>", func(w *table) {
 		w.header("ID\tNAME\tPREFIX\tROLE\tSTATE\tEXPIRES\tLAST USED\tCREATED BY")
 		now := time.Now()
 		for _, k := range keys {

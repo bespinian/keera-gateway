@@ -175,30 +175,10 @@ func (m *mcpRun) toolCalls(ctx context.Context) error {
 	none := "tool calls in the last " + shortDuration(f.since)
 	if f.summary {
 		q.Set("summary", "1")
-		rows, err := list[store.ToolSummary](ctx, c, "/v1/tool-calls?"+q.Encode())
-		if err != nil {
-			return err
-		}
-		return out(m.asJSON, rows, func(w *table) {
-			if len(rows) == 0 {
-				printNone(w, none, "")
-				return
-			}
-			printToolSummary(w, rows)
-		})
+		return listOut(ctx, c, "/v1/tool-calls?"+q.Encode(), m.asJSON, none, "", printToolSummary)
 	}
 	q.Set("limit", strconv.Itoa(f.limit))
-	rows, err := list[store.ToolCallRow](ctx, c, "/v1/tool-calls?"+q.Encode())
-	if err != nil {
-		return err
-	}
-	return out(m.asJSON, rows, func(w *table) {
-		if len(rows) == 0 {
-			printNone(w, none, "")
-			return
-		}
-		printToolCalls(w, rows)
-	})
+	return listOut(ctx, c, "/v1/tool-calls?"+q.Encode(), m.asJSON, none, "", printToolCalls)
 }
 
 // connect prints how to point common clients at one server. Codex and an

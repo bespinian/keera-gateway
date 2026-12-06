@@ -132,17 +132,7 @@ func (a *aliasRun) run(ctx context.Context, v aliasVerbs) error {
 }
 
 func listAliases[T any](ctx context.Context, a *aliasRun, show func(*table, []T)) error {
-	entries, err := list[T](ctx, a.c, inOrg("/v1/"+a.kind, a.orgID))
-	if err != nil {
-		return err
-	}
-	return out(a.asJSON, entries, func(w *table) {
-		if len(entries) == 0 {
-			printNone(w, a.noun+"s", a.addHint)
-			return
-		}
-		show(w, entries)
-	})
+	return listOut(ctx, a.c, inOrg("/v1/"+a.kind, a.orgID), a.asJSON, a.noun+"s", a.addHint, show)
 }
 
 func reportAlias[T any](ctx context.Context, a *aliasRun, since time.Duration,

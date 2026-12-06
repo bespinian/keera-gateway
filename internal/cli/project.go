@@ -55,20 +55,13 @@ func (r *projectRun) list(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	projects, err := list[store.Project](ctx, r.c, inOrg("/v1/projects", orgID))
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, projects, func(w *table) {
-		if len(projects) == 0 {
-			printNone(w, "projects", "keera project create <name>")
-			return
-		}
-		w.header("ID\tNAME\tDESCRIPTION")
-		for _, t := range projects {
-			projectRow(w, t)
-		}
-	})
+	return listOut(ctx, r.c, inOrg("/v1/projects", orgID), r.asJSON, "projects", "keera project create <name>",
+		func(w *table, projects []store.Project) {
+			w.header("ID\tNAME\tDESCRIPTION")
+			for _, t := range projects {
+				projectRow(w, t)
+			}
+		})
 }
 
 func (r *projectRun) set(ctx context.Context) error {

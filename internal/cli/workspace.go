@@ -175,17 +175,8 @@ func (r *workspaceRun) list(ctx context.Context, a *agents) error {
 	if r.all {
 		path += "?all=true"
 	}
-	all, err := list[workspace](ctx, a, path)
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, all, func(w *table) {
-		if len(all) == 0 {
-			printNone(w, "workspaces", "keera workspace create <name>")
-			return
-		}
-		printWorkspaces(w, r.all, all...)
-	})
+	return listOut(ctx, a, path, r.asJSON, "workspaces", "keera workspace create <name>",
+		func(w *table, all []workspace) { printWorkspaces(w, r.all, all...) })
 }
 
 func (r *workspaceRun) show(ctx context.Context, a *agents) error {
@@ -592,21 +583,14 @@ type sshKey struct {
 }
 
 func (r *workspaceRun) sshKeys(ctx context.Context, a *agents) error {
-	keys, err := list[sshKey](ctx, a, "/api/v1/me/ssh-keys")
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, keys, func(w *table) {
-		if len(keys) == 0 {
-			printNone(w, "SSH keys", "keera workspace configure-ssh")
-			return
-		}
-		w.header("NAME\tFINGERPRINT\tADDED\tID")
-		for _, k := range keys {
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", dash(k.Name), k.Fingerprint,
-				k.CreatedAt.Local().Format(time.DateOnly), k.ID)
-		}
-	})
+	return listOut(ctx, a, "/api/v1/me/ssh-keys", r.asJSON, "SSH keys", "keera workspace configure-ssh",
+		func(w *table, keys []sshKey) {
+			w.header("NAME\tFINGERPRINT\tADDED\tID")
+			for _, k := range keys {
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", dash(k.Name), k.Fingerprint,
+					k.CreatedAt.Local().Format(time.DateOnly), k.ID)
+			}
+		})
 }
 
 // removeSSHKey takes the key by id, fingerprint or name. The machine that

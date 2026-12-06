@@ -215,11 +215,7 @@ func (r *keyRun) list(ctx context.Context) error {
 	if !r.all {
 		keys = slices.DeleteFunc(keys, func(k store.KeySummary) bool { return k.RevokedAt != nil })
 	}
-	return out(r.asJSON, keys, func(w *table) {
-		if len(keys) == 0 {
-			printNone(w, "keys", "keera key create <name>")
-			return
-		}
+	return outList(r.asJSON, keys, "keys", "keera key create <name>", func(w *table) {
 		// Last use tells whether a key is safe to revoke.
 		w.header("ID\tNAME\tPREFIX\tKIND\tPROJECT\tSTATE\tLAST USED\tCLAUDE PLAN USED")
 		for _, k := range keys {

@@ -101,25 +101,18 @@ func (r *taskRun) list(ctx context.Context, a *agents) error {
 		}
 		q.Set("agent_id", e.ID)
 	}
-	tasks, err := list[taskEntry](ctx, a, "/api/v1/tasks?"+q.Encode())
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, tasks, func(w *table) {
-		if len(tasks) == 0 {
-			printNone(w, "tasks", "keera agent ask <agent> <prompt>")
-			return
-		}
-		w.header("TASK\tCREATED\tAGENT\tSTATE\tFROM\tASKED BY\tPROMPT")
-		for _, t := range tasks {
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID,
-				t.CreatedAt.Local().Format(minuteLayout), dash(t.AgentName), statusWord(t.State),
-				taskFrom(t), dash(t.RequestedBy), oneLine(firstLine(t.Prompt)))
-		}
-		if len(tasks) == r.limit {
-			_, _ = fmt.Fprintf(w, "\nShowing the newest %d; raise --limit for more.\n", r.limit)
-		}
-	})
+	return listOut(ctx, a, "/api/v1/tasks?"+q.Encode(), r.asJSON, "tasks", "keera agent ask <agent> <prompt>",
+		func(w *table, tasks []taskEntry) {
+			w.header("TASK\tCREATED\tAGENT\tSTATE\tFROM\tASKED BY\tPROMPT")
+			for _, t := range tasks {
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\n", t.ID,
+					t.CreatedAt.Local().Format(minuteLayout), dash(t.AgentName), statusWord(t.State),
+					taskFrom(t), dash(t.RequestedBy), oneLine(firstLine(t.Prompt)))
+			}
+			if len(tasks) == r.limit {
+				_, _ = fmt.Fprintf(w, "\nShowing the newest %d; raise --limit for more.\n", r.limit)
+			}
+		})
 }
 
 // taskFrom is where it came from, such as "Slack #sales", or its source.

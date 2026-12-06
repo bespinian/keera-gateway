@@ -35,6 +35,29 @@ func out(asJSON bool, v any, render func(*table)) error {
 	return w.Flush()
 }
 
+// outList is out for a listing, which says so rather than print a bare
+// heading when it is empty. printNone says what what and add are.
+func outList[T any](asJSON bool, rows []T, what, add string, render func(*table)) error {
+	return out(asJSON, rows, func(w *table) {
+		if len(rows) == 0 {
+			printNone(w, what, add)
+			return
+		}
+		render(w)
+	})
+}
+
+// listOut fetches a listing and prints it as outList does.
+func listOut[T any](ctx context.Context, c caller, path string, asJSON bool, what, add string,
+	show func(*table, []T),
+) error {
+	rows, err := list[T](ctx, c, path)
+	if err != nil {
+		return err
+	}
+	return outList(asJSON, rows, what, add, func(w *table) { show(w, rows) })
+}
+
 // doOut prints the answer as a table, or with --json as the server sent it,
 // so --json shows every field, not only those the table reads.
 func doOut[T any](ctx context.Context, c caller, method, path string, body any, asJSON bool,

@@ -99,17 +99,8 @@ func (r *scheduleRun) list(ctx context.Context, a *agents) error {
 		}
 		path += "?agent_id=" + url.QueryEscape(e.ID)
 	}
-	schedules, err := list[scheduleEntry](ctx, a, path)
-	if err != nil {
-		return err
-	}
-	return out(r.asJSON, schedules, func(w *table) {
-		if len(schedules) == 0 {
-			printNone(w, "schedules", `keera schedule create <name> --agent <agent> --cron "0 9 * * 1-5" --prompt <prompt>`)
-			return
-		}
-		printSchedules(w, true, schedules...)
-	})
+	return listOut(ctx, a, path, r.asJSON, "schedules", `keera schedule create <name> --agent <agent> --cron "0 9 * * 1-5" --prompt <prompt>`,
+		func(w *table, schedules []scheduleEntry) { printSchedules(w, true, schedules...) })
 }
 
 // printSchedules names each one's agent when they are not all one agent's.

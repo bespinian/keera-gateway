@@ -120,30 +120,23 @@ func (r *orgRun) list(ctx context.Context) error {
 	if !me.Unrestricted {
 		return r.listMine(me)
 	}
-	orgs, err := list[store.Org](ctx, r.c, "/v1/orgs")
-	if err != nil {
-		return err
-	}
 	// The domain is shown because, with two organisations or more, nobody new
 	// can sign in to one without it.
-	return out(r.asJSON, orgs, func(w *table) {
-		if len(orgs) == 0 {
-			printNone(w, "organisations", "keera org create <name>")
-			return
-		}
-		w.header("ID\tNAME\tEMAIL DOMAIN\tCREATED")
-		for _, o := range orgs {
-			name := o.Name
-			if o.Limited {
-				name += " " + style.warn("(limited)")
+	return listOut(ctx, r.c, "/v1/orgs", r.asJSON, "organisations", "keera org create <name>",
+		func(w *table, orgs []store.Org) {
+			w.header("ID\tNAME\tEMAIL DOMAIN\tCREATED")
+			for _, o := range orgs {
+				name := o.Name
+				if o.Limited {
+					name += " " + style.warn("(limited)")
+				}
+				if o.ID == r.c.org {
+					name += " " + style.ok("(active)")
+				}
+				_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
+					o.ID, name, orNotSet(o.EmailDomain), o.CreatedAt.Format(time.DateOnly))
 			}
-			if o.ID == r.c.org {
-				name += " " + style.ok("(active)")
-			}
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-				o.ID, name, orNotSet(o.EmailDomain), o.CreatedAt.Format(time.DateOnly))
-		}
-	})
+		})
 }
 
 // listMine lists a person's organisations and the ones that invited them.

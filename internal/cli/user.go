@@ -139,11 +139,7 @@ func (r *userRun) list(ctx context.Context) error {
 	if !r.all {
 		users = slices.DeleteFunc(users, store.User.Disabled)
 	}
-	return out(r.asJSON, users, func(w *table) {
-		if len(users) == 0 {
-			printNone(w, "people", "keera user add <email>")
-			return
-		}
+	return outList(r.asJSON, users, "people", "keera user add <email>", func(w *table) {
 		// The panel's columns. The subject is in --json.
 		w.header("ID\tEMAIL\tNAME\tROLE\tSTATE\tSIGNS IN WITH\tLAST ACTIVE\tADDED")
 		for _, u := range users {
