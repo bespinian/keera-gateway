@@ -631,7 +631,7 @@ models:
     location: ch
   - alias: keera-resold
     provider: peakprivacy
-    backend_model: gpt-eu
+    backend_model: deepseek-r1
   - alias: keera-resold-swiss
     provider: peakprivacy
     backend_model: gpt-swiss

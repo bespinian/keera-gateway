@@ -650,9 +650,9 @@ var providers = []Provider{{
 	// has them from their makers. Ids are PeakPrivacy's own and say no
 	// version, so a model whose version PeakPrivacy does not name has no
 	// release date. Prices are listed in CHF per thousand tokens. Context
-	// windows are from PeakPrivacy's help centre. GPT Swiss and GPT EU are
-	// both gpt-oss-120b; deepseek-r1 is DeepSeek V4 Pro and deepseek-v4-flash
-	// is DeepSeek V4.1 Flash.
+	// windows are from PeakPrivacy's help centre. GPT Swiss is gpt-oss-120b;
+	// deepseek-r1 is DeepSeek V4 Pro and deepseek-v4-flash is DeepSeek V4.1
+	// Flash.
 	Endpoint: "https://api.peakprivacy.ch/v1/ai",
 	Location: "ch",
 	Models: []ProviderModel{{
@@ -679,12 +679,6 @@ var providers = []Provider{{
 		MaxContext: 1_000_000, ReleaseDate: "2026-10-17",
 		InputMicrosPerMTok: 375_000, OutputMicrosPerMTok: 1_500_000,
 		Description:  "large and quick, in preview - large codebases and long documents",
-		Capabilities: callsTools,
-	}, {
-		ID: "gpt-eu", DisplayName: "GPT EU",
-		MaxContext: 124_000, ReleaseDate: "2025-08-05", Location: "eu",
-		InputMicrosPerMTok: 375_000, OutputMicrosPerMTok: 1_500_000,
-		Description:  "mid-size reasoning model - general questions and tool use",
 		Capabilities: callsTools,
 	}, {
 		ID: "deepseek-r1", DisplayName: "DeepSeek V4 Pro",

@@ -938,7 +938,7 @@ func TestBackendModelFlagBringsItsOwnLocation(t *testing.T) {
 		current := declared(policy.Model{
 			Alias: "keera-resold", Kind: policy.KindChat, Provider: "peakprivacy",
 			Backends:     []string{"https://api.peakprivacy.ch/v1/ai"},
-			BackendModel: "gpt-eu", Location: tc.was, Enabled: true,
+			BackendModel: "deepseek-r1", Location: tc.was, Enabled: true,
 		})
 		f := &modelFlags{
 			backendModel: "gpt-swiss",
