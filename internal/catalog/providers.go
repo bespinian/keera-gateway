@@ -105,9 +105,9 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-04.
+// 2026-12-08.
 //
-// Capabilities come from each provider's own pages, checked on 2026-12-04. A
+// Capabilities come from each provider's own pages, checked on 2026-12-08. A
 // model is marked only where its provider says so for that model: a wrong
 // vision mark makes a gate fail, a wrong reasoning mark fails each chat
 // message that sets an effort, and a model that does more than it says is
@@ -661,6 +661,8 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 20_000_000, OutputMicrosPerMTok: 60_000_000,
 		Description: "mid-size, reasons before it answers - everyday work and tool use",
 		// PeakPrivacy applies the effort only here. Elsewhere it drops it.
+		// It calls tools, but streams their arguments incomplete, so it is
+		// not marked for tools.
 		Capabilities: reasons,
 	}, {
 		ID: "mistral-small-swiss", DisplayName: "Mistral Small Swiss",
@@ -912,15 +914,16 @@ var providers = []Provider{{
 	Endpoint: "https://maas.phoeniqs.com/v1",
 	Location: "ch",
 	// Ids are Phoeniqs's own names, kept across minor upgrades. Release dates
-	// are of the models served on 2026-12-04: GLM-5.3 for inference-glm5,
+	// are of the models served on 2026-12-08: GLM-5.3 for inference-glm5,
 	// DeepSeek V4.1 Flash for inference-deepseek-v4-flash, GLM-5.3-Flash for
 	// inference-glm5-flash and its -compact, and MinerU2.5-Pro-2605 for
 	// inference-miner-u25. Its rerank models are left out: Phoeniqs does not
 	// say which rerank API it speaks. An embedding writes nothing, so it has
 	// no output price.
 	Models: []ProviderModel{{
-		// Phoeniqs names it and Qwen3 VL 235B as the models that work in
-		// Cursor's agent mode, which calls tools.
+		// Phoeniqs's FAQ names it and Qwen3 VL 235B as the models that work
+		// in Cursor's agent mode, which calls tools. Its Cursor page names
+		// only this one, but the FAQ is enough to keep both marked.
 		ID: "inference-glm5", DisplayName: "GLM-5",
 		MaxContext: 131_072, ReleaseDate: "2026-08-14",
 		InputMicrosPerMTok: 1_166_700, OutputMicrosPerMTok: 3_666_700,
