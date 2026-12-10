@@ -352,10 +352,14 @@ type serviceModel struct {
 	// Capabilities is never left out, so a client can tell a model that
 	// states none from a gateway too old to say.
 	Capabilities []policy.Capability `json:"capabilities"`
+	// DisplayName and Description are for people choosing among them.
+	DisplayName string `json:"display_name,omitempty"`
+	Description string `json:"description,omitempty"`
 }
 
 type serviceServer struct {
-	Alias string `json:"alias"`
+	Alias       string `json:"alias"`
+	Description string `json:"description,omitempty"`
 }
 
 // catalogueOf picks what res allows from the organisation's catalogue.
@@ -374,7 +378,10 @@ func catalogueOf(projectID string, projects []store.Project, res *policy.Resolve
 		if !res.MayCall(m) {
 			continue
 		}
-		sm := serviceModel{Alias: m.Alias, Kind: "model", Capabilities: m.Capabilities}
+		sm := serviceModel{
+			Alias: m.Alias, Kind: "model", Capabilities: m.Capabilities,
+			DisplayName: m.DisplayName, Description: m.Description,
+		}
 		if sm.Capabilities == nil {
 			sm.Capabilities = []policy.Capability{}
 		}
@@ -389,12 +396,15 @@ func catalogueOf(projectID string, projects []store.Project, res *policy.Resolve
 	find := modelFinder(catalogue)
 	for _, r := range routers {
 		if res.MayCallRouter(r, find) {
-			out.Models = append(out.Models, serviceModel{Alias: r.Alias, Kind: "router", Capabilities: r.Capabilities(find)})
+			out.Models = append(out.Models, serviceModel{
+				Alias: r.Alias, Kind: "router", Capabilities: r.Capabilities(find),
+				DisplayName: r.DisplayName, Description: r.Description,
+			})
 		}
 	}
 	for _, sv := range servers {
 		if sv.Enabled && res.AllowsServer(sv.Alias) {
-			out.MCPServers = append(out.MCPServers, serviceServer{Alias: sv.Alias})
+			out.MCPServers = append(out.MCPServers, serviceServer{Alias: sv.Alias, Description: sv.Description})
 		}
 	}
 	return out
