@@ -38,7 +38,7 @@ jobs:
       - name: Lint
         uses: golangci/golangci-lint-action@v9
         with:
-          version: v2.15
+          version: v2.16
 
       # Catches a platform-specific file that does not compile.
       - name: Build
