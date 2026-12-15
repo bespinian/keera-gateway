@@ -105,9 +105,9 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-08.
+// 2026-12-15.
 //
-// Capabilities come from each provider's own pages, checked on 2026-12-08. A
+// Capabilities come from each provider's own pages, checked on 2026-12-15. A
 // model is marked only where its provider says so for that model: a wrong
 // vision mark makes a gate fail, a wrong reasoning mark fails each chat
 // message that sets an effort, and a model that does more than it says is
@@ -215,6 +215,19 @@ var providers = []Provider{{
 	// say only that it refuses none.
 	ChatCapabilities: reasonsReadsImagesCallsTools,
 	Models: []ProviderModel{{
+		ID: "gpt-6.3-astra", DisplayName: "GPT-6.3 Astra",
+		MaxContext: 1_050_000, ReleaseDate: "2026-12-11",
+		InputMicrosPerMTok: 7_680_000, OutputMicrosPerMTok: 38_400_000,
+		CachedInputMicrosPerMTok: 384_000,
+		CacheWriteMicrosPerMTok:  9_600_000,
+		LongPrompt: &policy.PriceTier{
+			AboveTokens:        272_000,
+			InputMicrosPerMTok: 15_360_000, OutputMicrosPerMTok: 57_600_000,
+			CachedInputMicrosPerMTok: 768_000,
+			CacheWriteMicrosPerMTok:  19_200_000,
+		},
+		Description: "flagship and slow - the hardest coding, visual design and research",
+	}, {
 		ID: "gpt-6.2-astra", DisplayName: "GPT-6.2 Astra",
 		MaxContext: 1_050_000, ReleaseDate: "2026-11-17",
 		InputMicrosPerMTok: 7_680_000, OutputMicrosPerMTok: 38_400_000,
@@ -226,7 +239,7 @@ var providers = []Provider{{
 			CachedInputMicrosPerMTok: 768_000,
 			CacheWriteMicrosPerMTok:  19_200_000,
 		},
-		Description: "flagship and slow - the hardest problems",
+		Description: "flagship and slow - the hardest problems; replaced by GPT-6.3 Astra",
 	}, {
 		ID: "gpt-6.2-sol", DisplayName: "GPT-6.2 Sol",
 		MaxContext: 1_050_000, ReleaseDate: "2026-11-17",
@@ -403,7 +416,8 @@ var providers = []Provider{{
 	Summary: "Google's own Gemini models, on the Gemini API.",
 	// The Gemini API's OpenAI-compatible surface. Gemini caches prompts
 	// without charging for the write. Gemini 3.8 and 3.6 Flash's prices
-	// double on 2027-01-01.
+	// double on 2027-01-01. From 2027-01-12 a cache write on Gemini 4 costs
+	// 1.25 times its input price.
 	Endpoint:    "https://generativelanguage.googleapis.com/v1beta/openai",
 	CachedInput: true,
 	Location:    "usa",
@@ -475,8 +489,8 @@ var providers = []Provider{{
 	Summary: "DeepSeek's own models, on DeepSeek's API in China.",
 	// DeepSeek charges half outside its peak hours. The table has one
 	// price, so it holds the full one: a budget never runs over.
-	// deepseek-flash is served by V4.1 Flash, so it takes that date. DeepSeek
-	// publishes no price for a cache write.
+	// deepseek-flash is served by V4.1 Flash 1214, so it takes that build's
+	// date. DeepSeek publishes no price for a cache write.
 	Endpoint:    "https://api.deepseek.com",
 	CachedInput: true,
 	Location:    "cn",
@@ -491,7 +505,7 @@ var providers = []Provider{{
 		Description:              "very large, with reasoning - hard coding and long agent sessions",
 	}, {
 		ID: "deepseek-flash", DisplayName: "DeepSeek V4.1 Flash",
-		MaxContext: 1_000_000, ReleaseDate: "2026-10-17",
+		MaxContext: 1_000_000, ReleaseDate: "2026-12-14",
 		InputMicrosPerMTok: 288_000, OutputMicrosPerMTok: 1_152_000,
 		CachedInputMicrosPerMTok: 5_760,
 		Description:              "large and quick, reads images - coding, agent work and long documents",
@@ -612,8 +626,8 @@ var providers = []Provider{{
 	CachedInput: true,
 	Location:    "eu",
 	// Hetzner's API takes tools for every model. The GLM models take a
-	// reasoning effort of low, high or max and run medium as max, so they are
-	// not marked as reasoning.
+	// reasoning effort of low, high or max and run medium as max, and Qwen4
+	// 35B refuses medium, so none of them is marked as reasoning.
 	ChatCapabilities: callsTools,
 	Models: []ProviderModel{{
 		ID: "zai-org/GLM-5.3", DisplayName: "GLM-5.3",
@@ -627,6 +641,15 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 115_200, OutputMicrosPerMTok: 451_200,
 		CachedInputMicrosPerMTok: 28_800,
 		Description:              "mid-size, quick all-rounder - code, reasoning and tool use",
+		Capabilities:             readsImagesCallsTools,
+	}, {
+		// The id is the one Hetzner's table of API names gives. Its limits
+		// page and source link name the -FP8 repository instead.
+		ID: "Qwen/Qwen4-35B-A3B", DisplayName: "Qwen4 35B",
+		MaxContext: 1_048_576, ReleaseDate: "2026-12-04",
+		InputMicrosPerMTok: 62_400, OutputMicrosPerMTok: 373_440,
+		CachedInputMicrosPerMTok: 11_520,
+		Description:              "small and quick, reads images - everyday code, agent work and image questions",
 		Capabilities:             readsImagesCallsTools,
 	}, {
 		ID: "Aleph-Alpha/Kolibri-1", DisplayName: "Kolibri 1",
@@ -914,7 +937,7 @@ var providers = []Provider{{
 	Endpoint: "https://maas.phoeniqs.com/v1",
 	Location: "ch",
 	// Ids are Phoeniqs's own names, kept across minor upgrades. Release dates
-	// are of the models served on 2026-12-08: GLM-5.3 for inference-glm5,
+	// are of the models served on 2026-12-15: GLM-5.3 for inference-glm5,
 	// DeepSeek V4.1 Flash for inference-deepseek-v4-flash, GLM-5.3-Flash for
 	// inference-glm5-flash and its -compact, and MinerU2.5-Pro-2605 for
 	// inference-miner-u25. Its rerank models are left out: Phoeniqs does not
