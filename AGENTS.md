@@ -86,3 +86,7 @@ Run `make check` before handing work back. Never add yourself to commits.
 The docs live at https://docs.keera.ch, from the keera-docs repository. This
 repository has no docs folder; code, help, errors, the panel and `openapi.yaml`
 link there. When behaviour changes, update keera-docs too.
+
+## Instructions
+
+- Never add yourself as a commit author
