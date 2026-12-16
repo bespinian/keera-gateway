@@ -570,8 +570,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 	if err != nil {
 		return guardAnswer{}, err
 	}
-	payload := out.payload
-	rec := callRecord{path: out.path, payload: payload}
+	rec := callRecord{path: out.path, payload: out.payload}
 	if m.MaxContext > 0 && q.tooLarge != nil {
 		if sent, answer := q.tokens(m); sent+answer > m.MaxContext {
 			// A try still shows what the model would have been given.
@@ -595,7 +594,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 	unreported := func() guardAnswer {
 		var a guardAnswer
 		if m.PlatformKey {
-			most := q.mostTokens(payload)
+			most := q.mostTokens(out.payload)
 			a.micros, a.bills = answerCost(m, most, most)
 		}
 		return a
@@ -625,11 +624,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		return a, fmt.Errorf("reading the answer of %s failed: %w", q.subject, err)
 	}
 	if m.Kind == policy.KindDecision && resp.StatusCode < 300 {
-		raw, err = systemOneAnswer(m, raw)
-		if err == nil {
-			raw, err = chatFromDecision(raw, *q.decision)
-		}
-		if err != nil {
+		if raw, err = decisionChat(m, raw, *q.decision); err != nil {
 			return unreported(), fmt.Errorf("%s answered, but %w", q.subject, err)
 		}
 	}
@@ -640,7 +635,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 			a = unreported()
 			a.raw, a.status = raw, resp.StatusCode
 		} else {
-			a.micros, a.bills = answerCost(m, u.tokens(), countedTokens(payload, raw))
+			a.micros, a.bills = answerCost(m, u.tokens(), countedTokens(out.payload, raw))
 		}
 	}
 	return a, nil

@@ -381,21 +381,11 @@ func (s *Server) checkDecision(ctx context.Context, m policy.Model, p Probe) Pro
 		p.Error = err.Error()
 		return p
 	}
-	start := time.Now()
-	resp := s.probeSend(ctx, m, out, mostTokens(len(out.payload), 0), &p)
-	if resp == nil {
-		return p
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, ok := s.probeBody(resp, &p)
+	body, ok := s.probeRead(ctx, m, out, mostTokens(len(out.payload), 0), &p)
 	if !ok {
 		return p
 	}
-	p.TotalMS = time.Since(start).Milliseconds()
-	raw, err := systemOneAnswer(m, body)
-	if err == nil {
-		raw, err = chatFromDecision(raw, decisionProbe)
-	}
+	raw, err := decisionChat(m, body, decisionProbe)
 	if err != nil {
 		p.Error = "the backend answered 200, but " + err.Error()
 		return p
@@ -509,13 +499,19 @@ func (s *Server) checkRerank(ctx context.Context, m policy.Model, p Probe) Probe
 func (s *Server) probeCall(ctx context.Context, m policy.Model, path string,
 	request map[string]any, p *Probe,
 ) *http.Response {
-	payload, err := json.Marshal(request)
+	out, most, err := probeRequest(path, request)
 	if err != nil {
 		p.Error = err.Error()
 		return nil
 	}
+	return s.probeSend(ctx, m, out, most, p)
+}
+
+// probeRequest encodes a check's request, and the most it may use.
+func probeRequest(path string, request map[string]any) (outbound, policy.Tokens, error) {
+	payload, err := json.Marshal(request)
 	output, _ := request["max_tokens"].(int)
-	return s.probeSend(ctx, m, outbound{path: path, payload: payload}, mostTokens(len(payload), output), p)
+	return outbound{path: path, payload: payload}, mostTokens(len(payload), output), err
 }
 
 // probeSend is probeCall for a request already encoded. A check is billed
@@ -554,8 +550,20 @@ func (s *Server) probeSend(ctx context.Context, m policy.Model, out outbound,
 func (s *Server) probeAnswer(ctx context.Context, m policy.Model, path string,
 	request map[string]any, p *Probe,
 ) ([]byte, bool) {
+	out, most, err := probeRequest(path, request)
+	if err != nil {
+		p.Error = err.Error()
+		return nil, false
+	}
+	return s.probeRead(ctx, m, out, most, p)
+}
+
+// probeRead is probeAnswer for a request already encoded.
+func (s *Server) probeRead(ctx context.Context, m policy.Model, out outbound,
+	most policy.Tokens, p *Probe,
+) ([]byte, bool) {
 	start := time.Now()
-	resp := s.probeCall(ctx, m, path, request, p)
+	resp := s.probeSend(ctx, m, out, most, p)
 	if resp == nil {
 		return nil, false
 	}

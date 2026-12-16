@@ -133,13 +133,7 @@ func TestADecisionsAPIRequestReachesGoogle(t *testing.T) {
 		}
 		return `{"type":"noul","noul":0.91,"confidence":0.8}`
 	}, http.NotFound)
-	models := geminiDecisionModels()
-	h := newHarness(t, func(w http.ResponseWriter, r *http.Request) {
-		// googleDecisionBackend answers under "decision"; this question has
-		// its own name.
-		rec := &answerRenamer{ResponseWriter: w, from: `"decision"`, to: `"damaged"`}
-		backend(rec, r)
-	}, models, nil)
+	h := newHarness(t, backend, geminiDecisionModels(), nil)
 
 	resp := h.post(t, "/v1/decisions", `{"model":"gemini-decider",`+
 		`"input":[{"role":"user","content":[{"type":"input_text","text":"The screen arrived cracked."},`+
@@ -153,17 +147,6 @@ func TestADecisionsAPIRequestReachesGoogle(t *testing.T) {
 	if e := h.sink.last(t); e.InputTokens != 300 {
 		t.Errorf("input tokens = %d, want Google's total_input_tokens", e.InputTokens)
 	}
-}
-
-// answerRenamer rewrites a name in what a handler writes.
-type answerRenamer struct {
-	http.ResponseWriter
-	from, to string
-}
-
-func (a *answerRenamer) Write(p []byte) (int, error) {
-	_, err := a.ResponseWriter.Write([]byte(strings.Replace(string(p), a.from, a.to, 1)))
-	return len(p), err
 }
 
 func TestADecisionTheBackendCannotTakeIsRefusedBeforeItIsSent(t *testing.T) {

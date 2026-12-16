@@ -20,7 +20,7 @@ type googleDecisionCall struct {
 }
 
 // googleDecisionBackend stands in for Google's Decisions API on /decisions,
-// and answer for every other path. reply answers the one question asked.
+// and answer for every other path. reply answers each question asked.
 func googleDecisionBackend(t *testing.T, reply func(googleDecisionCall) string,
 	answer http.HandlerFunc,
 ) http.HandlerFunc {
@@ -45,8 +45,13 @@ func googleDecisionBackend(t *testing.T, reply func(googleDecisionCall) string,
 				t.Errorf("the Decisions API was sent System One's %s: %s", field, raw)
 			}
 		}
+		answers := map[string]json.RawMessage{}
+		for name := range c.Questions {
+			answers[name] = json.RawMessage(reply(c))
+		}
+		body, _ := json.Marshal(answers)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"answers":{"decision":`+reply(c)+`},"usage":{`+
+		_, _ = io.WriteString(w, `{"answers":`+string(body)+`,"usage":{`+
 			`"total_input_tokens":300,"input_tokens_by_modality":[{"modality":"text","tokens":300}],`+
 			`"total_output_tokens":0,"total_tokens":300}}`)
 	}

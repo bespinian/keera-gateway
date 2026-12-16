@@ -334,10 +334,11 @@ func (s *Server) decode(c *call, raw []byte) (*body, bool) {
 	}
 	// A backend that reads "true" or 1 as true would stream an answer the
 	// gateway treats as whole, without usage, so it would go unbilled.
-	if _, present := b.value("stream"); present && c.surf.kind == policy.KindDecision {
-		s.refuse(c, invalidBody("a decision is not streamed; leave out the 'stream' field"))
-		return nil, false
-	} else if present {
+	if _, present := b.value("stream"); present {
+		if c.surf.kind == policy.KindDecision {
+			s.refuse(c, invalidBody("a decision is not streamed; leave out the 'stream' field"))
+			return nil, false
+		}
 		if _, ok := b.boolean("stream"); !ok {
 			s.refuse(c, invalidBody("the 'stream' field must be true or false"))
 			return nil, false

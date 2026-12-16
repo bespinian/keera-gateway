@@ -40,6 +40,16 @@ func systemOneAnswer(m policy.Model, raw []byte) ([]byte, error) {
 	return systemOneFromGoogle(raw, m.BackendModel)
 }
 
+// decisionChat is a successful answer of m's backend as a chat completion,
+// for a route step, a gate or a check.
+func decisionChat(m policy.Model, raw []byte, q decisionQuestion) ([]byte, error) {
+	answer, err := systemOneAnswer(m, raw)
+	if err != nil {
+		return nil, err
+	}
+	return chatFromDecision(answer, q)
+}
+
 // googleAuth sends the key as the Decisions API documents it. Google's
 // OpenAI-compatible API takes a bearer token, this one its own header.
 func googleAuth(h http.Header, credential string) {
@@ -69,7 +79,7 @@ func googleDecisionRequest(systemOne []byte) ([]byte, error) {
 	}
 	var input any = systemOneText(in.State)
 	if len(in.Images) > 0 {
-		parts := []any{map[string]string{"type": "text", "text": systemOneText(in.State)}}
+		parts := []any{map[string]any{"type": "text", "text": input}}
 		for i, data := range in.Images {
 			part, err := googleMedia(data)
 			if err != nil {
