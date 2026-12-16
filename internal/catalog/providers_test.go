@@ -640,7 +640,7 @@ models:
     backend_model: deepseek-flash
   - alias: keera-europe
     provider: hetzner
-    backend_model: Aleph-Alpha/Kolibri-1
+    backend_model: Aleph-Alpha/Bienenelfe-1
 `))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)

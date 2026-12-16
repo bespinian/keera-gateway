@@ -105,7 +105,7 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-15.
+// 2026-12-16.
 //
 // Capabilities come from each provider's own pages, checked on 2026-12-15. A
 // model is marked only where its provider says so for that model: a wrong
@@ -652,7 +652,9 @@ var providers = []Provider{{
 		Description:              "small and quick, reads images - everyday code, agent work and image questions",
 		Capabilities:             readsImagesCallsTools,
 	}, {
-		ID: "Aleph-Alpha/Kolibri-1", DisplayName: "Kolibri 1",
+		// Aleph Alpha renamed Kolibri 1 to Bienenelfe 1; Hetzner serves it
+		// under the new name only.
+		ID: "Aleph-Alpha/Bienenelfe-1", DisplayName: "Bienenelfe 1",
 		MaxContext: 262_144, ReleaseDate: "2026-10-03",
 		InputMicrosPerMTok: 76_800, OutputMicrosPerMTok: 316_800,
 		CachedInputMicrosPerMTok: 20_160,
