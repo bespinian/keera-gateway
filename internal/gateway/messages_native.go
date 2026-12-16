@@ -36,11 +36,8 @@ func (anthropicDialect) opening(b *body) (json.RawMessage, bool) {
 	})
 }
 
-// text is the system prompt, and the text and tool results of every turn.
-// Thinking blocks are left alone, since they are signed. A block it cannot
-// read is refused.
-func (d anthropicDialect) text(b *body) (*treeDoc, error) { return strict(d.read(b)) }
-
+// read is the system prompt, and the text and tool results of every turn.
+// Thinking blocks are left alone, since they are signed.
 func (anthropicDialect) read(b *body) (*treeDoc, error) {
 	d := newTreeDoc()
 	system, err := d.root(b, "system")

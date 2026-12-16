@@ -53,11 +53,8 @@ func (responsesDialect) opening(b *body) (json.RawMessage, bool) {
 	})
 }
 
-// text is the instructions and the text of every message and tool output.
+// read is the instructions and the text of every message and tool output.
 // Call arguments and custom tool input are not text, as on the chat surface.
-// An item or part it cannot read is refused.
-func (d responsesDialect) text(b *body) (*treeDoc, error) { return strict(d.read(b)) }
-
 func (responsesDialect) read(b *body) (*treeDoc, error) {
 	d := newTreeDoc()
 	if _, err := d.root(b, "instructions"); err != nil {

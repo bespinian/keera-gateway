@@ -274,7 +274,7 @@ func TestAFilterRewriteChangesOnlyTheTextItRewrote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := anthropicDialect{}.text(b)
+	doc, err := strict(anthropicDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +304,7 @@ func TestFiltersReadTheOutputOfEveryToolTheClientRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := responsesDialect{}.text(b)
+	doc, err := strict(responsesDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -365,7 +365,7 @@ func TestEveryTextTheTranslationKeepsIsFiltered(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			doc, err := tc.d.text(b)
+			doc, err := strict(tc.d.read(b))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -393,7 +393,7 @@ func TestPromptVariablesAreFiltered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := responsesDialect{}.text(b)
+	doc, err := strict(responsesDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -419,7 +419,7 @@ func TestPromptVariablesAreFiltered(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := (responsesDialect{}).text(b); err == nil {
+		if _, err := strict((responsesDialect{}).read(b)); err == nil {
 			t.Errorf("a filter could read %s", body)
 		}
 	}
@@ -433,7 +433,7 @@ func TestARewriteOfAnInlineFileKeepsItsEncoding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := responsesDialect{}.text(b)
+	doc, err := strict(responsesDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +465,7 @@ func TestARewriteOfABodyWithAKeyTwiceKeepsOnlyTheFilteredOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := anthropicDialect{}.text(b)
+	doc, err := strict(anthropicDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -851,7 +851,7 @@ func TestANativeRequestWithABlockItCannotReadIsRefused(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := tc.d.text(b); err == nil || !strings.Contains(err.Error(), "cannot be read") {
+		if _, err := strict(tc.d.read(b)); err == nil || !strings.Contains(err.Error(), "cannot be read") {
 			t.Errorf("%s: err = %v, want it refused", tc.body, err)
 		}
 	}
@@ -893,7 +893,7 @@ func TestFiltersReadWhatBuiltInToolsFound(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		doc, err := tc.d.text(b)
+		doc, err := strict(tc.d.read(b))
 		if err != nil {
 			t.Fatalf("%s: %v", tc.body, err)
 		}
@@ -936,7 +936,7 @@ func TestFiltersCollectTheImagesOfAMessagesRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := anthropicDialect{}.text(b)
+	doc, err := strict(anthropicDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -957,7 +957,7 @@ func TestFiltersCollectTheImagesOfAResponsesRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := responsesDialect{}.text(b)
+	doc, err := strict(responsesDialect{}.read(b))
 	if err != nil {
 		t.Fatal(err)
 	}

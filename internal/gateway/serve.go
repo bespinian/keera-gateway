@@ -495,7 +495,7 @@ func (s *Server) useFilters(c *call, b *body) bool {
 func (s *Server) runFilters(c *call, b *body, aliases []string, by string) bool {
 	target, extract := b, func(b *body) (*treeDoc, error) { return extractText(b, c.surf.kind) }
 	if c.native != nil {
-		target, extract = c.native, c.surf.dialect.text
+		target, extract = c.native, func(b *body) (*treeDoc, error) { return strict(c.surf.dialect.read(b)) }
 	}
 	run, ref := s.applyFilters(c.r.Context(), c.res.Key.OrgID, aliases, by, target, extract, c.tr)
 	c.filters.add(run)

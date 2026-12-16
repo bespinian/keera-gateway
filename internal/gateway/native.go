@@ -27,10 +27,8 @@ type dialect interface {
 	provider() string
 	// path is where that API is, under the provider's base URL.
 	path() string
-	// text is what filters read in a body, and how to put it back. A part it
-	// cannot read is refused.
-	text(b *body) (*treeDoc, error)
-	// read is the same text, skipping what it cannot read, for an estimate.
+	// read is what filters read in a body, and how to put it back. It skips
+	// a part it cannot read; strict refuses one instead.
 	read(b *body) (*treeDoc, error)
 	// addSystem puts the system prompt ahead of the client's own.
 	addSystem(b *body, prompt string) error
