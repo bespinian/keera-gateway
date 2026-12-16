@@ -221,6 +221,11 @@ func TestResponsesStreamNamesCallsAsTheClientDeclaredThem(t *testing.T) {
 		patch["id"] != events[2].payload["item"].(map[string]any)["id"] {
 		t.Errorf("finished custom call = %v", patch)
 	}
+	// The SDKs' type for this event requires the name, as the client declared
+	// the tool.
+	if done := events[9].payload; done["name"] != "get_weather" || done["arguments"] != "{}" {
+		t.Errorf("arguments done = %v", done)
+	}
 	if weather := events[10].payload["item"].(map[string]any); weather["name"] != "get_weather" ||
 		weather["namespace"] != "mcp__demo__" || weather["arguments"] != "{}" {
 		t.Errorf("finished namespaced call = %v", weather)

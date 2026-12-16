@@ -203,7 +203,7 @@ func (s *responsesStream) closeCall(index int, args string) error {
 	} else {
 		item["arguments"] = args
 		err = s.emit("response.function_call_arguments.done", map[string]any{
-			"item_id": s.itemID, "output_index": index, "arguments": args,
+			"item_id": s.itemID, "output_index": index, "name": item["name"], "arguments": args,
 		})
 	}
 	if err != nil {
