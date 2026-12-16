@@ -24,9 +24,9 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-// DefaultTrustedProxies is loopback and the private ranges, where a proxy in
+// defaultTrustedProxies is loopback and the private ranges, where a proxy in
 // front usually is.
-const DefaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+const defaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
 
 // Config is the gateway's whole configuration.
 type Config struct {
@@ -182,7 +182,7 @@ func Load() (Config, error) {
 	if c.UpstreamDeny, err = envPrefixes("KEERA_UPSTREAM_DENY", gateway.DefaultUpstreamDeny); err != nil {
 		return c, err
 	}
-	if c.TrustedProxies, err = envPrefixes("KEERA_TRUSTED_PROXIES", DefaultTrustedProxies); err != nil {
+	if c.TrustedProxies, err = envPrefixes("KEERA_TRUSTED_PROXIES", defaultTrustedProxies); err != nil {
 		return c, err
 	}
 	if c.LimitPrivate, c.PrivateHosts, err = c.privateHosts(); err != nil {

@@ -15,10 +15,10 @@ import (
 // for background work and in its /model picker, whatever its main model is.
 var claudeFamilies = []string{"opus", "sonnet", "haiku", "fable"}
 
-// ClaudeName is the name Claude Code is given for a model. Claude Code assumes
+// claudeName is the name Claude Code is given for a model. Claude Code assumes
 // a 200K context for a model it does not know; the [1m] suffix says 1M, and is
 // taken off before the request is sent.
-func ClaudeName(m Model) string {
+func claudeName(m Model) string {
 	if m.MaxContext >= 1_000_000 {
 		return m.Alias + "[1m]"
 	}
@@ -29,12 +29,12 @@ func ClaudeName(m Model) string {
 // that is one, or else at main. The gateway knows none of Anthropic's names,
 // so every family must be set.
 func ClaudeEnv(models []Model, main Model) map[string]string {
-	env := map[string]string{"ANTHROPIC_MODEL": ClaudeName(main)}
+	env := map[string]string{"ANTHROPIC_MODEL": claudeName(main)}
 	for _, family := range claudeFamilies {
-		name := ClaudeName(main)
+		name := claudeName(main)
 		for _, m := range models {
 			if strings.Contains(m.BackendModel, family) {
-				name = ClaudeName(m)
+				name = claudeName(m)
 				break
 			}
 		}

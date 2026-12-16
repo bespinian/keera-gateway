@@ -69,25 +69,25 @@ type Model struct {
 // it gets the default model's. Only OpenCode gets an output length, as its
 // schema needs one. No entry sets a temperature: reasoning models reject one.
 const (
-	// DefaultContext is the window for a model whose entry states none. Pi
+	// defaultContext is the window for a model whose entry states none. Pi
 	// assumes the same for a model it does not know.
-	DefaultContext = 128_000
-	// MaxOutput caps the answer length OpenCode is given: enough for whole
+	defaultContext = 128_000
+	// maxOutput caps the answer length OpenCode is given: enough for whole
 	// files, but an agent with unlimited room writes until cut off mid-patch.
-	MaxOutput = 16_384
-	// MinOutput is the shortest answer that is still a useful edit.
-	MinOutput = 1_024
+	maxOutput = 16_384
+	// minOutput is the shortest answer that is still a useful edit.
+	minOutput = 1_024
 )
 
-// Limits turns a model's context window into the window and output length a
+// limits turns a model's context window into the window and output length a
 // client config states. The output is at most a quarter of the window: the
 // rest holds the conversation so far.
-func Limits(maxContext int) (window, output int) {
+func limits(maxContext int) (window, output int) {
 	window = maxContext
 	if window <= 0 {
-		window = DefaultContext
+		window = defaultContext
 	}
-	output = max(min(MaxOutput, window/4), MinOutput)
+	output = max(min(maxOutput, window/4), minOutput)
 	return window, output
 }
 
@@ -138,10 +138,10 @@ func plain(s string) string { return strings.ReplaceAll(s, "`", "'") }
 
 // fill substitutes one model's placeholders.
 func fill(text string, m Model) string {
-	window, output := Limits(m.MaxContext)
+	window, output := limits(m.MaxContext)
 	return strings.NewReplacer(
 		"{{alias}}", m.Alias,
-		"{{name}}", jsonText(cmp.Or(m.Name, Title(m.Alias))),
+		"{{name}}", jsonText(cmp.Or(m.Name, title(m.Alias))),
 		"{{context}}", strconv.Itoa(window),
 		"{{output}}", strconv.Itoa(output),
 	).Replace(text)
@@ -173,9 +173,9 @@ func aliases(models []Model) []string {
 	return out
 }
 
-// Title turns an alias into the label a model picker shows: keera-speed becomes
+// title turns an alias into the label a model picker shows: keera-speed becomes
 // Keera Speed.
-func Title(alias string) string {
+func title(alias string) string {
 	words := strings.FieldsFunc(alias, func(r rune) bool {
 		switch r {
 		case '-', '_', '.', ' ', '\t', '\n':

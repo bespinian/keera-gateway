@@ -20,8 +20,8 @@ func TestTitleIsTheLabelAModelPickerShows(t *testing.T) {
 		{"a.b-c_d", "A B C D"},
 	}
 	for _, tt := range tests {
-		if got := Title(tt.alias); got != tt.want {
-			t.Errorf("Title(%q) = %q, want %q", tt.alias, got, tt.want)
+		if got := title(tt.alias); got != tt.want {
+			t.Errorf("title(%q) = %q, want %q", tt.alias, got, tt.want)
 		}
 	}
 }
@@ -188,7 +188,7 @@ func TestClaudeCodeTakesTheGatewayRoot(t *testing.T) {
 // Clients used side by side must describe the same model alike.
 func TestFileClientsStateTheSameWindow(t *testing.T) {
 	const maxContext = 200_000
-	window, output := Limits(maxContext)
+	window, output := limits(maxContext)
 	models := []Model{{Alias: "keera-code", MaxContext: maxContext}}
 
 	opencode, _ := Find(Clients(), "opencode")
@@ -289,7 +289,7 @@ func TestEveryModelOfTheKeyIsConfigured(t *testing.T) {
 		t.Fatalf("pi models = %+v, want keera-code then auto", got)
 	}
 	// Each model gets its own window: a router has none, so it gets the default.
-	if got[0].ContextWindow != 32_768 || got[1].ContextWindow != DefaultContext {
+	if got[0].ContextWindow != 32_768 || got[1].ContextWindow != defaultContext {
 		t.Errorf("pi windows = %d, %d", got[0].ContextWindow, got[1].ContextWindow)
 	}
 
@@ -364,15 +364,15 @@ func TestLimitsFollowTheModelsWindow(t *testing.T) {
 		window     int
 		output     int
 	}{
-		{0, DefaultContext, MaxOutput}, // a catalogue entry that states none
+		{0, defaultContext, maxOutput}, // a catalogue entry that states none
 		{16_384, 16_384, 4_096},        // the window a small local model has
-		{200_000, 200_000, MaxOutput},  // capped rather than a quarter of 200k
-		{1_000, 1_000, MinOutput},      // floored: 250 tokens is not an edit
+		{200_000, 200_000, maxOutput},  // capped rather than a quarter of 200k
+		{1_000, 1_000, minOutput},      // floored: 250 tokens is not an edit
 	}
 	for _, tt := range tests {
-		window, output := Limits(tt.maxContext)
+		window, output := limits(tt.maxContext)
 		if window != tt.window || output != tt.output {
-			t.Errorf("Limits(%d) = %d, %d, want %d, %d",
+			t.Errorf("limits(%d) = %d, %d, want %d, %d",
 				tt.maxContext, window, output, tt.window, tt.output)
 		}
 	}

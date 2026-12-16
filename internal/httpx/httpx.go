@@ -65,8 +65,8 @@ func LogIDs(ctx context.Context) slog.Attr {
 	return rid
 }
 
-// APIError is the error envelope, in the OpenAI shape that clients parse.
-type APIError struct {
+// apiError is the error envelope, in the OpenAI shape that clients parse.
+type apiError struct {
 	Message string `json:"message"`
 	Type    string `json:"type"`
 	Code    string `json:"code,omitempty"`
@@ -90,7 +90,7 @@ func WriteError(w http.ResponseWriter, status int, typ, code, msg string) {
 
 // ErrorBody is the error envelope, encoded.
 func ErrorBody(typ, code, msg string) []byte {
-	body, _ := json.Marshal(map[string]APIError{"error": {Message: msg, Type: typ, Code: code}})
+	body, _ := json.Marshal(map[string]apiError{"error": {Message: msg, Type: typ, Code: code}})
 	return body
 }
 
@@ -99,7 +99,7 @@ func ErrorBody(typ, code, msg string) []byte {
 func WriteNotFound(w http.ResponseWriter, code, msg string) {
 	WriteJSON(w, http.StatusNotFound, map[string]any{
 		"type":  "error",
-		"error": APIError{Message: msg, Type: "not_found_error", Code: code},
+		"error": apiError{Message: msg, Type: "not_found_error", Code: code},
 	})
 }
 
