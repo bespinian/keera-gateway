@@ -232,7 +232,7 @@ function keepOrg(ctx, id, saved) {
   if (i >= 0) ctx.state.orgs[i] = saved;
 }
 
-function orgSettings(ctx, org) {
+export function orgSettings(ctx, org) {
   const name = h("input", { class: "input", value: org.name });
   const domain = h("input", {
     class: "input",

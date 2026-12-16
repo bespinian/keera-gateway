@@ -622,7 +622,7 @@ function savedToast(saved) {
     toast(
       "Router saved, but " +
         saved.warning +
-        ". Change it under Projects › Organisation guardrails › Models.",
+        ". Change it under Settings › Guardrails › Models.",
       "warn",
     );
   } else {

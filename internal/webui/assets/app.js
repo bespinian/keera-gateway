@@ -50,6 +50,7 @@ import { sessionsView, sessionDetailView } from "./views/sessions.js";
 import { peopleView } from "./views/people.js";
 import { orgsView, chooseOrg, orgNameOf } from "./views/orgs.js";
 import { billingView } from "./views/billing.js";
+import { settingsView } from "./views/settings.js";
 import {
   orgChoices,
   menuOrgs,
@@ -253,6 +254,17 @@ const routes = [
     view: billingView,
     admin: true,
     needs: "billing",
+  },
+  // The organisation itself and its guardrails, which cap every project.
+  {
+    path: "/settings",
+    group: "Administration",
+    label: "Settings",
+    // Not a cog: the control keys have one.
+    icon: "sliders",
+    view: settingsView,
+    perOrg: "Settings",
+    admin: true,
   },
 
   {

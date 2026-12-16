@@ -1348,6 +1348,40 @@ function hasAny(lim) {
   );
 }
 
+/** guardrailFacts is one level's own guardrails, a row per kind, for a screen
+ *  rather than the dialog. */
+export function guardrailFacts(lim) {
+  const l = lim || {};
+  const none = (text) => h("span", { class: "faint" }, text);
+  // Worded as the read-only dialog words them.
+  const rates = rateTexts(l);
+  const budgets = budgetTexts(l);
+  const filters = l.filters || [];
+  return [
+    [LIMITS.rate.label, rates.length ? rates.join(" · ") : none("Unlimited")],
+    ["Budget", budgets.length ? budgets.join(" · ") : none("No budget")],
+    [
+      LIMITS.system_prompt.label,
+      l.system_prompt
+        ? h(
+            "span",
+            { class: "pl-prompt", title: l.system_prompt },
+            oneLine(l.system_prompt, 80),
+          )
+        : none("None"),
+    ],
+    [
+      "Filters",
+      // In the order they run.
+      filters.length
+        ? h("span", { class: "mono" }, filters.join(" → "))
+        : none("None"),
+    ],
+    ["Models", modelsCell(l)],
+    ["MCP tools", l.allowed_tools ? toolsText(l.allowed_tools) : none("All")],
+  ];
+}
+
 export function summarise(lim) {
   const bits = (lim.rate_limits || []).flatMap(rateShort);
   if (lim.system_prompt) bits.push("system prompt");

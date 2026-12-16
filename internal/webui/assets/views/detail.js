@@ -627,11 +627,12 @@ export function facts(rows) {
 }
 
 // guardrailLinks opens the screen each guardrail is changed on. The
-// organisation's opens from the Projects screen.
+// organisation's is on Settings, which only an admin sees, so for anyone
+// else it is a plain pill.
 export function guardrailLinks(ctx, refs) {
   const hrefOf = (g) =>
     ({
-      org: "/projects",
+      org: isAdmin(ctx) ? "/settings" : null,
       project: path`/projects/${g.scope_id}`,
       key: path`/keys/${g.scope_id}`,
     })[g.scope_type];
@@ -653,13 +654,12 @@ function pillLinks(ctx, items, pathOf, labelOf) {
   return h(
     "div",
     { class: "wrap-chips" },
-    items.map((it) =>
-      h(
-        "a",
-        { class: "pill", href: pathOf(it), onClick: go(ctx, pathOf(it)) },
-        labelOf(it),
-      ),
-    ),
+    items.map((it) => {
+      const to = pathOf(it);
+      return to
+        ? h("a", { class: "pill", href: to, onClick: go(ctx, to) }, labelOf(it))
+        : h("span", { class: "pill" }, labelOf(it));
+    }),
   );
 }
 

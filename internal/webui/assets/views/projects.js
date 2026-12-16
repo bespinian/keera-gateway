@@ -9,7 +9,6 @@ import {
   money,
   num,
   meter,
-  icon,
   icons,
   iconButton,
   rowLink,
@@ -45,23 +44,11 @@ export async function projectsView(ctx) {
   const orgID = ctx.orgID || ctx.state.me.org_id;
   const orgName = orgNameOf(ctx, orgID);
 
+  // The organisation's guardrails are on Settings. A member reads them
+  // combined with a project's or key's, in its own Guardrails dialog.
   const head = listHead(
     null,
-    // The organisation's guardrails cap every project and its prompt reaches
-    // every request, so a member may read them.
-    busyButton(
-      { title: "Guardrails that apply to every project" },
-      [icon(icons.shield), "Organisation guardrails"],
-      () =>
-        openGuardrails(ctx, {
-          scope: "org",
-          id: orgID,
-          name: orgName,
-          models,
-          orgID,
-          canEdit,
-        }),
-    ),
+    null,
     canEdit
       ? { label: "Create project", onClick: () => newProject(ctx) }
       : null,
