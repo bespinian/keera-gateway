@@ -627,19 +627,12 @@ func (s *Server) checkTranscription(ctx context.Context, m policy.Model, p Probe
 		Input: audioTokensAtMost(silenceMillis), Output: transcriptProbeTokens,
 		AudioMillis: silenceMillis,
 	}
-	start := time.Now()
-	resp := s.probeSend(ctx, m, outbound{
+	answer, ok := s.probeRead(ctx, m, outbound{
 		path: transcriptionSurface.path, payload: payload, contentType: contentType,
 	}, most, &p)
-	if resp == nil {
-		return p
-	}
-	defer func() { _ = resp.Body.Close() }()
-	answer, ok := s.probeBody(resp, &p)
 	if !ok {
 		return p
 	}
-	p.TotalMS = time.Since(start).Milliseconds()
 	var out struct {
 		Model string  `json:"model"`
 		Text  *string `json:"text"`
