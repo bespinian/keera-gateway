@@ -183,6 +183,14 @@ const routes = [
     detail: { label: "MCP server", view: mcpDetailView, perOrg: "MCP servers" },
   },
 
+  // What the requests cost, summed for the organisation, whoever reads it.
+  {
+    path: "/usage",
+    group: "Activity",
+    label: "Usage",
+    icon: "usage",
+    view: usageView,
+  },
   // The event log, read three ways. An admin sees the organisation's traffic,
   // a member only their own keys'.
   {
@@ -207,14 +215,6 @@ const routes = [
     label: "Requests",
     icon: "requests",
     view: requestsView,
-  },
-  // What the requests cost, summed for the organisation, whoever reads it.
-  {
-    path: "/usage",
-    group: "Activity",
-    label: "Usage",
-    icon: "usage",
-    view: usageView,
   },
 
   {
