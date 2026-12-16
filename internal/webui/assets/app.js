@@ -122,6 +122,16 @@ const routes = [
     view: catalogueView,
     under: "/models",
   },
+  // Keys belong to projects, so projects come first.
+  {
+    path: "/projects",
+    group: "Organisation",
+    label: "Projects",
+    icon: "projects",
+    view: projectsView,
+    perOrg: "Projects",
+    detail: { label: "Project", view: projectDetailView },
+  },
   {
     path: "/keys",
     group: "Organisation",
@@ -163,30 +173,13 @@ const routes = [
   {
     path: "/mcp",
     group: "Organisation",
-    label: "MCPs",
+    label: "MCP servers",
     icon: "mcp",
     view: mcpView,
     perOrg: "MCP servers",
     advanced: "mcp_servers",
     about: "Tools for agents, behind the same keys and guardrails.",
     detail: { label: "MCP server", view: mcpDetailView, perOrg: "MCP servers" },
-  },
-  {
-    path: "/projects",
-    group: "Organisation",
-    label: "Projects",
-    icon: "projects",
-    view: projectsView,
-    perOrg: "Projects",
-    detail: { label: "Project", view: projectDetailView },
-  },
-  // Usage is here because it is the organisation's spend, not the reader's.
-  {
-    path: "/usage",
-    group: "Organisation",
-    label: "Usage",
-    icon: "usage",
-    view: usageView,
   },
 
   // The event log, read three ways. An admin sees the organisation's traffic,
@@ -213,6 +206,14 @@ const routes = [
     label: "Requests",
     icon: "requests",
     view: requestsView,
+  },
+  // What the requests cost, summed for the organisation, whoever reads it.
+  {
+    path: "/usage",
+    group: "Activity",
+    label: "Usage",
+    icon: "usage",
+    view: usageView,
   },
 
   {
