@@ -318,12 +318,7 @@ func (r *agentRun) delete(ctx context.Context, a *agents) error {
 			return err
 		}
 	}
-	if err := a.do(ctx, "DELETE", agentPath(e.ID), nil, nil); err != nil {
-		return err
-	}
-	return out(r.asJSON, map[string]string{"deleted": e.ID}, func(w *table) {
-		_, _ = fmt.Fprintf(w, "deleted\t%s\n", e.Name)
-	})
+	return deleteOut(ctx, a, agentPath(e.ID), e.ID, e.Name, r.asJSON)
 }
 
 // lifecycle starts, stops, restarts or takes over an agent, as r.verb says.

@@ -243,12 +243,7 @@ func (r *scheduleRun) delete(ctx context.Context, a *agents) error {
 			return err
 		}
 	}
-	if err := a.do(ctx, "DELETE", schedulePath(s.ID), nil, nil); err != nil {
-		return err
-	}
-	return out(r.asJSON, map[string]string{"deleted": s.ID}, func(w *table) {
-		_, _ = fmt.Fprintf(w, "deleted\t%s\n", s.Name)
-	})
+	return deleteOut(ctx, a, schedulePath(s.ID), s.ID, s.Name, r.asJSON)
 }
 
 // preview says when an expression runs, before a schedule uses it.

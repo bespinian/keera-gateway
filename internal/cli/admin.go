@@ -70,6 +70,17 @@ func doOut[T any](ctx context.Context, c caller, method, path string, body any, 
 	return out(asJSON, raw, func(w *table) { show(w, res) })
 }
 
+// deleteOut deletes path and says so: by id with --json, by name to people.
+// It is for Keera Agents, which answers a delete with nothing to print.
+func deleteOut(ctx context.Context, c caller, path, id, name string, asJSON bool) error {
+	if err := c.do(ctx, "DELETE", path, nil, nil); err != nil {
+		return err
+	}
+	return out(asJSON, map[string]string{"deleted": id}, func(w *table) {
+		_, _ = fmt.Fprintf(w, "deleted\t%s\n", name)
+	})
+}
+
 // doRaw is doOut for a command that does more with the answer than print it.
 func doRaw[T any](ctx context.Context, c caller, method, path string, body any) (T, json.RawMessage, error) {
 	var res T

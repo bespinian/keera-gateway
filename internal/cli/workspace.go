@@ -270,12 +270,7 @@ func (r *workspaceRun) delete(ctx context.Context, a *agents) error {
 			return err
 		}
 	}
-	if err := a.do(ctx, "DELETE", workspacePath(name), nil, nil); err != nil {
-		return err
-	}
-	return out(r.asJSON, map[string]string{"deleted": name}, func(w *table) {
-		_, _ = fmt.Fprintf(w, "deleted\t%s\n", name)
-	})
+	return deleteOut(ctx, a, workspacePath(name), name, name, r.asJSON)
 }
 
 // ------------------------------------------------------------ forwarding
