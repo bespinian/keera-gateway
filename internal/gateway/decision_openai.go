@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
@@ -16,13 +17,21 @@ import (
 )
 
 // Clients call a decision model on OpenAI's Decisions API, at /v1/decisions:
-// OpenAI's SDKs speak it and vLLM serves it. Decision backends speak System
-// One or Google's API, so the request becomes System One here, and the
-// answer comes back in OpenAI's shape. See
+// OpenAI's SDKs speak it and vLLM serves it. OpenAI's own models are sent it
+// as it is. Other decision backends speak System One or Google's API, so the
+// request becomes System One here, and the answer comes back in OpenAI's
+// shape. See
 // https://developers.openai.com/api/reference/resources/decisions/methods/create.
 
+// openAIProvider is the provider whose decision models take the Decisions
+// API as clients send it.
+const openAIProvider = "openai"
+
+// openAIDecisionPath is the Decisions API, under the provider's /v1.
+const openAIDecisionPath = "/decisions"
+
 // decisionsSurface is OpenAI's /v1/decisions. Its path is System One's;
-// decisionOutbound picks the backend's own.
+// decisionsOutbound picks the backend's own.
 var decisionsSurface = surface{kind: policy.KindDecision, path: decisionPath, shape: openAIShape{}}
 
 // decisionsRequest is the part of an OpenAI decision request the backends
@@ -68,9 +77,12 @@ type plannedQuestion struct {
 var systemOneName = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
 
 // decisionsOutbound is a decision request as m's backend takes it, and the
-// plan to read its answer.
+// plan to read its answer. OpenAI's answer needs none.
 func decisionsOutbound(m policy.Model, b *body) (outbound, decisionsPlan, error) {
 	b.setString("model", m.BackendModel)
+	if m.Provider == openAIProvider {
+		return outbound{path: openAIDecisionPath, payload: b.encode()}, nil, nil
+	}
 	systemOne, plan, err := systemOneFromDecisions(b.encode())
 	if err != nil {
 		return outbound{}, nil, err
@@ -449,6 +461,9 @@ func decisionsUsage(raw []byte) *tokenUsage {
 // decisionsAnswer is a successful answer of the model as OpenAI's, or an
 // error body when it cannot be read.
 func (c *call) decisionsAnswer(raw []byte) ([]byte, int) {
+	if c.model.Provider == openAIProvider {
+		return raw, http.StatusOK
+	}
 	answer, err := systemOneAnswer(c.model, raw)
 	if err == nil {
 		answer, err = decisionsFromSystemOne(answer, c.decisions)
@@ -513,4 +528,101 @@ func addDecisionsParts(d *treeDoc, obj map[string]any, field string) {
 		}
 		addResponsesPart(d, part)
 	}
+}
+
+// openAIDecisionRequest turns a System One request into OpenAI's, for a route
+// step, a gate or a check. They ask only choices. Fields only laya-serve or
+// Ollama read, such as max_len, are left out: OpenAI refuses what it does not
+// know, and it decides on the whole input or refuses one too long.
+func openAIDecisionRequest(systemOne []byte) ([]byte, error) {
+	in, err := readSystemOne(systemOne)
+	if err != nil {
+		return nil, err
+	}
+	type choice struct {
+		Value       string  `json:"value"`
+		Description *string `json:"description,omitempty"`
+	}
+	type question struct {
+		Type         string   `json:"type"`
+		Name         string   `json:"name"`
+		Instructions string   `json:"instructions"`
+		Choices      []choice `json:"choices"`
+	}
+	questions := make([]question, 0, len(in.Questions))
+	for _, name := range slices.Sorted(maps.Keys(in.Questions)) {
+		var q struct {
+			Type         string             `json:"type"`
+			Instructions json.RawMessage    `json:"instructions"`
+			Criteria     map[string]*string `json:"criteria"`
+		}
+		if err := json.Unmarshal(in.Questions[name], &q); err != nil || q.Type != "choice" {
+			return nil, fmt.Errorf("the question '%s' is not a choice between options", name)
+		}
+		out := question{Type: "choice", Name: name, Instructions: systemOneText(q.Instructions)}
+		// In order, so the request is the same each time.
+		for _, key := range slices.Sorted(maps.Keys(q.Criteria)) {
+			out.Choices = append(out.Choices, choice{Value: key, Description: q.Criteria[key]})
+		}
+		questions = append(questions, out)
+	}
+	var input any = systemOneText(in.State)
+	if len(in.Images) > 0 {
+		parts := []any{map[string]any{"type": "input_text", "text": input}}
+		for i, data := range in.Images {
+			mediaType := sniffBase64(data)
+			if !strings.HasPrefix(mediaType, "image/") {
+				return nil, fmt.Errorf("image %d in 'images' is not an image", i+1)
+			}
+			parts = append(parts, map[string]any{
+				"type": "input_image", "image_url": "data:" + mediaType + ";base64," + data,
+			})
+		}
+		input = []any{map[string]any{"role": "user", "content": parts}}
+	}
+	return json.Marshal(map[string]any{"model": in.Model, "input": input, "questions": questions})
+}
+
+// systemOneFromOpenAI turns OpenAI's answer to openAIDecisionRequest into
+// System One's: answers by name rather than in a list, a choice's
+// probabilities by option, and the usage with what came from the cache.
+func systemOneFromOpenAI(raw []byte) ([]byte, error) {
+	var in struct {
+		Model   string `json:"model"`
+		Answers []struct {
+			Type          string `json:"type"`
+			Name          string `json:"name"`
+			Choice        string `json:"choice"`
+			Probabilities []struct {
+				Value       string  `json:"value"`
+				Probability float64 `json:"probability"`
+			} `json:"probabilities"`
+		} `json:"answers"`
+		Usage decisionsUsageRecord `json:"usage"`
+	}
+	if err := json.Unmarshal(raw, &in); err != nil || in.Answers == nil {
+		return nil, errors.New("its answer is not a decision")
+	}
+	answers := make(map[string]any, len(in.Answers))
+	for _, a := range in.Answers {
+		// A refusal is left out, as System One leaves out a question it did
+		// not answer.
+		if a.Type != "choice" {
+			continue
+		}
+		probs := make(map[string]float64, len(a.Probabilities))
+		for _, p := range a.Probabilities {
+			probs[p.Value] = p.Probability
+		}
+		answers[a.Name] = map[string]any{"type": "choice", "choice": a.Choice, "probabilities": probs}
+	}
+	return json.Marshal(map[string]any{
+		"model":   in.Model,
+		"answers": answers,
+		"usage": map[string]any{
+			"input_tokens":         in.Usage.InputTokens,
+			"output_tokens":        in.Usage.OutputTokens,
+			"input_tokens_details": in.Usage.InputDetails,
+		},
+	})
 }

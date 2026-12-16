@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -602,14 +603,29 @@ func printProviders(w *table, providers []providerEntry) {
 		}
 		for _, m := range p.Models {
 			if m.LongPrompt != nil {
-				_, _ = fmt.Fprintf(w, "  %s: %s\n", m.ID, longPromptPrices(*m.LongPrompt))
+				_, _ = fmt.Fprintf(w, "  %s: %s\n", noteLabel(p.Provider, m), longPromptPrices(*m.LongPrompt))
 			}
 			if m.AudioMicrosPerMinute > 0 {
-				_, _ = fmt.Fprintf(w, "  %s: %s per minute of audio\n", m.ID,
+				_, _ = fmt.Fprintf(w, "  %s: %s per minute of audio\n", noteLabel(p.Provider, m),
 					policy.FormatPrice(m.AudioMicrosPerMinute))
 			}
 		}
 	}
+}
+
+// noteLabel names a provider's model in a note under the table: by its id,
+// and by its kind too where the provider serves the id on several APIs.
+func noteLabel(p catalog.Provider, m catalog.ProviderModel) string {
+	n := 0
+	for _, other := range p.Models {
+		if other.ID == m.ID {
+			n++
+		}
+	}
+	if n < 2 {
+		return m.ID
+	}
+	return fmt.Sprintf("%s (%s)", m.ID, cmp.Or(m.Kind, policy.KindChat))
 }
 
 func printModels(w *table, models []policy.Model) {

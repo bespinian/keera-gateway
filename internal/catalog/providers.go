@@ -410,6 +410,21 @@ var providers = []Provider{{
 		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2024-01-25",
 		InputMicrosPerMTok: 19_200,
 		Description:        "small embedding model, 1536 dimensions by default - search and RAG",
+	}, {
+		// GPT-6 Luna again, on the Decisions API, at /decisions, which the
+		// gateway speaks for it. See decision_openai.go. It bills input at the
+		// chat rates, and writes nothing.
+		ID: "gpt-6-luna", DisplayName: "GPT-6 Luna",
+		Kind: policy.KindDecision, MaxContext: 1_050_000, ReleaseDate: "2026-09-22",
+		InputMicrosPerMTok:       96_000,
+		CachedInputMicrosPerMTok: 9_600,
+		CacheWriteMicrosPerMTok:  120_000,
+		LongPrompt: &policy.PriceTier{
+			AboveTokens:        272_000,
+			InputMicrosPerMTok: 192_000, CachedInputMicrosPerMTok: 19_200,
+			CacheWriteMicrosPerMTok: 240_000,
+		},
+		Description: "decision model, reads text and images - routing, policy checks and rubric scores",
 	}},
 }, {
 	Name:    "google",
@@ -1233,14 +1248,37 @@ func (p Provider) Locations() []string {
 	return out
 }
 
-// Model finds one of the provider's models by its id or its dated id.
+// Model finds one of the provider's models by its id or its dated id. An id
+// served on several APIs, as gpt-6-luna is, finds the first in the table.
 func (p Provider) Model(id string) (ProviderModel, bool) {
+	return p.modelFor("", id)
+}
+
+// modelFor finds the model served on kind under id. An empty kind finds the
+// first with the id, as an entry that states no kind gets.
+func (p Provider) modelFor(kind policy.Kind, id string) (ProviderModel, bool) {
 	for _, m := range p.Models {
-		if m.ID == id || (m.Snapshot != "" && m.Snapshot == id) {
+		if m.named(id) && (kind == "" || m.kindOrChat() == kind) {
 			return p.withCapabilities(m), true
 		}
 	}
 	return ProviderModel{}, false
+}
+
+// kindsOf are the APIs the provider serves id on, in table order.
+func (p Provider) kindsOf(id string) []policy.Kind {
+	var out []policy.Kind
+	for _, m := range p.Models {
+		if m.named(id) {
+			out = append(out, m.kindOrChat())
+		}
+	}
+	return out
+}
+
+// named says id is the model's id or its dated id.
+func (m ProviderModel) named(id string) bool {
+	return m.ID == id || (m.Snapshot != "" && m.Snapshot == id)
 }
 
 func (m ProviderModel) kindOrChat() policy.Kind { return cmp.Or(m.Kind, policy.KindChat) }
@@ -1256,7 +1294,13 @@ func (m ProviderModel) longPrompt() *policy.PriceTier {
 }
 
 func (p Provider) modelIDs() string {
-	return joinNames(p.Models, func(m ProviderModel) string { return m.ID })
+	var ids []string
+	for _, m := range p.Models {
+		if !slices.Contains(ids, m.ID) {
+			ids = append(ids, m.ID)
+		}
+	}
+	return strings.Join(ids, ", ")
 }
 
 // kinds are the APIs the provider's models are served on, in table order.
@@ -1340,8 +1384,8 @@ func applyProvider(m Model) (Model, error) {
 		return m, fmt.Errorf("unknown provider %q; Keera Gateway knows: %s",
 			m.Provider, ProviderNames())
 	}
-	known, isKnown := p.Model(m.BackendModel)
 	kind := policy.Kind(m.Kind)
+	known, isKnown := p.modelFor(kind, m.BackendModel)
 	if kind == "" && isKnown {
 		kind = known.kindOrChat()
 	}
@@ -1374,11 +1418,13 @@ func (p Provider) Check(kind policy.Kind, backendModel string, priced bool) erro
 		// The caller's own check reports it, in terms of this provider.
 		return nil
 	}
-	known, isKnown := p.Model(backendModel)
-	if isKnown && kind != "" && kind != known.kindOrChat() {
-		// The provider serves it on one API only; any other fails upstream.
-		return fmt.Errorf("%s is a %s model at %s; set kind %s",
-			backendModel, known.kindOrChat(), p.Name, known.kindOrChat())
+	kinds := p.kindsOf(backendModel)
+	isKnown := len(kinds) > 0
+	if isKnown && kind != "" && !slices.Contains(kinds, kind) {
+		// The provider serves it on these APIs only; any other fails upstream.
+		names := joinNames(kinds, func(k policy.Kind) string { return string(k) })
+		return fmt.Errorf("%s is served on %s only at %s; set kind %s",
+			backendModel, names, p.Name, kinds[0])
 	}
 	// A model newer than this build must be priced by hand, or no budget
 	// could hold it.

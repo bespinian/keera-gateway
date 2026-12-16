@@ -41,7 +41,7 @@ func (p Platform) Lock(m *policy.Model) error {
 		return nil
 	}
 	prov, _ := provider(m.Provider)
-	known, ok := prov.Model(m.BackendModel)
+	known, ok := prov.modelFor(m.Kind, m.BackendModel)
 	if !ok {
 		return fmt.Errorf("%s is not in the Keera Gateway price table for %s, so it "+
 			"cannot be billed on this deployment's key (it knows: %s)",

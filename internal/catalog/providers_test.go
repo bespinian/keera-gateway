@@ -18,9 +18,14 @@ func TestProviderFillsInEverythingButTheAlias(t *testing.T) {
 		}
 		for _, known := range p.Models {
 			t.Run(p.Name+"/"+known.ID, func(t *testing.T) {
+				// Only an id served on several APIs needs its kind stated.
+				kind := ""
+				if len(p.kindsOf(known.ID)) > 1 {
+					kind = "\n    kind: " + string(known.kindOrChat())
+				}
 				models, err := ParseModels([]byte(fmt.Sprintf(
-					"models:\n  - alias: a\n    provider: %s\n    backend_model: %q\n",
-					p.Name, known.ID)))
+					"models:\n  - alias: a%s\n    provider: %s\n    backend_model: %q\n",
+					kind, p.Name, known.ID)))
 				if err != nil {
 					t.Fatalf("Parse: %v", err)
 				}
@@ -227,15 +232,18 @@ func TestProviderTableIsUsable(t *testing.T) {
 			seenDisplayName := map[string]bool{}
 			for _, m := range p.Models {
 				checkProviderModel(t, p, m, seenDescription)
-				if seenModel[m.ID] {
-					t.Errorf("model %q appears twice; the second entry is unreachable", m.ID)
+				// One id may be served on several APIs, once on each.
+				id := m.ID + " " + string(m.kindOrChat())
+				if seenModel[id] {
+					t.Errorf("model %q appears twice; the second entry is unreachable", id)
 				}
-				seenModel[m.ID] = true
-				// The panel's model list shows only the name.
-				if seenDisplayName[m.DisplayName] {
+				seenModel[id] = true
+				// The panel's model list shows only the name and the kind.
+				name := m.DisplayName + " " + string(m.kindOrChat())
+				if seenDisplayName[name] {
 					t.Errorf("%s repeats another model's display name %q", m.ID, m.DisplayName)
 				}
-				seenDisplayName[m.DisplayName] = true
+				seenDisplayName[name] = true
 			}
 		})
 	}
@@ -480,6 +488,45 @@ models:
 `))
 	if err == nil || !strings.Contains(err.Error(), "set kind embedding") {
 		t.Errorf("err = %v, want the embedding kind asked for", err)
+	}
+}
+
+// OpenAI serves gpt-6-luna for chat and for decisions. An entry that states
+// no kind gets the chat model, one that states decision the decision model,
+// and any other kind is refused.
+func TestAnIDServedOnTwoAPIsTakesTheEntrysKind(t *testing.T) {
+	models, err := ParseModels([]byte(`
+models:
+  - alias: luna
+    provider: openai
+    backend_model: gpt-6-luna
+  - alias: luna-decides
+    kind: decision
+    provider: openai
+    backend_model: gpt-6-luna
+`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if m := models[0]; m.Kind != policy.KindChat || m.OutputMicrosPerMTok == 0 ||
+		len(m.Capabilities) == 0 {
+		t.Errorf("chat: kind, output price, capabilities = %q, %d, %v; want the chat model",
+			m.Kind, m.OutputMicrosPerMTok, m.Capabilities)
+	}
+	if m := models[1]; m.Kind != policy.KindDecision || m.OutputMicrosPerMTok != 0 ||
+		len(m.Capabilities) != 0 || !strings.HasPrefix(m.Description, "decision model") {
+		t.Errorf("decision: kind, output price, capabilities = %q, %d, %v; want the decision model",
+			m.Kind, m.OutputMicrosPerMTok, m.Capabilities)
+	}
+	_, err = ParseModels([]byte(`
+models:
+  - alias: luna
+    kind: embedding
+    provider: openai
+    backend_model: gpt-6-luna
+`))
+	if err == nil || !strings.Contains(err.Error(), "chat, decision") {
+		t.Errorf("err = %v, want both kinds named", err)
 	}
 }
 

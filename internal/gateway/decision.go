@@ -1,10 +1,12 @@
 package gateway
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"net/http"
 	"strings"
 
 	"github.com/bespinian/keera-gateway/internal/policy"
@@ -16,11 +18,87 @@ import (
 // decision_openai.go); route steps and gates ask it here.
 //
 // It is called on /systemone, shared by laya-serve, TypeSafe Jev, Ollama and
-// vLLM, or on Google's own API (see decision_google.go). For a route step or
-// a gate, its answer is turned into a chat completion with the probabilities
-// as first-token logprobs, so it reads like any other model's decision.
+// vLLM, or on OpenAI's or Google's own API (see decision_openai.go and
+// decision_google.go). For a route step or a gate, its answer is turned into
+// a chat completion with the probabilities as first-token logprobs, so it
+// reads like any other model's decision.
 
 const decisionPath = "/systemone"
+
+// decisionOutbound is a System One request as m's backend takes it.
+func decisionOutbound(m policy.Model, systemOne []byte) (outbound, error) {
+	switch m.Provider {
+	case openAIProvider:
+		payload, err := openAIDecisionRequest(systemOne)
+		return outbound{path: openAIDecisionPath, payload: payload}, err
+	case googleProvider:
+		payload, err := googleDecisionRequest(systemOne)
+		return outbound{path: googleDecisionPath, payload: payload, auth: googleAuth}, err
+	}
+	return outbound{path: decisionPath, payload: systemOne}, nil
+}
+
+// systemOneAnswer is a successful answer of m's backend as System One's.
+func systemOneAnswer(m policy.Model, raw []byte) ([]byte, error) {
+	switch m.Provider {
+	case openAIProvider:
+		return systemOneFromOpenAI(raw)
+	case googleProvider:
+		return systemOneFromGoogle(raw, m.BackendModel)
+	}
+	return raw, nil
+}
+
+// systemOneRequest is the part of a System One request that OpenAI's and
+// Google's APIs take, in their own words.
+type systemOneRequest struct {
+	Model     string                     `json:"model"`
+	State     json.RawMessage            `json:"state"`
+	Images    []string                   `json:"images"`
+	Questions map[string]json.RawMessage `json:"questions"`
+}
+
+func readSystemOne(raw []byte) (systemOneRequest, error) {
+	var in systemOneRequest
+	if err := json.Unmarshal(raw, &in); err != nil {
+		return in, fmt.Errorf("the decision request could not be read: %w", err)
+	}
+	return in, nil
+}
+
+// systemOneText is a System One value as text: a string as it is, and an
+// object or array as its JSON, which is how System One reads one.
+func systemOneText(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		return s
+	}
+	return strings.TrimSpace(string(raw))
+}
+
+// sniffBase64 is the media type of base64 data, read from its first bytes.
+func sniffBase64(data string) string {
+	// 684 characters are 513 bytes, and the sniffer reads 512.
+	head := data[:min(len(data), 684)]
+	raw, err := base64.StdEncoding.DecodeString(head)
+	if err != nil {
+		raw, err = base64.StdEncoding.DecodeString(head[:len(head)/4*4])
+	}
+	if err != nil || len(raw) == 0 {
+		return ""
+	}
+	return http.DetectContentType(raw)
+}
+
+// decisionChat is a successful answer of m's backend as a chat completion,
+// for a route step, a gate or a check.
+func decisionChat(m policy.Model, raw []byte, q decisionQuestion) ([]byte, error) {
+	answer, err := systemOneAnswer(m, raw)
+	if err != nil {
+		return nil, err
+	}
+	return chatFromDecision(answer, q)
+}
 
 // decisionID names the one question a request asks.
 const decisionID = "decision"
@@ -119,6 +197,12 @@ type decisionReply struct {
 	Usage struct {
 		InputTokens  int64 `json:"input_tokens"`
 		OutputTokens int64 `json:"output_tokens"`
+		// InputDetails is what OpenAI read from its prompt cache and wrote to
+		// it; a cache write costs more than input. See systemOneFromOpenAI.
+		InputDetails struct {
+			CachedTokens     int64 `json:"cached_tokens"`
+			CacheWriteTokens int64 `json:"cache_write_tokens"`
+		} `json:"input_tokens_details"`
 	} `json:"usage"`
 }
 
@@ -173,10 +257,11 @@ func chatFromDecision(raw []byte, q decisionQuestion) ([]byte, error) {
 			"finish_reason": "stop",
 			"logprobs":      map[string]any{"content": []any{first}},
 		}},
-		"usage": map[string]int64{
-			"prompt_tokens":     r.Usage.InputTokens,
-			"completion_tokens": r.Usage.OutputTokens,
-			"total_tokens":      r.Usage.InputTokens + r.Usage.OutputTokens,
+		"usage": map[string]any{
+			"prompt_tokens":         r.Usage.InputTokens,
+			"completion_tokens":     r.Usage.OutputTokens,
+			"total_tokens":          r.Usage.InputTokens + r.Usage.OutputTokens,
+			"prompt_tokens_details": r.Usage.InputDetails,
 		},
 	})
 }

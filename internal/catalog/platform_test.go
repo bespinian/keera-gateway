@@ -124,3 +124,21 @@ func TestAtProviderNeedsTheProvidersOwnHost(t *testing.T) {
 		})
 	}
 }
+
+// gpt-6-luna is in the table twice: a decision on the deployment's key is
+// billed at the decision prices, which charge no output.
+func TestAModelOnTheDeploymentsKeyTakesItsKindsPrices(t *testing.T) {
+	p := Platform{"openai": {APIKey: "sk"}}
+	m := policy.Model{Provider: "openai", BackendModel: "gpt-6-luna", Kind: policy.KindDecision}
+	if err := p.Lock(&m); err != nil {
+		t.Fatalf("Lock: %v", err)
+	}
+	if m.OutputMicrosPerMTok != 0 || m.LongPrompt == nil || m.LongPrompt.OutputMicrosPerMTok != 0 {
+		t.Errorf("output price = %d, long prompt = %+v, want no output price",
+			m.OutputMicrosPerMTok, m.LongPrompt)
+	}
+	chat := policy.Model{Provider: "openai", BackendModel: "gpt-6-luna", Kind: policy.KindChat}
+	if err := p.Lock(&chat); err != nil || chat.OutputMicrosPerMTok == 0 {
+		t.Errorf("chat: err = %v, output price = %d, want the chat price", err, chat.OutputMicrosPerMTok)
+	}
+}

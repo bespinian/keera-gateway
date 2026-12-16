@@ -5929,8 +5929,9 @@ paths:
           $ref: "#/components/responses/ProviderError"
       description: >-
         For decision models, in the shape of OpenAI's Decisions API. A
-        decision is not streamed. Keera translates it for backends that speak
-        System One or Google's Decisions API.
+        decision is not streamed. OpenAI's models are sent it as it is. Keera
+        translates it for backends that speak System One or Google's
+        Decisions API.
   /api/v1/audio/transcriptions:
     post:
       tags:

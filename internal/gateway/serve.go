@@ -904,7 +904,9 @@ func (s *Server) prepareDecision(c *call, b *body) bool {
 			s.refuse(c, invalidBody(err.Error()))
 			return false
 		}
-		c.decisions = plan
+		if plan != nil {
+			c.decisions = plan
+		}
 	}
 	return true
 }

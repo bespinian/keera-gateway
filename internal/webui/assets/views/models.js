@@ -257,7 +257,7 @@ export async function catalogueView(ctx) {
       m,
       // So a model is not added twice.
       aliases: models
-        .filter((x) => x.provider === p.name && isModel(m, x.backend_model))
+        .filter((x) => x.provider === p.name && isSameModel(m, x))
         .map((x) => x.alias),
     })),
   );
@@ -793,7 +793,7 @@ function surfaceOf(kind) {
       return (
         "Answers /api/v1/decisions, in OpenAI's shape. Routers and gate " +
         "filters decide with it too. Its backend takes System One, or " +
-        "Google's Decisions API for Gemini Decision."
+        "OpenAI's or Google's own Decisions API for their models."
       );
     default:
       return null;
@@ -1695,8 +1695,24 @@ function presetOf(providers, m) {
   if (!p) return null;
   return {
     p,
-    m: (p.models || []).find((mm) => isModel(mm, m.backend_model)) || null,
+    m: (p.models || []).find((mm) => isSameModel(mm, m)) || null,
   };
+}
+
+// isSameModel says a stored model is this table model: the same id on the
+// same API, as OpenAI serves gpt-6-luna for chat and for decisions.
+function isSameModel(mm, m) {
+  return isModel(mm, m.backend_model) && kindOf(mm) === kindOf(m);
+}
+
+// optionName is a table model's name in the model list, with its kind where
+// another of the provider's models has the same name.
+function optionName(p, mm) {
+  const name = mm.display_name || mm.id;
+  const twin = p.models.some(
+    (x) => x !== mm && (x.display_name || x.id) === name,
+  );
+  return twin ? `${name} (${kindName(kindOf(mm))})` : name;
 }
 
 // isModel matches by id or by dated snapshot id.
@@ -1856,7 +1872,7 @@ function hostedFields(providers, form) {
         h(
           "option",
           { value: String(i), title: mm.id },
-          mm.display_name || mm.id,
+          optionName(p, mm),
         ),
       ),
       // Other models are added with the CLI or a template file; one being
@@ -1906,7 +1922,11 @@ function hostedFields(providers, form) {
     state.hosted = !!place.p;
     if (place.p) {
       fillModels();
-      const i = mm ? place.p.models.findIndex((x) => x.id === mm.id) : -1;
+      const i = mm
+        ? place.p.models.findIndex(
+            (x) => x.id === mm.id && kindOf(x) === kindOf(mm),
+          )
+        : -1;
       if (i >= 0) model.value = String(i);
       applyModel();
     } else {

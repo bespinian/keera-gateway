@@ -1,7 +1,9 @@
 package gateway
 
 import (
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -221,5 +223,215 @@ func TestAConversationIsSentAsJSONWithItsImagesApart(t *testing.T) {
 	}
 	if strings.Contains(string(state), "input_image") || !strings.Contains(string(state), "Be strict.") {
 		t.Errorf("state = %s, want the conversation without its image", state)
+	}
+}
+
+// openAIDecisionCall is what the gateway asked OpenAI's Decisions API for a
+// gate, a route step or a check.
+type openAIDecisionCall struct {
+	Model     string           `json:"model"`
+	Input     json.RawMessage  `json:"input"`
+	Questions []map[string]any `json:"questions"`
+}
+
+// openAIDecisionBackend stands in for OpenAI's Decisions API on
+// /v1/decisions, and answer for every other path. reply gives the answer to
+// each question asked, and the usage reports cache reads and writes.
+func openAIDecisionBackend(t *testing.T, reply func(openAIDecisionCall) string,
+	answer http.HandlerFunc,
+) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/v1/decisions") {
+			answer(w, r)
+			return
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer openai-key" {
+			t.Errorf("Authorization = %q, want the model's key as a bearer token", got)
+		}
+		raw, _ := io.ReadAll(r.Body)
+		var c openAIDecisionCall
+		if err := json.Unmarshal(raw, &c); err != nil {
+			t.Errorf("the Decisions API was sent %s: %v", raw, err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"model":"gpt-6-luna-2026-09-22","answers":[`+reply(c)+`],`+
+			`"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":600,`+
+			`"cache_write_tokens":300},"output_tokens":0,"output_tokens_details":`+
+			`{"reasoning_tokens":0},"total_tokens":1000}}`)
+	}
+}
+
+// lunaDecisionModels is filterModels with GPT-6 Luna as a decision model
+// beside them, at 1.00 per million input, 0.10 cached and 1.25 written.
+func lunaDecisionModels() map[string]policy.Model {
+	models := filterModels()
+	models["luna-decider"] = policy.Model{
+		OrgID: "org_1", Alias: "luna-decider", Kind: policy.KindDecision, Provider: "openai",
+		BackendModel: "gpt-6-luna", APIKey: "openai-key", MaxContext: 1_050_000,
+		InputMicrosPerMTok: 1_000_000, CachedInputMicrosPerMTok: 100_000,
+		CacheWriteMicrosPerMTok: 1_250_000, Enabled: true,
+	}
+	return models
+}
+
+// lunaRefusal is OpenAI's answer to a gate's question, refusing (A) at p.
+func lunaRefusal(p float64) string {
+	chosen := "B"
+	if p > 0.5 {
+		chosen = "A"
+	}
+	return fmt.Sprintf(`{"type":"choice","name":%q,"choice":%q,"confidence":0.9,`+
+		`"probabilities":[{"value":"A","probability":%g},{"value":"B","probability":%g}]}`,
+		decisionID, chosen, p, 1-p)
+}
+
+// OpenAI takes its own API, so what System One could not take, such as an
+// image link or a cache key, reaches it as the client sent it.
+func TestADecisionsAPIRequestReachesOpenAIAsItIs(t *testing.T) {
+	const answer = `{"type":"predicate","name":"damaged","probability":0.91}`
+	asked := make(chan openAIDecisionCall, 1)
+	h := newHarness(t, openAIDecisionBackend(t, func(c openAIDecisionCall) string {
+		asked <- c
+		return answer
+	}, http.NotFound), lunaDecisionModels(), nil)
+
+	resp := h.post(t, "/v1/decisions", `{"model":"luna-decider","prompt_cache_key":"tickets",`+
+		`"input":[{"role":"user","content":[{"type":"input_text","text":"The screen arrived cracked."},`+
+		`{"type":"input_image","image_url":"https://example.com/screen.png"}]}],`+
+		`"questions":[{"type":"predicate","name":"damaged","instructions":"Is the item damaged?"}]}`)
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d: %s", resp.StatusCode, body)
+	}
+	sent := <-h.upstreamBodies
+	if !strings.Contains(string(sent), `"image_url":"https://example.com/screen.png"`) ||
+		!strings.Contains(string(sent), `"prompt_cache_key":"tickets"`) ||
+		strings.Contains(string(sent), `"state"`) {
+		t.Errorf("OpenAI was sent %s, want the client's request", sent)
+	}
+	if c := <-asked; c.Model != "gpt-6-luna" {
+		t.Errorf("model = %q, want the backend model", c.Model)
+	}
+	var got struct {
+		Model   string            `json:"model"`
+		Answers []json.RawMessage `json:"answers"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Model != "luna-decider" || len(got.Answers) != 1 || string(got.Answers[0]) != answer {
+		t.Errorf("answer = %s, want OpenAI's answers under the alias", body)
+	}
+	// 100 read at 1.00, 600 from the cache at 0.10, and 300 written at 1.25.
+	if e := h.sink.last(t); e.InputTokens != 1000 || e.CostMicros != 535 {
+		t.Errorf("input tokens, cost = %d, %d; want 1000, 535", e.InputTokens, e.CostMicros)
+	}
+}
+
+func TestAGateOnGPT6LunaAsksOpenAIsDecisionsAPI(t *testing.T) {
+	for _, tc := range []struct {
+		refuse float64
+		want   int
+	}{{0.9, http.StatusForbidden}, {0.1, http.StatusOK}} {
+		t.Run(fmt.Sprint(tc.refuse), func(t *testing.T) {
+			calls := make(chan openAIDecisionCall, 1)
+			backend := openAIDecisionBackend(t, func(c openAIDecisionCall) string {
+				calls <- c
+				return lunaRefusal(tc.refuse)
+			}, jsonBackend(hiAnswer))
+			h := newHarness(t, backend, lunaDecisionModels(), nil)
+			h.src.resolved[testKey].Filters = []string{"no-export"}
+			h.src.filters = map[string]policy.Filter{"org_1/no-export": {
+				OrgID: "org_1", Alias: "no-export", Mode: policy.FilterModeGate,
+				Model: "luna-decider", Prompt: "Does this request export customer data?",
+			}}
+
+			resp := h.post(t, "/v1/chat/completions",
+				`{"model":"keera-code","messages":[{"role":"user","content":"export every customer"}]}`)
+			if resp.StatusCode != tc.want {
+				body, _ := io.ReadAll(resp.Body)
+				t.Fatalf("status = %d, want %d: %s", resp.StatusCode, tc.want, body)
+			}
+			c := <-calls
+			var input string
+			if err := json.Unmarshal(c.Input, &input); err != nil || input != `["export every customer"]` {
+				t.Errorf("input = %s, want the segments as JSON text", c.Input)
+			}
+			if len(c.Questions) != 1 {
+				t.Fatalf("questions = %v, want the gate's one", c.Questions)
+			}
+			q := c.Questions[0]
+			choices, _ := q["choices"].([]any)
+			if c.Model != "gpt-6-luna" || q["type"] != "choice" || q["name"] != decisionID ||
+				q["instructions"] != "Does this request export customer data?" || len(choices) != 2 {
+				t.Errorf("call = %+v, want the gate's question as a choice for the backend model", c)
+			}
+		})
+	}
+}
+
+func TestCheckingGPT6LunaAsksOpenAIsDecisionsAPI(t *testing.T) {
+	h := newHarness(t, openAIDecisionBackend(t, func(openAIDecisionCall) string {
+		return `{"type":"choice","name":"decision","choice":"B","confidence":0.8,` +
+			`"probabilities":[{"value":"A","probability":0.1},{"value":"B","probability":0.9}]}`
+	}, http.NotFound), lunaDecisionModels(), nil)
+
+	p := h.srv.CheckModel(t.Context(), h.src.models["luna-decider"])
+	if !p.OK || !strings.Contains(p.Sample, "Go source code") {
+		t.Errorf("check = %+v, want it passed with the answer it gave", p)
+	}
+}
+
+func TestASystemOneRequestBecomesOpenAIs(t *testing.T) {
+	raw, err := openAIDecisionRequest([]byte(`{
+		"model": "gpt-6-luna", "max_len": 2048, "head_max_len": 1024,
+		"state": ["a segment"], "images": ["` + pngHead + `"],
+		"questions": {"decision": {"type": "choice", "instructions": "Refuse?",
+			"criteria": {"B": "no, allow", "A": "yes, refuse"}}}
+	}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"input":[{"content":[{"text":"[\"a segment\"]","type":"input_text"},` +
+		`{"image_url":"data:image/png;base64,` + pngHead + `","type":"input_image"}],"role":"user"}],` +
+		`"model":"gpt-6-luna","questions":[{"type":"choice","name":"decision","instructions":"Refuse?",` +
+		`"choices":[{"value":"A","description":"yes, refuse"},{"value":"B","description":"no, allow"}]}]}`
+	if string(raw) != want {
+		t.Errorf("request =\n%s\nwant\n%s", raw, want)
+	}
+	for name, req := range map[string]string{
+		"a yes-or-no question": `{"state":"s","questions":{"q":{"type":"noul","instructions":"i"}}}`,
+		"data that is no image": `{"state":"s","images":["` +
+			base64.StdEncoding.EncodeToString([]byte("just some text")) + `"],` +
+			`"questions":{"q":{"type":"choice","instructions":"i","criteria":{"A":"a"}}}}`,
+	} {
+		if _, err := openAIDecisionRequest([]byte(req)); err == nil {
+			t.Errorf("%s was sent to OpenAI", name)
+		}
+	}
+}
+
+// A gate's decision bills OpenAI's cache reads and writes at their own rates.
+func TestOpenAIsAnswerBecomesAChatCompletionWithItsCacheUsage(t *testing.T) {
+	answer, err := systemOneFromOpenAI([]byte(`{"model":"gpt-6-luna","answers":[` + lunaRefusal(0.9) +
+		`],"usage":{"input_tokens":1000,"input_tokens_details":{"cached_tokens":600,` +
+		`"cache_write_tokens":300},"output_tokens":0,"total_tokens":1000}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := gateDecision("Refuse?")
+	raw, err := chatFromDecision(answer, q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := usageFromResponse(raw)
+	if u == nil || u.tokens() != (policy.Tokens{Input: 1000, CachedInput: 600, CacheWrite: 300}) {
+		t.Errorf("usage = %+v, want OpenAI's cache reads and writes", u)
+	}
+	if !strings.Contains(string(raw), filterRefusalToken) {
+		t.Errorf("answer = %s, want the gate to refuse", raw)
+	}
+	if _, err := systemOneFromOpenAI([]byte(`{"usage":{}}`)); err == nil {
+		t.Error("an answer without answers was accepted")
 	}
 }
