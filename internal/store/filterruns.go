@@ -138,7 +138,7 @@ func (s *Store) filterStats(ctx context.Context, orgID string, from, to time.Tim
 	}, func() error {
 		t := tallies[st.Filter]
 		if t == nil {
-			t = &filterTally{FilterStat: FilterStat{Filter: st.Filter}}
+			t = &filterTally{Filter: st.Filter}
 			tallies[st.Filter] = t
 		}
 		t.add(st, latency)
