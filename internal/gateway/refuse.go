@@ -6,10 +6,11 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
-	"github.com/bespinian/keera-gateway/internal/ratelimit"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -119,122 +120,6 @@ func (s *Server) told(ref refusal) string {
 	return ref.msg
 }
 
-// checkRates checks the rate limits of every scope, so org-wide and per-key
-// limits both hold. All are decided at once: charging outer scopes and then
-// refusing at an inner one would spend allowance on a request never sent.
-// Outer scopes come first, and requests before tokens, so the reported limit
-// is the one an administrator expects. It only decides; refuse answers.
-func (s *Server) checkRates(scopes []policy.Scope, now time.Time) (refusal, bool) {
-	reqs := make([]ratelimit.Requirement, 0, len(scopes)*2)
-	for _, sc := range scopes {
-		reqs = append(reqs,
-			ratelimit.Requirement{Key: bucketKey(sc, "rpm"), PerMinute: sc.RPM, Take: true},
-			tpmBucket(sc))
-	}
-	i := s.limiter.Admit(reqs, now)
-	if i < 0 {
-		return refusal{}, true
-	}
-	// Each scope has two buckets, requests then tokens, as in checkThrottles.
-	sc := scopes[i/2]
-	limit, unit, code := sc.RPM, "requests", "rate_limit_exceeded"
-	if i%2 == 1 {
-		limit, unit, code = sc.TPM, "tokens", "token_rate_limit_exceeded"
-	}
-	return refusal{
-		status: http.StatusTooManyRequests,
-		typ:    "rate_limit_error", code: code,
-		msg: fmt.Sprintf("%s is over its rate limit of %d %s per minute",
-			sc.Type.Possessive(), limit, unit),
-		advise: true,
-		retry:  s.limiter.Retry(reqs[i].Key, limit, now),
-	}, false
-}
-
-// checkQuotas checks the daily and monthly rate limits of guardrails and
-// routers, counted in the budget windows. Like checkRates, it only decides.
-// It answers 429 with a Retry-After of when the window resets.
-func (s *Server) checkQuotas(scopes []policy.Scope, now time.Time) (refusal, bool) {
-	for _, sc := range scopes {
-		if sc.Quota <= 0 {
-			continue
-		}
-		if s.budgets.Spent(sc.Type, sc.ID, sc.Period, now) < sc.Quota {
-			continue
-		}
-		resets := sc.Period.Next(now)
-		unit := string(sc.Meter)
-		if sc.Quota == 1 {
-			unit = strings.TrimSuffix(unit, "s")
-		}
-		return refusal{
-			status: http.StatusTooManyRequests,
-			typ:    "rate_limit_error", code: string(sc.Meter) + "_quota_exceeded",
-			msg: fmt.Sprintf("%s is over its limit of %d %s per %s. It resets on %s (UTC)",
-				sc.Type.Possessive(), sc.Quota, unit, sc.Period,
-				resets.UTC().Format("2 January 2006 at 15:04")),
-			advise: true,
-			retry:  resets.Sub(now),
-		}, false
-	}
-	return refusal{}, true
-}
-
-// checkThrottles holds requests to the throttles of spent budgets. It answers
-// 429, not 402: the throttle lifts by waiting, while the budget does not.
-func (s *Server) checkThrottles(scopes []policy.Scope, now time.Time) (refusal, bool) {
-	reqs := make([]ratelimit.Requirement, 0, len(scopes)*2)
-	for _, sc := range scopes {
-		reqs = append(reqs, throttleBuckets(sc)...)
-	}
-	i := s.limiter.Admit(reqs, now)
-	if i < 0 {
-		return refusal{}, true
-	}
-	// Each scope has two buckets, requests then tokens; see throttleBuckets.
-	sc := scopes[i/2]
-	limit, unit, code := sc.ThrottleRPM, "requests", "budget_throttled"
-	if i%2 == 1 {
-		limit, unit, code = sc.ThrottleTPM, "tokens", "budget_token_throttled"
-	}
-	return refusal{
-		status: http.StatusTooManyRequests,
-		typ:    "rate_limit_error", code: code,
-		msg: fmt.Sprintf("%s has spent its %s budget, so until it resets on %s (UTC) "+
-			"it is throttled to %d %s per minute",
-			sc.Type.Possessive(), sc.Period.Adjective(),
-			sc.Period.Next(now).UTC().Format("2 January 2006"), limit, unit),
-		advise: true,
-		retry:  s.limiter.Retry(reqs[i].Key, limit, now),
-	}, false
-}
-
-// throttleBuckets are the request and token buckets of a spent budget's
-// throttle, in that order. They are apart from the scope's own rate limit,
-// and from each other's period: a day's and a month's throttle both hold.
-func throttleBuckets(sc policy.Scope) []ratelimit.Requirement {
-	return []ratelimit.Requirement{
-		{Key: throttleKey(sc, "rpm"), PerMinute: sc.ThrottleRPM, Take: true},
-		throttleTPMBucket(sc),
-	}
-}
-
-// throttleTPMBucket is a spent budget's token bucket. Like tpmBucket, it is
-// checked before sending and charged once the tokens are counted.
-func throttleTPMBucket(sc policy.Scope) ratelimit.Requirement {
-	return ratelimit.Requirement{Key: throttleKey(sc, "tpm"), PerMinute: sc.ThrottleTPM}
-}
-
-func throttleKey(sc policy.Scope, unit string) string {
-	return bucketKey(sc, "throttle-"+string(sc.Period)+"-"+unit)
-}
-
-// tpmBucket is a scope's token bucket, checked before sending and charged
-// once the tokens are counted.
-func tpmBucket(sc policy.Scope) ratelimit.Requirement {
-	return ratelimit.Requirement{Key: bucketKey(sc, "tpm"), PerMinute: sc.TPM}
-}
-
 // limitHeaders states what is left of this key's allowance, on every answer,
 // so a client can see a limit coming. Only the tightest scope is reported.
 func (s *Server) limitHeaders(w http.ResponseWriter, res *policy.Resolved, now time.Time) {
@@ -290,4 +175,102 @@ func tightest[N int | int64](scopes []policy.Scope,
 // bucketKey names one scope's bucket for one kind of rate limit.
 func bucketKey(sc policy.Scope, limit string) string {
 	return string(sc.Type) + ":" + sc.ID + "|" + limit
+}
+
+// invalidBody is the refusal for a body the gateway cannot use.
+func invalidBody(msg string) refusal {
+	return refusal{
+		status: http.StatusBadRequest,
+		typ:    "invalid_request_error", code: "invalid_body", msg: msg,
+	}
+}
+
+// unreadableBody refuses a request a router or a filter had to read and could
+// not. who says what needed to read it, and why.
+func unreadableBody(who string, err error) *refusal {
+	r := invalidBody(who + ", and this request could not be read: " + err.Error())
+	r.advise = true
+	return &r
+}
+
+// noDestination refuses a request none of a router's destinations can serve.
+func noDestination(msg string) *refusal {
+	return &refusal{
+		status: http.StatusServiceUnavailable,
+		typ:    "server_error", code: "router_destination_unavailable",
+		msg: msg + ". Nothing was sent to a model", advise: true,
+	}
+}
+
+// notRebuilt refuses a request whose filtered text could not be put back.
+func notRebuilt(err error) *refusal {
+	return &refusal{
+		status: http.StatusBadGateway,
+		typ:    "server_error", code: "filter_failed",
+		msg: "the filtered request could not be rebuilt, so nothing was sent " +
+			"to the model: " + err.Error(),
+		advise: true,
+	}
+}
+
+// aliasRefusal refuses a 'model' field that is missing or that could name no
+// model.
+func aliasRefusal(alias string) *refusal {
+	if alias == "" {
+		return &refusal{
+			status: http.StatusBadRequest,
+			typ:    "invalid_request_error", code: "missing_model",
+			msg: "the 'model' field is required; send one of the models from /v1/models",
+		}
+	}
+	// An oversized name is not quoted back or stored, so a client cannot put
+	// a huge string on every usage row.
+	if len(alias) > maxAliasBytes {
+		return &refusal{
+			status: http.StatusNotFound,
+			typ:    "invalid_request_error", code: "model_not_found",
+			msg: fmt.Sprintf("the 'model' field is %d bytes long; no model is, so this "+
+				"names none - send one of the models from /v1/models", len(alias)),
+		}
+	}
+	// No model name has a control character, and Postgres refuses to store a
+	// NUL byte.
+	if !printable(alias) {
+		return &refusal{
+			status: http.StatusNotFound,
+			typ:    "invalid_request_error", code: "model_not_found",
+			msg: "the 'model' field holds a control character or invalid UTF-8; no model's " +
+				"name does - send one of the models from /v1/models",
+		}
+	}
+	return nil
+}
+
+// paymentRefusal is 402 rather than 429: a client that reads "slow down" would
+// retry against a limit that does not lift by waiting.
+func paymentRefusal(code string, err error) refusal {
+	return refusal{
+		status: http.StatusPaymentRequired,
+		typ:    "insufficient_quota", code: code,
+		msg:    err.Error(),
+		advise: true,
+	}
+}
+
+func unsupportedParameter(msg string) refusal {
+	return refusal{
+		status: http.StatusBadRequest,
+		typ:    "invalid_request_error", code: "unsupported_parameter",
+		msg: msg,
+	}
+}
+
+func printable(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, unicode.IsControl)
+}
+
+// modelNotFound is the one answer for a model that is missing and for one the
+// key may not use, so other projects' models cannot be discovered.
+func modelNotFound(alias string) string {
+	return "the model '" + alias + "' does not exist or this key may not use it"
 }
