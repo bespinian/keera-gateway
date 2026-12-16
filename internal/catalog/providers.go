@@ -418,7 +418,12 @@ var providers = []Provider{{
 	// without charging for the write. Gemini 3.8 and 3.6 Flash's prices
 	// double on 2027-01-01. From 2027-01-12 a cache write on Gemini 4 costs
 	// 1.25 times its input price.
-	Endpoint:    "https://generativelanguage.googleapis.com/v1beta/openai",
+	Endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
+	// Gemini Decision answers on Google's own Decisions API, at /decisions,
+	// which the gateway speaks for it. See decision_google.go.
+	Endpoints: map[policy.Kind]string{
+		policy.KindDecision: "https://generativelanguage.googleapis.com/v1beta",
+	},
 	CachedInput: true,
 	Location:    "usa",
 	// Every chat model of Google reads images and calls tools. Only Gemini 4
@@ -483,6 +488,18 @@ var providers = []Provider{{
 		Kind: policy.KindEmbedding, MaxContext: 8_192, ReleaseDate: "2026-04-22",
 		InputMicrosPerMTok: 192_000,
 		Description:        "embedding, 3072 dimensions by default - search and RAG in over 100 languages",
+	}, {
+		// A decision model bills input only: it writes no text. The question's
+		// words count as input too.
+		ID: "gemini-decision-2", DisplayName: "Gemini Decision 2",
+		Kind: policy.KindDecision, MaxContext: 262_144, ReleaseDate: "2026-12-15",
+		InputMicrosPerMTok: 96_000,
+		Description:        "decision model, reads text, images and audio - routing, policy checks and rubric scores",
+	}, {
+		ID: "gemini-decision-1", DisplayName: "Gemini Decision 1",
+		Kind: policy.KindDecision, MaxContext: 262_144, ReleaseDate: "2026-11-11",
+		InputMicrosPerMTok: 96_000,
+		Description:        "decision model - routing, policy checks and rubric scores; replaced by Gemini Decision 2",
 	}},
 }, {
 	Name:    "deepseek",

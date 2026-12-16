@@ -25,8 +25,8 @@ func TestProviderFillsInEverythingButTheAlias(t *testing.T) {
 					t.Fatalf("Parse: %v", err)
 				}
 				m := models[0]
-				if len(m.Backends) != 1 || m.Backends[0] != p.Endpoint {
-					t.Errorf("Backends = %v, want [%s]", m.Backends, p.Endpoint)
+				if want := p.EndpointFor(known.kindOrChat()); len(m.Backends) != 1 || m.Backends[0] != want {
+					t.Errorf("Backends = %v, want [%s]", m.Backends, want)
 				}
 				if m.Location != p.LocationOf(known.ID) || m.MaxContext != known.MaxContext {
 					t.Errorf("location, context = %q, %d, want %q, %d",
@@ -308,8 +308,9 @@ func checkProviderModel(t *testing.T, p Provider, m ProviderModel, seenDescripti
 		// Only a model that runs elsewhere says so; the rest follow the provider.
 		t.Errorf("%s repeats its provider's location %q", m.ID, m.Location)
 	}
-	// Embedding and rerank models write nothing.
-	inputOnly := m.kindOrChat() == policy.KindEmbedding || m.kindOrChat() == policy.KindRerank
+	// Embedding, rerank and decision models write nothing.
+	inputOnly := m.kindOrChat() == policy.KindEmbedding || m.kindOrChat() == policy.KindRerank ||
+		m.kindOrChat() == policy.KindDecision
 	switch {
 	case m.AudioMicrosPerMinute != 0 && m.kindOrChat() != policy.KindTranscription:
 		t.Errorf("%s is a %s model with an audio price; it hears no audio", m.ID, m.kindOrChat())

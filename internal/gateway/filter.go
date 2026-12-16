@@ -544,18 +544,21 @@ type guardAnswer struct {
 
 // guardPayload is the request a question becomes, and where on the backend
 // it goes.
-func guardPayload(m policy.Model, q guardQuestion, logprobs bool) (string, []byte, error) {
+func guardPayload(m policy.Model, q guardQuestion, logprobs bool) (outbound, error) {
 	switch {
 	case m.Kind != policy.KindDecision:
 		payload, err := guardRequest(m, q.instruction, q.input, q.images, q.outputTokens,
 			logprobs, q.followUp...)
-		return "/chat/completions", payload, err
+		return outbound{path: "/chat/completions", payload: payload}, err
 	case q.decision == nil:
-		return "", nil, fmt.Errorf("%s is a decision model: it answers a question and "+
+		return outbound{}, fmt.Errorf("%s is a decision model: it answers a question and "+
 			"writes no text", q.subject)
 	}
 	payload, err := decisionRequest(m, *q.decision, q.input)
-	return decisionPath, payload, err
+	if err != nil {
+		return outbound{}, err
+	}
+	return decisionOutbound(m, payload)
 }
 
 // askGuard sends a filter's or route step's model one question and reads the
@@ -563,11 +566,12 @@ func guardPayload(m policy.Model, q guardQuestion, logprobs bool) (string, []byt
 // charged for an answer that never arrived.
 func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, logprobs bool,
 ) (got guardAnswer, err error) {
-	path, payload, err := guardPayload(m, q, logprobs)
+	out, err := guardPayload(m, q, logprobs)
 	if err != nil {
 		return guardAnswer{}, err
 	}
-	rec := callRecord{path: path, payload: payload}
+	payload := out.payload
+	rec := callRecord{path: out.path, payload: payload}
 	if m.MaxContext > 0 && q.tooLarge != nil {
 		if sent, answer := q.tokens(m); sent+answer > m.MaxContext {
 			// A try still shows what the model would have been given.
@@ -596,7 +600,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		}
 		return a
 	}
-	resp, err := s.send(ctx, m, outbound{path: path, payload: payload})
+	resp, err := s.send(ctx, m, out)
 	if err != nil {
 		var a guardAnswer
 		if !undelivered(err) {
@@ -621,7 +625,11 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		return a, fmt.Errorf("reading the answer of %s failed: %w", q.subject, err)
 	}
 	if m.Kind == policy.KindDecision && resp.StatusCode < 300 {
-		if raw, err = chatFromDecision(raw, *q.decision); err != nil {
+		raw, err = systemOneAnswer(m, raw)
+		if err == nil {
+			raw, err = chatFromDecision(raw, *q.decision)
+		}
+		if err != nil {
 			return unreported(), fmt.Errorf("%s answered, but %w", q.subject, err)
 		}
 	}

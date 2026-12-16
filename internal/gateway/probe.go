@@ -370,12 +370,32 @@ var decisionProbe = decisionQuestion{
 // checkDecision asks one question with an obvious answer. Routers and gates
 // read one answer, so there is no stream or tool call to check.
 func (s *Server) checkDecision(ctx context.Context, m policy.Model, p Probe) Probe {
-	body, ok := s.probeAnswer(ctx, m, decisionPath,
-		decisionBody(m, decisionProbe, []string{"func Add(a, b int) int { return a + b }"}), &p)
+	payload, err := json.Marshal(decisionBody(m, decisionProbe,
+		[]string{"func Add(a, b int) int { return a + b }"}))
+	if err != nil {
+		p.Error = err.Error()
+		return p
+	}
+	out, err := decisionOutbound(m, payload)
+	if err != nil {
+		p.Error = err.Error()
+		return p
+	}
+	start := time.Now()
+	resp := s.probeSend(ctx, m, out, mostTokens(len(out.payload), 0), &p)
+	if resp == nil {
+		return p
+	}
+	defer func() { _ = resp.Body.Close() }()
+	body, ok := s.probeBody(resp, &p)
 	if !ok {
 		return p
 	}
-	raw, err := chatFromDecision(body, decisionProbe)
+	p.TotalMS = time.Since(start).Milliseconds()
+	raw, err := systemOneAnswer(m, body)
+	if err == nil {
+		raw, err = chatFromDecision(raw, decisionProbe)
+	}
 	if err != nil {
 		p.Error = "the backend answered 200, but " + err.Error()
 		return p

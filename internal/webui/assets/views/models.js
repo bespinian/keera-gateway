@@ -792,7 +792,8 @@ function surfaceOf(kind) {
     case "decision":
       return (
         "Answers no client. Routers and gate filters decide with it, " +
-        "on its /v1/systemone endpoint."
+        "on its /v1/systemone endpoint, or on Google's Decisions API " +
+        "for Gemini Decision."
       );
     default:
       return null;
