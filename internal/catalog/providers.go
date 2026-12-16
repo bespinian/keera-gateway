@@ -1441,33 +1441,17 @@ func (p Provider) Check(kind policy.Kind, backendModel string, priced bool) erro
 
 // fillFromTable sets each value the entry left out to the table's.
 func fillFromTable(m Model, known ProviderModel) Model {
-	if m.Kind == "" {
-		m.Kind = string(known.kindOrChat())
-	}
-	if m.MaxContext == nil {
-		m.MaxContext = &known.MaxContext
-	}
+	m.Kind = cmp.Or(m.Kind, string(known.kindOrChat()))
+	m.MaxContext = cmp.Or(m.MaxContext, &known.MaxContext)
 	m.Description = cmp.Or(m.Description, known.Description)
 	m.DisplayName = cmp.Or(m.DisplayName, known.DisplayName)
 	m.ReleaseDate = cmp.Or(m.ReleaseDate, known.ReleaseDate)
-	if m.InputMicrosPerMTok == nil {
-		m.InputMicrosPerMTok = &known.InputMicrosPerMTok
-	}
-	if m.OutputMicrosPerMTok == nil {
-		m.OutputMicrosPerMTok = &known.OutputMicrosPerMTok
-	}
-	if m.CachedInputMicrosPerMTok == nil {
-		m.CachedInputMicrosPerMTok = &known.CachedInputMicrosPerMTok
-	}
-	if m.CacheWriteMicrosPerMTok == nil {
-		m.CacheWriteMicrosPerMTok = &known.CacheWriteMicrosPerMTok
-	}
-	if m.LongPrompt == nil {
-		m.LongPrompt = known.longPrompt()
-	}
-	if m.AudioMicrosPerMinute == nil {
-		m.AudioMicrosPerMinute = &known.AudioMicrosPerMinute
-	}
+	m.InputMicrosPerMTok = cmp.Or(m.InputMicrosPerMTok, &known.InputMicrosPerMTok)
+	m.OutputMicrosPerMTok = cmp.Or(m.OutputMicrosPerMTok, &known.OutputMicrosPerMTok)
+	m.CachedInputMicrosPerMTok = cmp.Or(m.CachedInputMicrosPerMTok, &known.CachedInputMicrosPerMTok)
+	m.CacheWriteMicrosPerMTok = cmp.Or(m.CacheWriteMicrosPerMTok, &known.CacheWriteMicrosPerMTok)
+	m.LongPrompt = cmp.Or(m.LongPrompt, known.longPrompt())
+	m.AudioMicrosPerMinute = cmp.Or(m.AudioMicrosPerMinute, &known.AudioMicrosPerMinute)
 	if m.Capabilities == nil {
 		m.Capabilities = known.Capabilities
 	}
