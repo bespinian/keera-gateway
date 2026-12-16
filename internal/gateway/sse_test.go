@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -145,15 +146,67 @@ func TestPipeSSEHandlesCRLF(t *testing.T) {
 	}
 }
 
-func TestPipeSSEForwardsATruncatedFinalEvent(t *testing.T) {
-	// The upstream died mid-event. Whatever arrived is still the client's.
-	in := "data: " + deltaChunk + "\n\ndata: {\"choices\":[{\"delta\":"
-	var out bytes.Buffer
-	if _, err := pipeSSE(&out, func() {}, strings.NewReader(in), "", true, DefaultMaxResponseBytes); err != nil {
-		t.Fatalf("pipeSSE: %v", err)
+// A stream that breaks off ends in an error event, which the OpenAI SDKs
+// raise. Without it, they would read a cut answer as a whole one.
+func TestPipeSSEEndsABrokenStreamWithAnError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		src  io.Reader
+		want string
+	}{
+		"no finish reason": {
+			strings.NewReader("data: " + deltaChunk + "\n\n"), "stopped before it was finished",
+		},
+		// The event under way is dropped: no client reads an event without
+		// its blank line, and the error would join it.
+		"mid-event": {
+			strings.NewReader("data: " + deltaChunk + "\n\ndata: {\"choices\":[{\"delta\":"),
+			"stopped before it was finished",
+		},
+		"connection reset": {
+			io.MultiReader(strings.NewReader("data: "+deltaChunk+"\n\n"),
+				iotest.ErrReader(errors.New("connection reset"))),
+			"connection to the model broke",
+		},
+	} {
+		var out bytes.Buffer
+		_, _ = pipeSSE(&out, func() {}, tc.src, "", true, DefaultMaxResponseBytes)
+		first := "data: " + deltaChunk + "\n\n"
+		rest, ok := strings.CutPrefix(out.String(), first)
+		if !ok {
+			t.Errorf("%s: the chunks before the break were not forwarded:\n%q", name, out.String())
+			continue
+		}
+		var ev struct {
+			Error struct{ Message, Type string } `json:"error"`
+		}
+		payload, ok := strings.CutPrefix(rest, "data: ")
+		if !ok || !strings.HasSuffix(payload, "\n\n") || json.Unmarshal([]byte(payload), &ev) != nil {
+			t.Errorf("%s: want one error event after the chunks, got:\n%q", name, rest)
+			continue
+		}
+		if ev.Error.Type != "server_error" || !strings.Contains(ev.Error.Message, tc.want) {
+			t.Errorf("%s: error = %+v, want a server_error saying %q", name, ev.Error, tc.want)
+		}
 	}
-	if !strings.HasSuffix(out.String(), `"delta":`) {
-		t.Errorf("the partial event was not forwarded:\n%q", out.String())
+}
+
+// Only a broken stream gets the error. After a finish reason, an upstream
+// error or [DONE], the client already knows how the answer ended.
+func TestPipeSSEAddsNoErrorToAStreamThatEnded(t *testing.T) {
+	for name, in := range map[string]string{
+		"whole":                   sseStream(deltaChunk, stopChunk),
+		"finished without [DONE]": "data: " + deltaChunk + "\n\ndata: " + stopChunk + "\n\n",
+		"last event unterminated": "data: " + deltaChunk + "\n\ndata: " + stopChunk,
+		"upstream error":          "data: " + deltaChunk + "\n\ndata: {\"error\":{\"message\":\"out of memory\"}}\n\n",
+		"[DONE] without finish":   sseStream(deltaChunk),
+	} {
+		var out bytes.Buffer
+		if _, err := pipeSSE(&out, func() {}, strings.NewReader(in), "", true, DefaultMaxResponseBytes); err != nil {
+			t.Fatalf("%s: pipeSSE: %v", name, err)
+		}
+		if out.String() != in {
+			t.Errorf("%s: the stream was changed:\n got %q\nwant %q", name, out.String(), in)
+		}
 	}
 }
 

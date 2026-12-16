@@ -3,6 +3,7 @@ package gateway
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -12,6 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
 )
 
@@ -165,9 +167,33 @@ func pipeSSE(dst io.Writer, flush func(), src io.Reader, alias string,
 	if alias != "" {
 		p.name, _ = json.Marshal(alias)
 	}
-	err := eachLine(src, limit, p.add, p.emit)
+	// The last event waits for end, which knows whether the stream broke off.
+	err := eachLine(src, limit, p.add, func() error { return nil })
 	p.stats.cut = p.failure()
+	if endErr := p.end(err); err == nil {
+		err = endErr
+	}
 	return p.stats, err
+}
+
+// end forwards the last event, or ends a stream that broke off with an error
+// event. The OpenAI SDKs stop quietly when a stream closes, [DONE] or not, so
+// without it a cut answer reads as a whole one. They raise the error event.
+func (p *ssePipe) end(readErr error) error {
+	if p.done || p.finished || p.upstreamErr != "" {
+		return p.emit()
+	}
+	// The event under way has no blank line, so no client would read it, and
+	// the error written after it would join it.
+	p.event = p.event[:0]
+	msg := cutMessage(cmp.Or(readErr, p.stats.cut))
+	if errors.Is(readErr, errEventTooLarge) {
+		msg = readErr.Error()
+	}
+	event := append([]byte("data: "), httpx.ErrorBody("server_error", "upstream_error", msg)...)
+	_, err := p.dst.Write(append(event, '\n', '\n'))
+	p.flush()
+	return err
 }
 
 // failure is why a stream read to its end is still not a whole answer, or
@@ -195,6 +221,8 @@ type ssePipe struct {
 	// a chunk.
 	finished    bool
 	upstreamErr string
+	// done says [DONE] came, after which a client reads nothing more.
+	done bool
 }
 
 // add adds one line to the current event, and forwards the event once it is
@@ -208,7 +236,9 @@ func (p *ssePipe) add(line []byte) error {
 		return p.emit()
 	case bytes.HasPrefix(trimmed, dataPrefix):
 		payload := bytes.TrimSpace(trimmed[len(dataPrefix):])
-		if !bytes.Equal(payload, doneMarker) {
+		if bytes.Equal(payload, doneMarker) {
+			p.done = true
+		} else {
 			inspect(payload, &p.stats, &p.usageOnly)
 			p.generated = p.generated || generated(payload)
 			p.finished = p.finished || hasValue(payload, finishKey)
