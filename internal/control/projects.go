@@ -53,11 +53,7 @@ func (s *Server) listProjects(w http.ResponseWriter, r *http.Request, p *authn.P
 		return
 	}
 	projects, err := s.st.ProjectSummaries(r.Context(), orgID, time.Now())
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": projects})
+	s.reply(w, map[string]any{"data": projects}, err)
 }
 
 // projectOrg resolves the organisation of a project named in the path and checks

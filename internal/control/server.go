@@ -766,6 +766,15 @@ func (s *Server) auditf(r *http.Request, p *authn.Principal, orgID, action,
 	}
 }
 
+// reply answers 200 with v, or with the error that kept v from being read.
+func (s *Server) reply(w http.ResponseWriter, v any, err error) {
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, v)
+}
+
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):

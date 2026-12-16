@@ -95,11 +95,7 @@ func (s *Server) getGuardrails(w http.ResponseWriter, r *http.Request, p *authn.
 		return
 	}
 	lim, err := s.storedLimits(r.Context(), scope, scopeID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, lim)
+	s.reply(w, lim, err)
 }
 
 // EffectiveLevel is one level of the chain above a scope, with what it sets
@@ -139,11 +135,7 @@ func (s *Server) effectiveGuardrails(w http.ResponseWriter, r *http.Request, p *
 		return
 	}
 	out, err := s.effective(r.Context(), scope, scopeID, orgID, projectID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, out)
+	s.reply(w, out, err)
 }
 
 // scopeChain finds the organisation and project above a scope. It does not

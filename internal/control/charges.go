@@ -29,11 +29,7 @@ func (s *Server) listCharges(w http.ResponseWriter, r *http.Request, p *authn.Pr
 		return
 	}
 	list, err := s.st.ListCharges(r.Context(), orgID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": list})
+	s.reply(w, map[string]any{"data": list}, err)
 }
 
 // createCharge adds a recurring charge. Only an operator may: it is what the

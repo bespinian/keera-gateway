@@ -94,11 +94,7 @@ func (s *Server) putMCPServer(w http.ResponseWriter, r *http.Request, p *authn.P
 	s.changed(r, orgID)
 	// Read back, so has_api_key says what is stored.
 	stored, err := s.st.MCPServer(r.Context(), orgID, m.Alias)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, stored)
+	s.reply(w, stored, err)
 }
 
 // normalizeMCPServer tidies a server's fields and says what is wrong with it,
@@ -185,11 +181,7 @@ func (s *Server) toolCalls(w http.ResponseWriter, r *http.Request, p *authn.Prin
 	}
 	if httpx.Flag(q, "summary") {
 		data, err := s.st.SummarizeToolCalls(r.Context(), tq)
-		if err != nil {
-			s.fail(w, err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"from": from, "to": to, "data": data})
+		s.reply(w, map[string]any{"from": from, "to": to, "data": data}, err)
 		return
 	}
 	data, err := s.st.ListToolCalls(r.Context(), tq)

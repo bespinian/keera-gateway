@@ -137,11 +137,7 @@ func (s *Server) listControlKeys(w http.ResponseWriter, r *http.Request, p *auth
 		return
 	}
 	keys, err := s.st.ControlKeys(r.Context(), orgID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": keys})
+	s.reply(w, map[string]any{"data": keys}, err)
 }
 
 // renameControlKey is for whoever may revoke the key. Later audit entries

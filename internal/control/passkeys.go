@@ -474,11 +474,7 @@ func (s *Server) listPasskeys(w http.ResponseWriter, r *http.Request, p *authn.P
 		}
 	}
 	keys, err := s.st.ListPasskeys(r.Context(), userID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": keys})
+	s.reply(w, map[string]any{"data": keys}, err)
 }
 
 // deletePasskey removes a passkey. A person may remove their own, but not the

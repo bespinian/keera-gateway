@@ -631,11 +631,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request, p *authn.Principa
 		return
 	}
 	st, err := s.st.SetupState(r.Context(), orgID)
-	if err != nil {
-		s.fail(w, err)
-		return
-	}
-	httpx.WriteJSON(w, http.StatusOK, st)
+	s.reply(w, st, err)
 }
 
 // maxWindow is the longest window a report covers. A chart has a point per
