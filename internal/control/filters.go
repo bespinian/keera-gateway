@@ -14,7 +14,6 @@ import (
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
-	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -148,7 +147,7 @@ func (s *Server) putFilter(w http.ResponseWriter, r *http.Request, p *authn.Prin
 			return
 		}
 		if in.APIKey != nil {
-			cred = s.sealCredential(registry.FilterSecretName(orgID, f.Alias), trimmedCredential(in.APIKey))
+			cred = s.sealCredential(store.FilterSecretName(orgID, f.Alias), trimmedCredential(in.APIKey))
 		}
 	}
 

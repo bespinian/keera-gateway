@@ -287,18 +287,7 @@ func resealSecrets(ctx context.Context, st *store.Store, secrets *secret.Box, lo
 	}
 	unreadable := 0
 	n, err := st.ResealSecrets(ctx, func(v store.SealedValue) []byte {
-		var name string
-		switch v.Kind {
-		case store.SealedModel:
-			name = registry.ModelSecretName(v.OrgID, v.Alias)
-		case store.SealedMCP:
-			name = registry.MCPSecretName(v.OrgID, v.Alias)
-		case store.SealedFilter:
-			name = registry.FilterSecretName(v.OrgID, v.Alias)
-		default:
-			name = control.RefreshTokenName(v.ExternalID)
-		}
-		fresh, err := secrets.Reseal(name, v.Sealed)
+		fresh, err := secrets.Reseal(v.Name(), v.Sealed)
 		if err != nil {
 			unreadable++
 		}

@@ -10,7 +10,6 @@ import (
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
-	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -82,7 +81,7 @@ func (s *Server) putMCPServer(w http.ResponseWriter, r *http.Request, p *authn.P
 	m.Enabled = enabledAfterPut(body.Enabled, found, existing.Enabled)
 	var cred store.Credential
 	if body.APIKey != nil {
-		cred = s.sealCredential(registry.MCPSecretName(orgID, m.Alias), credential)
+		cred = s.sealCredential(store.MCPSecretName(orgID, m.Alias), credential)
 	}
 	if err := s.st.UpsertMCPServer(r.Context(), m, cred); err != nil {
 		s.fail(w, err)

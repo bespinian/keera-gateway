@@ -17,6 +17,28 @@ const (
 	SealedRefreshToken SealedKind = "refresh-token"
 )
 
+// The names a value is sealed under. The kind and the organisation keep a
+// ciphertext copied to another row from opening there: as another tenant's,
+// as another kind's of the same alias, or as another identity's.
+
+// ModelSecretName is what a model's credential is sealed under.
+func ModelSecretName(orgID, alias string) string { return sealedName(SealedModel, orgID, alias) }
+
+// MCPSecretName is what an MCP server's credential is sealed under.
+func MCPSecretName(orgID, alias string) string { return sealedName(SealedMCP, orgID, alias) }
+
+// FilterSecretName is what an endpoint filter's credential is sealed under.
+func FilterSecretName(orgID, alias string) string { return sealedName(SealedFilter, orgID, alias) }
+
+// RefreshTokenName is what an identity's refresh token is sealed under.
+func RefreshTokenName(externalID string) string {
+	return string(SealedRefreshToken) + ":" + externalID
+}
+
+func sealedName(kind SealedKind, orgID, alias string) string {
+	return string(kind) + ":" + orgID + ":" + alias
+}
+
 // SealedValue is one value encrypted with KEERA_SECRET_KEY, and what names it.
 type SealedValue struct {
 	Kind SealedKind
@@ -24,6 +46,14 @@ type SealedValue struct {
 	// credential, ExternalID a refresh token.
 	OrgID, Alias, ExternalID string
 	Sealed                   []byte
+}
+
+// Name is what the value was sealed under.
+func (v SealedValue) Name() string {
+	if v.Kind == SealedRefreshToken {
+		return RefreshTokenName(v.ExternalID)
+	}
+	return sealedName(v.Kind, v.OrgID, v.Alias)
 }
 
 // sealedColumns is every column that holds a sealed value. Each query selects

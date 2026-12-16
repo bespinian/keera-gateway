@@ -11,7 +11,6 @@ import (
 	"github.com/bespinian/keera-gateway/internal/catalog"
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
-	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
 
@@ -178,7 +177,7 @@ func (s *Server) putModel(w http.ResponseWriter, r *http.Request, p *authn.Princ
 	setKey := body.APIKey != nil || ((platform || m.Subscription) && found && existing.HasAPIKey)
 	var cred store.Credential
 	if setKey {
-		cred = s.sealCredential(registry.ModelSecretName(orgID, m.Alias), credential)
+		cred = s.sealCredential(store.ModelSecretName(orgID, m.Alias), credential)
 	}
 	if err := s.st.UpsertModel(r.Context(), m, cred); err != nil {
 		s.fail(w, err)

@@ -62,7 +62,7 @@ func signedInThroughADirectory(t *testing.T, refreshToken string) directorySetup
 	t.Cleanup(ts.Close)
 
 	if refreshToken != "" {
-		sealed := box.Seal(RefreshTokenName(user.ExternalID), refreshToken)
+		sealed := box.Seal(store.RefreshTokenName(user.ExternalID), refreshToken)
 		if err := st.RecordDirectoryCheck(ctx, user.ExternalID, sealed); err != nil {
 			t.Fatalf("storing the refresh token: %v", err)
 		}

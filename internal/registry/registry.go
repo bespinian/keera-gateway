@@ -450,7 +450,7 @@ func (r *Registry) finishModel(m *policy.Model, limited map[string]string) {
 		r.usePlatformKey(m)
 	} else {
 		if len(m.APIKeyCiphertext) > 0 {
-			m.APIKey = r.open(ModelSecretName(m.OrgID, m.Alias), m.APIKeyCiphertext)
+			m.APIKey = r.open(store.ModelSecretName(m.OrgID, m.Alias), m.APIKeyCiphertext)
 		}
 		// Set again here, so a row saved with a price of its own is not served
 		// at it.
@@ -500,7 +500,7 @@ func (r *Registry) usePlatformKey(m *policy.Model) {
 // finishMCP is finishModel for an MCP server.
 func (r *Registry) finishMCP(m *policy.MCPServer, limited map[string]string) {
 	if len(m.APIKeyCiphertext) > 0 {
-		m.APIKey = r.open(MCPSecretName(m.OrgID, m.Alias), m.APIKeyCiphertext)
+		m.APIKey = r.open(store.MCPSecretName(m.OrgID, m.Alias), m.APIKeyCiphertext)
 	}
 	if name, ok := limited[m.OrgID]; ok {
 		m.Limited, m.OrgName = true, name
@@ -514,7 +514,7 @@ func (r *Registry) finishFilter(f *policy.Filter, limited map[string]string) {
 		return
 	}
 	if len(f.APIKeyCiphertext) > 0 {
-		f.APIKey = r.open(FilterSecretName(f.OrgID, f.Alias), f.APIKeyCiphertext)
+		f.APIKey = r.open(store.FilterSecretName(f.OrgID, f.Alias), f.APIKeyCiphertext)
 	}
 	if name, ok := limited[f.OrgID]; ok {
 		f.Limited, f.OrgName = true, name
@@ -549,24 +549,10 @@ func (r *Registry) limitedOrg(ctx context.Context, orgID string) (map[string]str
 	return limited, nil
 }
 
-// FilterSecretName is what an endpoint filter's credential is sealed against.
-// As with MCPSecretName, the prefix keeps it from opening as anything else's.
-func FilterSecretName(orgID, alias string) string { return "filter:" + orgID + ":" + alias }
-
-// MCPSecretName is what an MCP server's credential is sealed against. The
-// organisation and prefix keep it from opening as another tenant's or as a
-// model's of the same alias.
-func MCPSecretName(orgID, alias string) string { return "mcp:" + orgID + ":" + alias }
-
 // MCPServer implements policy.Source.
 func (r *Registry) MCPServer(orgID, alias string) (policy.MCPServer, bool) {
 	return find(&r.mcp, orgID, alias)
 }
-
-// ModelSecretName is what a model's credential is sealed against. As with
-// MCPSecretName, the organisation and prefix keep it from opening as another
-// tenant's or as an MCP server's.
-func ModelSecretName(orgID, alias string) string { return "model:" + orgID + ":" + alias }
 
 // open decrypts one stored credential, once per refresh, or logs why it
 // cannot and returns nothing. That is not fatal, so after a KEERA_SECRET_KEY

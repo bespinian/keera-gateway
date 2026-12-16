@@ -10,8 +10,8 @@ import (
 
 	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
-	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/secret"
+	"github.com/bespinian/keera-gateway/internal/store"
 )
 
 func TestReaderModelRefusal(t *testing.T) {
@@ -256,7 +256,7 @@ func TestPutFilterWritesAnEndpointFilter(t *testing.T) {
 	if !saved.HasAPIKey {
 		t.Fatal("the credential was not stored")
 	}
-	if got, err := box.Open(registry.FilterSecretName("org_1", "presidio"), saved.APIKeyCiphertext); err != nil ||
+	if got, err := box.Open(store.FilterSecretName("org_1", "presidio"), saved.APIKeyCiphertext); err != nil ||
 		got != "analyzer-secret" {
 		t.Errorf("the stored credential opens as %q, %v", got, err)
 	}
