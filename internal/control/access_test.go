@@ -49,8 +49,7 @@ func TestAllowedModelsIsWhatTheKeyCanActuallyCall(t *testing.T) {
 		{Alias: "keera-code", Enabled: true, Location: "ch"},
 		{Alias: "keera-frontier", Enabled: true, Location: "usa"},
 		{Alias: "keera-retired", Location: "ch"}, // disabled
-		// Decision models serve only routers and gates; the gateway refuses
-		// them by name.
+		// Clients call a decision model on /v1/decisions.
 		{Alias: "keera-decide", Enabled: true, Kind: policy.KindDecision, Location: "ch"},
 	}
 	tests := []struct {
@@ -63,7 +62,7 @@ func TestAllowedModelsIsWhatTheKeyCanActuallyCall(t *testing.T) {
 			// them rather than saying "no restriction".
 			name:  "no restriction resolves to the catalogue",
 			limit: nil,
-			want:  []string{"keera-code", "keera-frontier"},
+			want:  []string{"keera-code", "keera-frontier", "keera-decide"},
 		},
 		{
 			name:  "an allow-list narrows it",
@@ -78,7 +77,7 @@ func TestAllowedModelsIsWhatTheKeyCanActuallyCall(t *testing.T) {
 		{
 			name:  "a location narrows it",
 			limit: &policy.Limits{AllowedLocations: []string{"ch"}},
-			want:  []string{"keera-code"},
+			want:  []string{"keera-code", "keera-decide"},
 		},
 	}
 	for _, tc := range tests {

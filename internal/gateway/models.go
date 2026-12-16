@@ -157,6 +157,8 @@ func (s *Server) servedAt(res *policy.Resolved, alias string) string {
 		return "/v1/rerank or /v2/rerank"
 	case policy.KindTranscription:
 		return "/v1/audio/transcriptions"
+	case policy.KindDecision:
+		return "/v1/decisions"
 	}
 	return ""
 }

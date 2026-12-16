@@ -23,7 +23,8 @@ models:
     # nothing without one. See https://docs.keera.ch/manage/billing/#the-gateway-fee.
 
   # Keera Decider: Laya, a classifier served by laya-serve. A decision model
-  # writes no text, so only routers and gate filters use it, not clients. See
+  # writes no text. Routers and gate filters decide with it, and clients call
+  # it on /api/v1/decisions. See
   # https://docs.keera.ch/manage/routers/#how-a-route-step-chooses.
   - alias: keera-decider
     kind: decision

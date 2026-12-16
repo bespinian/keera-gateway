@@ -53,6 +53,8 @@ func (s surface) usage(raw []byte) *tokenUsage {
 		return rerankUsage(raw)
 	case policy.KindTranscription:
 		return transcriptionUsage(raw)
+	case policy.KindDecision:
+		return decisionsUsage(raw)
 	}
 	return usageFromResponse(raw)
 }

@@ -251,6 +251,8 @@ func (s *Server) mux() *httpx.Mux {
 	mux.Handle("POST "+httpx.InferencePrefix+"/v1/rerank", s.inference(rerankSurface))
 	mux.Handle("POST "+httpx.InferencePrefix+"/v2/rerank", s.inference(rerankSurface))
 	mux.Handle("POST "+httpx.InferencePrefix+"/v1/audio/transcriptions", s.inference(transcriptionSurface))
+	// OpenAI's Decisions API, for a decision model. See decision_openai.go.
+	mux.Handle("POST "+httpx.InferencePrefix+"/v1/decisions", s.inference(decisionsSurface))
 	// The Anthropic-shaped surface. Clients post to
 	// /api/v1/messages?beta=true; the query string is not matched.
 	mux.Handle("POST "+httpx.InferencePrefix+"/v1/messages", s.inference(messagesSurface))

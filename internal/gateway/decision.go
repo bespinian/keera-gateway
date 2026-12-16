@@ -12,11 +12,13 @@ import (
 
 // A decision model is a classifier, such as Laya behind laya-serve. Given a
 // text and a typed question, it returns a probability for each answer and
-// writes no text, so it only serves route steps and gates.
+// writes no text. Clients call it on OpenAI's Decisions API (see
+// decision_openai.go); route steps and gates ask it here.
 //
-// It is called on /systemone, shared by laya-serve and TypeSafe Jev. Its answer
-// is turned into a chat completion with the probabilities as first-token
-// logprobs, so it reads like any other model's decision.
+// It is called on /systemone, shared by laya-serve, TypeSafe Jev, Ollama and
+// vLLM, or on Google's own API (see decision_google.go). For a route step or
+// a gate, its answer is turned into a chat completion with the probabilities
+// as first-token logprobs, so it reads like any other model's decision.
 
 const decisionPath = "/systemone"
 

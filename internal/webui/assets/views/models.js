@@ -791,9 +791,9 @@ function surfaceOf(kind) {
       return "Answers /api/v1/audio/transcriptions.";
     case "decision":
       return (
-        "Answers no client. Routers and gate filters decide with it, " +
-        "on its /v1/systemone endpoint, or on Google's Decisions API " +
-        "for Gemini Decision."
+        "Answers /api/v1/decisions, in OpenAI's shape. Routers and gate " +
+        "filters decide with it too. Its backend takes System One, or " +
+        "Google's Decisions API for Gemini Decision."
       );
     default:
       return null;

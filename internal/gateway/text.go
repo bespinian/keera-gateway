@@ -22,6 +22,8 @@ func extractText(b *body, kind policy.Kind) (*treeDoc, error) {
 		return extractScalar(b, "prompt"), nil
 	case policy.KindRerank:
 		return extractRerank(b)
+	case policy.KindDecision:
+		return extractDecisions(b)
 	case policy.KindTranscription:
 		// The audio is not text, as in a chat. The prompt and Mistral's
 		// context_bias are the words a model is steered with.

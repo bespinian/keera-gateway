@@ -167,19 +167,21 @@ func TestARewriteFilterCannotRunOnADecisionModel(t *testing.T) {
 	}
 }
 
-func TestNoClientCanNameADecisionModel(t *testing.T) {
+// A decision model answers only on /v1/decisions, and /v1/models lists it.
+func TestADecisionModelAnswersOnlyOnTheDecisionsAPI(t *testing.T) {
 	h := newHarness(t, jsonBackend(hiAnswer), decisionModels(), nil)
 
 	resp := h.post(t, "/v1/chat/completions",
 		`{"model":"keera-decider","messages":[{"role":"user","content":"hi"}]}`)
-	if resp.StatusCode != http.StatusNotFound {
-		t.Errorf("status = %d, want 404", resp.StatusCode)
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != http.StatusNotFound || !strings.Contains(string(body), "/v1/decisions") {
+		t.Errorf("status = %d, want 404 naming /v1/decisions: %s", resp.StatusCode, body)
 	}
 
 	list := h.get(t, "/v1/models")
-	body, _ := io.ReadAll(list.Body)
-	if strings.Contains(string(body), "keera-decider") {
-		t.Errorf("/v1/models offers a decision model to a client: %s", body)
+	body, _ = io.ReadAll(list.Body)
+	if !strings.Contains(string(body), "keera-decider") {
+		t.Errorf("/v1/models leaves out the decision model: %s", body)
 	}
 }
 

@@ -227,7 +227,8 @@ func (m media) mostInput(input, context int) int {
 // mediaIn finds the media in a body's messages or input.
 func mediaIn(b *body) media {
 	var m media
-	for _, field := range []string{"messages", "input"} {
+	// A decision's questions may carry images of their own.
+	for _, field := range []string{"messages", "input", "questions"} {
 		raw, ok := b.value(field)
 		if !ok || !mayCarryMedia(raw) {
 			continue
@@ -323,10 +324,11 @@ func (s *Server) filtersHold(org string, filters []string, in int) int64 {
 	return most
 }
 
-// outputTokens is the most a request may write; an embedding or a rerank
-// writes none.
+// outputTokens is the most a request may write; an embedding, a rerank or a
+// decision writes none.
 func (c *call) outputTokens(b *body) int {
-	if c.surf.kind == policy.KindEmbedding || c.surf.kind == policy.KindRerank {
+	switch c.surf.kind {
+	case policy.KindEmbedding, policy.KindRerank, policy.KindDecision:
 		return 0
 	}
 	return outputCeiling(b)

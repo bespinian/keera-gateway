@@ -5804,6 +5804,133 @@ paths:
         default:
           $ref: "#/components/responses/ProviderError"
       description: For embedding models.
+  /api/v1/decisions:
+    post:
+      tags:
+        - inference
+      operationId: createDecision
+      summary: Create a decision
+      externalDocs:
+        description: OpenAI Decisions
+        url: https://developers.openai.com/api/reference/resources/decisions/methods/create
+      security:
+        - bearer: []
+        - apiKey: []
+        - keeraKey: []
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+        - $ref: "#/components/parameters/ClientRequestID"
+        - $ref: "#/components/parameters/KeeraClient"
+        - $ref: "#/components/parameters/ContentEncoding"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - model
+                - input
+                - questions
+              additionalProperties: true
+              properties:
+                model:
+                  type: string
+                  description: A decision model's alias from `GET /api/v1/models`.
+                input:
+                  description: >-
+                    A text, or messages and tool calls. Images must be data
+                    URLs.
+                  oneOf:
+                    - type: string
+                    - type: array
+                questions:
+                  type: array
+                  minItems: 1
+                  items:
+                    type: object
+                    required:
+                      - type
+                      - instructions
+                    additionalProperties: true
+                    properties:
+                      type:
+                        type: string
+                        enum:
+                          - predicate
+                          - choice
+                          - score
+                      name:
+                        type: string
+                      instructions:
+                        oneOf:
+                          - type: string
+                          - type: array
+      responses:
+        "200":
+          description: The provider's answer, in this API's format.
+          headers:
+            X-Request-Id:
+              $ref: "#/components/headers/X-Request-Id"
+            X-Keera-Model:
+              $ref: "#/components/headers/X-Keera-Model"
+            X-Keera-Router:
+              $ref: "#/components/headers/X-Keera-Router"
+            X-Keera-Filters:
+              $ref: "#/components/headers/X-Keera-Filters"
+            X-Keera-Removed-Tools:
+              $ref: "#/components/headers/X-Keera-Removed-Tools"
+            X-Keera-Removed-Fields:
+              $ref: "#/components/headers/X-Keera-Removed-Fields"
+            X-Keera-Budget-Remaining:
+              $ref: "#/components/headers/X-Keera-Budget-Remaining"
+            X-Keera-Budget-Limit:
+              $ref: "#/components/headers/X-Keera-Budget-Limit"
+            X-Keera-Budget-Reset:
+              $ref: "#/components/headers/X-Keera-Budget-Reset"
+            X-Keera-Budget-Scope:
+              $ref: "#/components/headers/X-Keera-Budget-Scope"
+            X-RateLimit-Limit-Requests:
+              $ref: "#/components/headers/X-RateLimit-Limit-Requests"
+            X-RateLimit-Remaining-Requests:
+              $ref: "#/components/headers/X-RateLimit-Remaining-Requests"
+            X-Keera-RateLimit-Scope:
+              $ref: "#/components/headers/X-Keera-RateLimit-Scope"
+            Retry-After:
+              $ref: "#/components/headers/Retry-After"
+            X-Should-Retry:
+              $ref: "#/components/headers/X-Should-Retry"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "400":
+          $ref: "#/components/responses/InferenceBadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "402":
+          $ref: "#/components/responses/InferencePaymentRequired"
+        "403":
+          $ref: "#/components/responses/InferenceForbidden"
+        "404":
+          $ref: "#/components/responses/InferenceNotFound"
+        "413":
+          $ref: "#/components/responses/InferenceTooLarge"
+        "415":
+          $ref: "#/components/responses/UnsupportedEncoding"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "502":
+          $ref: "#/components/responses/InferenceBadGateway"
+        "503":
+          $ref: "#/components/responses/InferenceUnavailable"
+        default:
+          $ref: "#/components/responses/ProviderError"
+      description: >-
+        For decision models, in the shape of OpenAI's Decisions API. A
+        decision is not streamed. Keera translates it for backends that speak
+        System One or Google's Decisions API.
   /api/v1/audio/transcriptions:
     post:
       tags:
@@ -6384,7 +6511,7 @@ paths:
         - inference
       operationId: listInferenceModels
       summary: List models
-      description: The models and routers this key may use, in a list both OpenAI's and Anthropic's SDKs read. It is never paged. Locked and decision models are left out.
+      description: The models and routers this key may use, in a list both OpenAI's and Anthropic's SDKs read. It is never paged. Locked models are left out.
       externalDocs:
         description: OpenAI List models
         url: https://platform.openai.com/docs/api-reference/models/list
@@ -8284,7 +8411,7 @@ components:
           type: string
         path:
           type: string
-          description: "`/chat/completions`, or `/systemone` for a decision model."
+          description: "`/chat/completions`, or `/systemone` for a decision model (`/decisions` on Google)."
         messages:
           type: array
           description: The chat request's messages. A decision model's request has none.

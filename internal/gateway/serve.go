@@ -65,6 +65,8 @@ type call struct {
 	outputOpen bool
 
 	decision routeDecision
+	// decisions reads a decision model's answer back into OpenAI's shape.
+	decisions decisionsPlan
 	// earlier is what the route steps before the last one in a router
 	// spent. The last one's is decision.
 	earlier hookSpend
@@ -332,7 +334,10 @@ func (s *Server) decode(c *call, raw []byte) (*body, bool) {
 	}
 	// A backend that reads "true" or 1 as true would stream an answer the
 	// gateway treats as whole, without usage, so it would go unbilled.
-	if _, present := b.value("stream"); present {
+	if _, present := b.value("stream"); present && c.surf.kind == policy.KindDecision {
+		s.refuse(c, invalidBody("a decision is not streamed; leave out the 'stream' field"))
+		return nil, false
+	} else if present {
 		if _, ok := b.boolean("stream"); !ok {
 			s.refuse(c, invalidBody("the 'stream' field must be true or false"))
 			return nil, false
@@ -834,6 +839,9 @@ func (s *Server) prepare(c *call, b *body) bool {
 			}
 		}
 	}
+	if c.surf.kind == policy.KindDecision && !s.prepareDecision(c, b) {
+		return false
+	}
 	if c.chainOnKey() {
 		if c.audio != nil {
 			if why := unreportedFormat(b); why != "" {
@@ -883,6 +891,20 @@ func (s *Server) prepare(c *call, b *body) bool {
 	s.metrics.Overhead(c.alias, c.res.Key.OrgID,
 		(time.Since(c.work) - c.filters.wall - c.decision.took - c.earlier.took).Seconds())
 	c.tr.seal("")
+	return true
+}
+
+// prepareDecision translates a decision request for every destination
+// before any is sent, so one it cannot be is refused, not failed upstream.
+func (s *Server) prepareDecision(c *call, b *body) bool {
+	for _, m := range c.chain {
+		_, plan, err := decisionsOutbound(m, b)
+		if err != nil {
+			s.refuse(c, invalidBody(err.Error()))
+			return false
+		}
+		c.decisions = plan
+	}
 	return true
 }
 
@@ -1009,6 +1031,12 @@ func (c *call) outbound(b *body) func(policy.Model) outbound {
 				path: c.surf.dialect.path(), payload: c.native.encode(),
 				auth: auth, clientID: clientID,
 			}
+		}
+		if c.surf.kind == policy.KindDecision {
+			// prepareDecision has translated it for every destination.
+			out, _, _ := decisionsOutbound(m, b)
+			out.clientID = clientID
+			return out
 		}
 		b.setString("model", m.BackendModel)
 		if c.audio != nil {
@@ -1174,6 +1202,9 @@ func (s *Server) relayBuffered(c *call, resp *http.Response, answered time.Time,
 			out = renameIn(body, "", c.alias)
 		}
 	} else {
+		if c.surf.kind == policy.KindDecision && status < 300 {
+			body, status = c.decisionsAnswer(body)
+		}
 		if status < 300 {
 			usage = c.surf.usage(body)
 		}

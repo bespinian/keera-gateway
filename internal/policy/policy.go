@@ -83,9 +83,9 @@ const (
 	// KindTranscription turns audio into text, on /v1/audio/transcriptions.
 	// The request is a multipart form, not JSON.
 	KindTranscription Kind = "transcription"
-	// KindDecision answers a typed question with a probability per answer and
-	// writes no text, such as Laya behind laya-serve. Only route steps and gate
-	// filters use one; clients cannot name it.
+	// KindDecision answers typed questions with a probability per answer and
+	// writes no text, such as Laya behind laya-serve. Clients call it on
+	// /v1/decisions; route steps and gate filters decide with it too.
 	KindDecision Kind = "decision"
 )
 
@@ -987,9 +987,9 @@ func (r *Resolved) MayUse(m Model) bool {
 }
 
 // MayCall reports whether the key may name m in a request: an enabled model
-// it may use. Decision models serve only routers and gates.
+// it may use.
 func (r *Resolved) MayCall(m Model) bool {
-	return m.Enabled && m.Kind != KindDecision && r.MayUse(m)
+	return m.Enabled && r.MayUse(m)
 }
 
 // MayCallRouter reports whether the key may name the router. Allowing a router
