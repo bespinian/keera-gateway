@@ -19,7 +19,7 @@ REDIS_CONTAINER ?= keera-test-redis
 REDIS_PORT ?= 56379
 REDIS_URL ?= redis://127.0.0.1:$(REDIS_PORT)/0
 
-# Without cgo, like the image, the release archives and the nix build.
+# Without cgo, like the image and the release archives.
 .PHONY: build
 build:
 	@mkdir -p $(BUILD_DIR)

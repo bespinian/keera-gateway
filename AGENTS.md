@@ -51,7 +51,6 @@ make dev TIER=gpu      # the same with vLLM instead of llama.cpp, for tool calls
 make dev-down          # remove the dev containers, keep the volumes
 make image             # localhost/keera-gateway:latest
 make dist              # the keera command for every release platform
-nix build .#keera -o build/result  # update vendorHash in flake.nix when go.mod changes
 ```
 
 Everything goes to `build/` (`make clean` removes it), except `compose/.env`.

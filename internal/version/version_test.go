@@ -27,8 +27,8 @@ func noVCS(version string) *debug.BuildInfo {
 }
 
 func TestOneCommitReadsTheSameEverywhere(t *testing.T) {
-	// One commit, clean and dirty, from `make build`, `make image`,
-	// `make dist` and the flake.
+	// One commit, clean and dirty, from `make build`, `make image` and
+	// `make dist`.
 	for _, tc := range []struct {
 		name              string
 		release, revision string
@@ -38,11 +38,9 @@ func TestOneCommitReadsTheSameEverywhere(t *testing.T) {
 		{"make build", "", "", checkout("v0.2.1-0.20261005043153-d1c9ed2fa3ad", false), "devel+d1c9ed2"},
 		{"make image", "", commit, noVCS("(devel)"), "devel+d1c9ed2"},
 		{"make dist", "", commit, checkout("v0.2.1-0.20261005043153-d1c9ed2fa3ad", false), "devel+d1c9ed2"},
-		{"flake", "devel", "d1c9ed2", noVCS("devel"), "devel+d1c9ed2"},
 
 		{"make build, dirty", "", "", checkout("v0.2.1-0.20261005043153-d1c9ed2fa3ad+dirty", true), "devel+d1c9ed2-dirty"},
 		{"make image, dirty", "", commit + "-dirty", noVCS("(devel)"), "devel+d1c9ed2-dirty"},
-		{"flake, dirty", "devel", "d1c9ed2-dirty", noVCS("devel"), "devel+d1c9ed2-dirty"},
 
 		{"make build, tag", "", "", checkout("v0.2.0", false), "v0.2.0+d1c9ed2"},
 		{"make build, tag, dirty", "", "", checkout("v0.2.0+dirty", true), "v0.2.0+d1c9ed2-dirty"},

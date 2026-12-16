@@ -20,8 +20,7 @@ const revisionLength = 7
 
 // String reports the version and the commit the binary was built from, as
 // "v1.2.0+d1c9ed2", "devel+d1c9ed2" or "devel+d1c9ed2-dirty". One commit reads
-// the same from `make build`, `make image` and `make dist`. The flake cannot
-// see tags, so it always says "devel".
+// the same from `make build`, `make image` and `make dist`.
 func String() string {
 	info, _ := debug.ReadBuildInfo()
 	return format(release, revision, info)

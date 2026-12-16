@@ -19,17 +19,9 @@ The Keera binaries include the software below. Each part keeps its own licence,
 which is reproduced here. The Keera Community Licence does not cover it.
 EOF
 
-# The Go standard library is linked into every binary. Some toolchains, such
-# as Nix's, do not install Go's LICENSE, but the golang.org/x modules carry the
-# same text.
-golicence=
-for f in "$($GO env GOROOT)/LICENSE" vendor/golang.org/x/*/LICENSE; do
-  if [ -f "$f" ]; then golicence=$f; break; fi
-done
-[ -n "$golicence" ] || { echo "notices: found no licence for Go itself" >&2; exit 1; }
-
+# The Go standard library is linked into every binary.
 printf '\n%s\nThe Go standard library and runtime, %s\n\n' "$rule" "$($GO env GOVERSION)"
-cat "$golicence"
+cat "$($GO env GOROOT)/LICENSE"
 
 $GO list -mod=vendor -deps \
   -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}{{end}}{{end}}' ./cmd/... |
