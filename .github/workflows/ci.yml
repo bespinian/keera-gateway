@@ -40,9 +40,13 @@ jobs:
         with:
           version: v2.16
 
-      # Catches a platform-specific file that does not compile.
-      - name: Build
-        run: make build
+      # Vet already compiles everything for Linux. The keera command also
+      # ships for macOS and Windows, which would otherwise first compile at
+      # release.
+      - name: Build the keera command for macOS and Windows
+        run: |
+          GOOS=darwin go build -o /dev/null ./cmd/keera
+          GOOS=windows go build -o /dev/null ./cmd/keera
 
       - uses: actions/setup-node@v7
         with:
