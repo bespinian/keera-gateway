@@ -156,11 +156,7 @@ func (r *controlKeyRun) lifetime() (map[string]any, error) {
 	case "never":
 		return map[string]any{"never_expires": true}, nil
 	}
-	field, v, err := expiryField(r.expires)
-	if err != nil {
-		return nil, err
-	}
-	return map[string]any{field: v}, nil
+	return expiryBody(r.expires)
 }
 
 func (r *controlKeyRun) rotate(ctx context.Context) error {

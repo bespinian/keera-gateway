@@ -117,11 +117,11 @@ func (r *keyRun) create(ctx context.Context) error {
 		req["expires_in_seconds"] = int64(defaultKeyLife / time.Second)
 	case "never":
 	default:
-		field, v, err := expiryField(r.expires)
+		expiry, err := expiryBody(r.expires)
 		if err != nil {
 			return err
 		}
-		req[field] = v
+		maps.Copy(req, expiry)
 	}
 	if r.subscription {
 		req["kind"] = string(policy.KeySubscription)
@@ -294,11 +294,10 @@ func (r *keyRun) rotate(ctx context.Context) error {
 	// Checked before the prompt.
 	var expiry map[string]any
 	if r.expires != "" {
-		field, v, err := expiryField(r.expires)
-		if err != nil {
+		var err error
+		if expiry, err = expiryBody(r.expires); err != nil {
 			return err
 		}
-		expiry = map[string]any{field: v}
 	}
 	old, err := r.find(ctx)
 	if err != nil {
@@ -401,7 +400,7 @@ type rotatedKey struct {
 }
 
 // rotateKey keeps the project, owner and guardrails. An empty name or expiry
-// keeps the old key's; expiry comes from expiryField.
+// keeps the old key's; expiry comes from expiryBody.
 func rotateKey(ctx context.Context, c *client, keyID, name string, expiry map[string]any) (rotatedKey, error) {
 	req := map[string]any{"name": name}
 	maps.Copy(req, expiry)
@@ -410,23 +409,24 @@ func rotateKey(ctx context.Context, c *client, keyID, name string, expiry map[st
 	return rotated, err
 }
 
-// expiryField sends a lifetime such as 90d in seconds. A day such as
-// 2026-12-31 is the last day the key works, until its end in local time.
-func expiryField(expires string) (field string, value any, err error) {
+// expiryBody is --expires as a request body takes it: a lifetime such as 90d
+// in seconds, or a day such as 2026-12-31 as the last day the key works, until
+// its end in local time.
+func expiryBody(expires string) (map[string]any, error) {
 	day, err := time.ParseInLocation(time.DateOnly, expires, time.Local)
 	if err != nil {
 		life, err := parseDuration(expires)
 		if err != nil || life < time.Second {
-			return "", nil, fmt.Errorf("--expires %s is neither a lifetime such as 90d nor "+
+			return nil, fmt.Errorf("--expires %s is neither a lifetime such as 90d nor "+
 				"a day such as 2026-12-31", expires)
 		}
-		return "expires_in_seconds", int64(life / time.Second), nil
+		return map[string]any{"expires_in_seconds": int64(life / time.Second)}, nil
 	}
 	end := day.AddDate(0, 0, 1).Add(-time.Second)
 	if !end.After(time.Now()) {
-		return "", nil, fmt.Errorf("--expires %s has already passed; give a day from today on", expires)
+		return nil, fmt.Errorf("--expires %s has already passed; give a day from today on", expires)
 	}
-	return "expires_at", end.Format(time.RFC3339), nil
+	return map[string]any{"expires_at": end.Format(time.RFC3339)}, nil
 }
 
 // findKey takes an id or a name. A name only matches live keys, because
