@@ -34,6 +34,7 @@ import {
   dash,
   formModal,
   banner,
+  capitalise,
 } from "../ui.js";
 
 // usersOfModel names the filters and routers that use a model. Either blocks
@@ -940,18 +941,7 @@ const KINDS = [
   "decision",
 ];
 
-export function kindName(kind) {
-  return (
-    {
-      chat: "Chat",
-      completion: "Completion",
-      embedding: "Embedding",
-      rerank: "Rerank",
-      transcription: "Transcription",
-      decision: "Decision",
-    }[kind] || kind
-  );
-}
+export const kindName = capitalise;
 
 // The control plane sends only the lowercase key.
 const PROVIDER_NAMES = {

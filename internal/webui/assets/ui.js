@@ -1206,7 +1206,7 @@ function statCard(label, value, note) {
 
 /** loadMore adds the next page to the same table, so the reader keeps their
  *  place. next returns how many rows came; fewer than size shows end. */
-export function loadMore(size, next, end) {
+function loadMore(size, next, end) {
   const label = `Load ${size} more`;
   const wrap = h("div", { style: { marginTop: "12px", textAlign: "center" } });
   const more = h(

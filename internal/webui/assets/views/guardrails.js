@@ -18,6 +18,7 @@ import {
   showError,
   banner,
   locationName,
+  capitalise,
 } from "../ui.js";
 import { orgNameOf } from "./orgs.js";
 import { reaches, steps } from "./router-tree.js";
@@ -151,8 +152,7 @@ function placesName(locs) {
 }
 
 function locationsName(locs) {
-  const s = placesName(locs);
-  return s[0].toUpperCase() + s.slice(1);
+  return capitalise(placesName(locs));
 }
 
 /** Separate from openGuardrails so a caller that has the chain does not
