@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 // A client's own request id is kept, so its report and the log match, but only
@@ -134,6 +135,30 @@ func TestMediaType(t *testing.T) {
 	} {
 		if got := MediaType(in); got != want {
 			t.Errorf("MediaType(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// A client that waits what it is told finds the limit refilled, so a fraction
+// of a second rounds up, never down.
+func TestSetRetryAfterRoundsUp(t *testing.T) {
+	for _, tc := range []struct {
+		d          time.Duration
+		secs, msec string
+	}{
+		{0, "1", "1"},
+		{300 * time.Microsecond, "1", "1"},
+		{1500 * time.Millisecond, "2", "1500"},
+		{2 * time.Second, "2", "2000"},
+		{time.Hour + time.Nanosecond, "3601", "3600001"},
+	} {
+		w := httptest.NewRecorder()
+		SetRetryAfter(w, tc.d)
+		if got := w.Header().Get("Retry-After"); got != tc.secs {
+			t.Errorf("%v: Retry-After = %s, want %s", tc.d, got, tc.secs)
+		}
+		if got := w.Header().Get("Retry-After-Ms"); got != tc.msec {
+			t.Errorf("%v: Retry-After-Ms = %s, want %s", tc.d, got, tc.msec)
 		}
 	}
 }

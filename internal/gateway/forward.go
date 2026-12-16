@@ -234,7 +234,7 @@ func copyResponseHeaders(w http.ResponseWriter, resp *http.Response, alias strin
 	if ct := resp.Header.Get("Content-Type"); ct != "" {
 		w.Header().Set("Content-Type", forwardableContentType(ct))
 	}
-	for _, name := range []string{"Retry-After", "X-Should-Retry"} {
+	for _, name := range []string{"Retry-After", "Retry-After-Ms", "X-Should-Retry"} {
 		if v := resp.Header.Values(name); len(v) > 0 {
 			w.Header()[name] = v
 		}

@@ -849,6 +849,7 @@ func TestAProvidersRetryHeadersReachTheClient(t *testing.T) {
 	backend := func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Retry-After", "7")
+		w.Header().Set("Retry-After-Ms", "6500")
 		w.Header().Set("X-Should-Retry", "true")
 		w.WriteHeader(529)
 		_, _ = io.WriteString(w, `{"error":{"message":"overloaded"}}`)
@@ -860,6 +861,9 @@ func TestAProvidersRetryHeadersReachTheClient(t *testing.T) {
 	}
 	if got := resp.Header.Get("Retry-After"); got != "7" {
 		t.Errorf("Retry-After = %q, want the provider's 7", got)
+	}
+	if got := resp.Header.Get("Retry-After-Ms"); got != "6500" {
+		t.Errorf("Retry-After-Ms = %q, want the provider's 6500", got)
 	}
 	if got := resp.Header.Get("X-Should-Retry"); got != "true" {
 		t.Errorf("X-Should-Retry = %q, want the provider's true", got)

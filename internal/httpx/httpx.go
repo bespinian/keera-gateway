@@ -111,11 +111,17 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
-// SetRetryAfter says when to try again, in whole seconds. Never zero, which a
-// client would read as "now".
+// SetRetryAfter says when to try again: in whole seconds, and in milliseconds,
+// which the OpenAI SDKs read first. Both round up, as a client that retries
+// before the limit refills is refused again. Never zero, which a client would
+// read as "now".
 func SetRetryAfter(w http.ResponseWriter, d time.Duration) {
-	w.Header().Set("Retry-After", strconv.Itoa(max(int(d.Seconds()), 1)))
+	d = max(d, time.Millisecond)
+	w.Header().Set("Retry-After", strconv.FormatInt(ceilDiv(d, time.Second), 10))
+	w.Header().Set("Retry-After-Ms", strconv.FormatInt(ceilDiv(d, time.Millisecond), 10))
 }
+
+func ceilDiv(d, unit time.Duration) int64 { return int64((d + unit - 1) / unit) }
 
 // MaxJSONBody is the largest body ReadJSON takes. A longer one fails with an
 // *http.MaxBytesError, which the caller answers with 413.
