@@ -331,9 +331,8 @@ func TestRouterHeaderNamesTheModelABranchEndsAt(t *testing.T) {
 func answerOnly(t *testing.T, h *harness) int64 {
 	t.Helper()
 	ev := h.sink.last(t)
-	cost, _ := answerCost(policy.Model{InputMicrosPerMTok: 1_000_000, OutputMicrosPerMTok: 1_000_000},
-		policy.Tokens{Input: ev.InputTokens, Output: ev.OutputTokens}, policy.Tokens{})
-	return cost
+	return answerCost(policy.Model{InputMicrosPerMTok: 1_000_000, OutputMicrosPerMTok: 1_000_000},
+		policy.Tokens{Input: ev.InputTokens, Output: ev.OutputTokens}, policy.Tokens{}).micros
 }
 
 // A router whose model was deleted under it refuses rather than guessing.

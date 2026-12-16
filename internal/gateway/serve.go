@@ -99,16 +99,13 @@ func (c *call) sent(b *body) *body {
 	return c.native
 }
 
-// hookMicros is what the request's routers and filters spent on their own
+// hookSpent is what the request's routers and filters spent on their own
 // models.
-func (c *call) hookMicros() int64 {
-	return c.filters.micros + c.decision.micros + c.earlier.micros
-}
-
-// hookBills is the calls the request's routers and filters made on the
-// deployment's key.
-func (c *call) hookBills() []policy.BillLine {
-	return slices.Concat(c.filters.bills, c.decision.bills, c.earlier.bills)
+func (c *call) hookSpent() spend {
+	return spend{
+		micros: c.filters.micros + c.decision.micros + c.earlier.micros,
+		bills:  slices.Concat(c.filters.bills, c.decision.bills, c.earlier.bills),
+	}
 }
 
 // countsTokens says the gateway counts the call's tokens itself. A
@@ -146,9 +143,8 @@ func (c *call) systemPrompt() string {
 
 // hookSpend is what a router's earlier route steps spent deciding.
 type hookSpend struct {
-	micros int64
-	bills  []policy.BillLine
-	took   time.Duration
+	spend
+	took time.Duration
 }
 
 // serve is everything after authentication: enforce, forward, account. Each
@@ -773,15 +769,15 @@ func (c *call) outbound(b *body) func(policy.Model) outbound {
 func (s *Server) finish(c *call) {
 	ev := c.ev
 	ev.Spans = c.tr.steps("")
-	cost, bills := answerCost(c.model, ev.Tokens(), c.counted)
-	ev.CostMicros, ev.Bills = cost, append(c.hookBills(), bills...)
+	hooks, cost := c.hookSpent(), answerCost(c.model, ev.Tokens(), c.counted)
+	ev.CostMicros, ev.Bills = cost.micros, append(hooks.bills, cost.bills...)
 	// A subscription paid for this. The API price is kept for comparison and
 	// charged to no budget.
 	if c.model.Subscription {
 		ev.ListCostMicros, ev.CostMicros = ev.CostMicros, 0
 	}
 	s.budgets.Charge(c.scopes, ev.CostMicros, c.now)
-	ev.CostMicros += c.hookMicros()
+	ev.CostMicros += hooks.micros
 	ev.Scopes = c.scopes
 
 	if tokens := float64(c.limitedTokens()); tokens > 0 {

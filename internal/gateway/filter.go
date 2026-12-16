@@ -93,12 +93,10 @@ type filterRun struct {
 	// applied names the enforcing filters that ran, for the response header.
 	// Shadow filters are left out, since they did not enforce anything.
 	applied []string
-	// micros is charged even when a later filter fails, and for shadow
+	// spend is charged even when a later filter fails, and for shadow
 	// filters: the generation happened.
-	micros int64
-	// bills is the filter models' calls on the deployment's key.
-	bills []policy.BillLine
-	runs  []store.FilterRun
+	spend
+	runs []store.FilterRun
 	// wall is taken off the gateway's overhead metric, so a guardrail does not
 	// look like gateway slowness.
 	wall time.Duration
@@ -109,8 +107,7 @@ type filterRun struct {
 // add appends a later chain's runs: a router's filters, then the key's own.
 func (r *filterRun) add(o filterRun) {
 	r.applied = append(r.applied, o.applied...)
-	r.micros += o.micros
-	r.bills = append(r.bills, o.bills...)
+	r.spend.add(o.spend)
 	r.runs = append(r.runs, o.runs...)
 	r.wall += o.wall
 }
@@ -258,8 +255,7 @@ func (s *Server) chainFilter(ctx context.Context, run *filterRun, orgID, alias, 
 		var err error
 		out, cost, err = s.runOne(ctx, f, m, texts, images)
 		took = time.Since(start)
-		run.micros += cost.micros
-		run.bills = append(run.bills, cost.bills...)
+		run.spend.add(cost.spend)
 		run.wall += took
 		if err != nil && ctx.Err() != nil {
 			return nil, nil, true // the client hung up; serve will notice
@@ -414,8 +410,7 @@ func (e *filterTooLargeError) Error() string { return e.msg }
 
 // filterCost is what one run of a filter's model cost.
 type filterCost struct {
-	micros int64
-	bills  []policy.BillLine
+	spend
 	// confidence is a gate verdict's share of probability, from 0 to 1. 0 means
 	// unknown. Checks and tries report it.
 	confidence float64
@@ -463,13 +458,12 @@ func (s *Server) runFilter(ctx context.Context, f policy.Filter, m policy.Model,
 	// The cost is kept even for an unusable answer.
 	var cost filterCost
 	ans, err := s.askGuard(ctx, m, ask, logprobs)
-	cost.micros, cost.bills = ans.micros, ans.bills
+	cost.spend = ans.spend
 	if err == nil && logprobs && rejectsLogprobs(ans.status) {
 		// Remember it, and ask again without logprobs.
 		s.dropLogprobs(m)
 		ans, err = s.askGuard(ctx, m, ask, false)
-		cost.micros += ans.micros
-		cost.bills = append(cost.bills, ans.bills...)
+		cost.add(ans.spend)
 	}
 	if err != nil {
 		return nil, cost, err
@@ -538,8 +532,7 @@ func (q guardQuestion) mostTokens(payload []byte) policy.Tokens {
 type guardAnswer struct {
 	raw    []byte
 	status int
-	micros int64
-	bills  []policy.BillLine
+	spend
 }
 
 // guardPayload is the request a question becomes, and where on the backend
@@ -595,7 +588,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		var a guardAnswer
 		if m.PlatformKey {
 			most := q.mostTokens(out.payload)
-			a.micros, a.bills = answerCost(m, most, most)
+			a.spend = answerCost(m, most, most)
 		}
 		return a
 	}
@@ -635,25 +628,38 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 			a = unreported()
 			a.raw, a.status = raw, resp.StatusCode
 		} else {
-			a.micros, a.bills = answerCost(m, u.tokens(), countedTokens(out.payload, raw))
+			a.spend = answerCost(m, u.tokens(), countedTokens(out.payload, raw))
 		}
 	}
 	return a, nil
 }
 
-// answerCost is what a model charged for one answer, and its bill line if it
+// spend is what model calls cost: micros for the budgets, and bills for the
+// calls on the deployment's key. Keeping both in one value means neither is
+// added up without the other.
+type spend struct {
+	micros int64
+	bills  []policy.BillLine
+}
+
+func (s *spend) add(o spend) {
+	s.micros += o.micros
+	s.bills = append(s.bills, o.bills...)
+}
+
+// answerCost is what a model charged for one answer, with its bill line if it
 // is billed. used is what the backend reported, counted the gateway's own
 // count; see policy.Model.Bill. A model billed on the count costs the count
 // too, so its budgets match the bill.
-func answerCost(m policy.Model, used, counted policy.Tokens) (int64, []policy.BillLine) {
+func answerCost(m policy.Model, used, counted policy.Tokens) spend {
 	if m.CountsTokens() {
 		used = counted
 	}
-	micros := m.Cost(used)
+	out := spend{micros: m.Cost(used)}
 	if line, ok := m.Bill(used, counted); ok && line.Any() {
-		return micros, []policy.BillLine{line}
+		out.bills = []policy.BillLine{line}
 	}
-	return micros, nil
+	return out
 }
 
 // segmentsJSON is the segments as a model reads them. HTML escaping is off: a

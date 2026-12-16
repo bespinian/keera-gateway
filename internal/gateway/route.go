@@ -74,10 +74,9 @@ type routeDecision struct {
 	// it is just the chosen model: its failure is no reason to try one nobody
 	// chose.
 	chain []string
-	// micros is charged on every outcome, so making the step fail does not
+	// spend is charged on every outcome, so making the step fail does not
 	// make it free.
-	micros int64
-	bills  []policy.BillLine
+	spend
 	// took is left out of the overhead metric, like a filter's time.
 	took time.Duration
 	// why is what went wrong on a decision that fell back.
@@ -133,7 +132,7 @@ func (s *Server) route(ctx context.Context, rt policy.Route, b *body, kind polic
 	start := time.Now()
 	chose, err := s.decide(ctx, rt, m, offered, texts, nil)
 	d.took = time.Since(start)
-	d.micros, d.bills = chose.micros, chose.bills
+	d.spend = chose.spend
 	if err != nil {
 		if ctx.Err() != nil {
 			// The client hung up, and serve will notice.
@@ -324,9 +323,8 @@ type decision struct {
 	shares []float64
 	// read is how the answer was read: ReadText or ReadProbabilities.
 	read string
-	// micros is set on every outcome: an unusable answer still used the GPU.
-	micros int64
-	bills  []policy.BillLine
+	// spend is set on every outcome: an unusable answer still used the GPU.
+	spend
 }
 
 // unreadable marks an answer that came but could not be used. Only this
@@ -365,8 +363,7 @@ func (s *Server) decide(ctx context.Context, rt policy.Route, m policy.Model,
 	if _, ok := errors.AsType[*unreadable](err); ok {
 		s.dropLogprobs(m)
 		retry, retryErr := s.decideOnce(ctx, rt, m, offered, texts, false, log)
-		retry.micros += d.micros
-		retry.bills = append(retry.bills, d.bills...)
+		retry.add(d.spend)
 		return retry, retryErr
 	}
 	if err == nil && d.confidence == 0 {
@@ -419,7 +416,7 @@ func (s *Server) decideOnce(ctx context.Context, rt policy.Route, m policy.Model
 		d, err = readDecision(ans.raw, offered, byLetter)
 	}
 	// The cost is kept whatever the answer.
-	d.micros, d.bills = ans.micros, ans.bills
+	d.spend = ans.spend
 	return d, err
 }
 

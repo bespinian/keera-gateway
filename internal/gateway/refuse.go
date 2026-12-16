@@ -50,8 +50,8 @@ func (s *Server) refuse(c *call, ref refusal) {
 // carries what the router and filters already charged to the budgets.
 func (s *Server) closeEarly(c *call, ev store.Event, note, metricAlias string) {
 	ev.Latency = time.Since(c.tr.start)
-	ev.CostMicros = c.hookMicros()
-	ev.Bills = c.hookBills()
+	hooks := c.hookSpent()
+	ev.CostMicros, ev.Bills = hooks.micros, hooks.bills
 	ev.Scopes = c.scopes
 	ev.Spans = c.tr.steps(note)
 	s.record(ev)

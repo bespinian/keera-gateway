@@ -228,13 +228,13 @@ type Asked struct {
 // ask runs one prompt of a try, which returns what it cost, and bills it. It
 // then asks the model why, when it showed no reasoning.
 func (s *Server) ask(ctx context.Context, orgID string,
-	run func(*callLog) (int64, []policy.BillLine),
+	run func(*callLog) spend,
 ) Asked {
 	log := &callLog{}
 	start := time.Now()
-	micros, bills := run(log)
-	s.billCheck(orgID, bills)
-	a := Asked{MS: time.Since(start).Milliseconds(), CostMicros: micros}
+	cost := run(log)
+	s.billCheck(orgID, cost.bills)
+	a := Asked{MS: time.Since(start).Milliseconds(), CostMicros: cost.micros}
 	var explained int64
 	a.Explanation, a.ExplainError, explained = s.explain(ctx, orgID, log)
 	a.CostMicros += explained
@@ -325,11 +325,11 @@ func (s *Server) TryFilter(ctx context.Context, f policy.Filter, prompts []strin
 			break
 		}
 		tr := FilterTrial{Prompt: prompt}
-		tr.Asked = s.ask(ctx, f.OrgID, func(log *callLog) (int64, []policy.BillLine) {
+		tr.Asked = s.ask(ctx, f.OrgID, func(log *callLog) spend {
 			out, cost, err := s.runFilter(ctx, f, m, []string{prompt}, nil, log)
 			tr.Confidence, tr.Read = cost.confidence, cost.read
 			tr.settle(out, err)
-			return cost.micros, cost.bills
+			return cost.spend
 		})
 		t.CostMicros += tr.CostMicros
 		t.Trials = append(t.Trials, tr)
@@ -405,14 +405,14 @@ func (s *Server) TryRoute(ctx context.Context, rt policy.Route, prompts []string
 			break
 		}
 		tr := RouteTrial{Prompt: prompt}
-		tr.Asked = s.ask(ctx, rt.OrgID, func(log *callLog) (int64, []policy.BillLine) {
+		tr.Asked = s.ask(ctx, rt.OrgID, func(log *callLog) spend {
 			chose, err := s.decide(ctx, rt, m, t.Destinations, routeWindow([]string{prompt}), log)
 			tr.Chosen, tr.Confidence = chose.alias, chose.confidence
 			tr.Shares, tr.Read = chose.shares, chose.read
 			if err != nil {
 				tr.Error, tr.Becomes = err.Error(), undecidedBecomes(rt)
 			}
-			return chose.micros, chose.bills
+			return chose.spend
 		})
 		t.CostMicros += tr.CostMicros
 		t.Trials = append(t.Trials, tr)

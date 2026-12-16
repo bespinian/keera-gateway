@@ -79,7 +79,7 @@ func (s *Server) routerLimit(c *call, step *policy.Step) (*policy.Step, bool) {
 		c.scopes = append(c.scopes, scopes...)
 		// The usage row charges the step the whole cost, so this does too,
 		// starting with what earlier steps spent.
-		s.budgets.Charge(scopes, c.hookMicros(), c.now)
+		s.budgets.Charge(scopes, c.hookSpent().micros, c.now)
 		// Tokens are counted at the end.
 		s.budgets.StartRequest(scopes, c.now)
 		return step.Next, true
@@ -101,8 +101,7 @@ func (s *Server) routerRoute(c *call, b *body, step *policy.Step) (*body, *polic
 	rt := c.router.Route(step)
 	// Only the last decision is recorded on its own. Earlier ones are still
 	// charged and kept on the request.
-	c.earlier.micros += c.decision.micros
-	c.earlier.bills = append(c.earlier.bills, c.decision.bills...)
+	c.earlier.add(c.decision.spend)
 	c.earlier.took += c.decision.took
 	c.route, c.decision = rt, routeDecision{}
 	if rt.Decides() || rt.Sizes() {
