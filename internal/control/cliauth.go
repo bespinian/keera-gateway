@@ -191,7 +191,7 @@ func (s *Server) alreadySignedIn(w http.ResponseWriter, r *http.Request) bool {
 	if _, ok := appFor(cli.Redirect, s.apps()); !ok {
 		return false
 	}
-	silent := r.URL.Query().Get("silent") == "1"
+	silent := httpx.Flag(r.URL.Query(), "silent")
 	p, err := s.sessionPrincipal(r)
 	if err != nil {
 		return silent && loginRequired(w, r, cli)
@@ -314,10 +314,7 @@ func (s *Server) cliPrincipal(r *http.Request, token string) (*authn.Principal, 
 	if err != nil {
 		return nil, authn.ErrUnauthenticated
 	}
-	if tu.User.ExternalID == operatorKeyExternalID && !s.signedInWithOperatorKey(tu.OperatorKey) {
-		return nil, authn.ErrUnauthenticated
-	}
-	user, ok := s.checkDirectory(r, tu.User, tu.Directory)
+	user, ok := s.stillSignedIn(r, tu.User, tu.OperatorKey, tu.Directory)
 	if !ok {
 		return nil, authn.ErrUnauthenticated
 	}

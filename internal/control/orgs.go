@@ -49,7 +49,7 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 func (s *Server) listOrgs(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	// Stats are asked for, because the CLI lists organisations only to find
 	// one.
-	withStats := r.URL.Query().Get("stats") == "1"
+	withStats := httpx.Flag(r.URL.Query(), "stats")
 	if withStats && !p.Unrestricted() {
 		forbid(w, "only an operator can see the stats of organisations")
 		return

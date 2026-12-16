@@ -61,21 +61,12 @@ func (s *Server) limitUse(rtr policy.Router, now time.Time) []RouterLimit {
 	for step := range rtr.Steps() {
 		switch {
 		case step.Kind == policy.StepBudget:
-			sc := rtr.Scopes(step)[0]
-			out = append(out, RouterLimit{Step: step.ID, Budget: &AccessBudget{
-				BudgetMicros: sc.BudgetMicros, Period: sc.Period,
-				SpendMicros: s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now),
-				ResetsAt:    sc.Period.Next(now),
-			}})
+			budget := s.budgetUse(rtr.Scopes(step)[0], now)
+			out = append(out, RouterLimit{Step: step.ID, Budget: &budget})
 		case step.Kind == policy.StepRateLimit && !step.RateLimit().PerMinute():
 			rate := &AccessRate{Period: step.RateLimit().Per()}
 			for _, sc := range rtr.Scopes(step) {
-				used := s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now)
-				if sc.Meter == policy.MeterRequests {
-					rate.Requests, rate.RequestsUsed = sc.Quota, used
-				} else {
-					rate.Tokens, rate.TokensUsed = sc.Quota, used
-				}
+				s.quotaUse(rate, sc, now)
 			}
 			out = append(out, RouterLimit{Step: step.ID, Rate: rate})
 		}

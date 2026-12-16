@@ -409,6 +409,18 @@ func (s *Server) sealOperatorKey(user store.User) []byte {
 	return s.opts.Secrets.Seal(operatorKeySeal, s.operatorKey.hex())
 }
 
+// stillSignedIn is the person a session or a command-line token is for, or
+// false once they may no longer use it: the operator key changed since an
+// operator-key sign-in, or the directory no longer lists them.
+func (s *Server) stillSignedIn(r *http.Request, user store.User, operatorKey []byte,
+	d store.Directory,
+) (store.User, bool) {
+	if user.ExternalID == operatorKeyExternalID && !s.signedInWithOperatorKey(operatorKey) {
+		return store.User{}, false
+	}
+	return s.checkDirectory(r, user, d)
+}
+
 // signedInWithOperatorKey reports whether a sign-in of the operator key's
 // stand-in was made with the current key. No directory checks the stand-in,
 // so without this, changing a leaked key would leave its sign-ins working.
@@ -583,10 +595,7 @@ func (s *Server) sessionPrincipal(r *http.Request) (*authn.Principal, error) {
 	if err != nil {
 		return nil, authn.ErrUnauthenticated
 	}
-	if su.User.ExternalID == operatorKeyExternalID && !s.signedInWithOperatorKey(su.Session.OperatorKey) {
-		return nil, authn.ErrUnauthenticated
-	}
-	user, ok := s.checkDirectory(r, su.User, su.Directory)
+	user, ok := s.stillSignedIn(r, su.User, su.Session.OperatorKey, su.Directory)
 	if !ok {
 		return nil, authn.ErrUnauthenticated
 	}

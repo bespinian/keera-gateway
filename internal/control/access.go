@@ -233,17 +233,32 @@ func (s *Server) scopeStates(res *policy.Resolved, orgName string,
 		}
 		st := &out[len(out)-1]
 		if sc.BudgetMicros > 0 {
-			// The gateway's own spend figure, not a fresh query: the budget is
-			// enforced against it.
-			st.Budgets = append(st.Budgets, AccessBudget{
-				BudgetMicros: sc.BudgetMicros, Period: sc.Period,
-				SpendMicros: s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now),
-				ResetsAt:    sc.Period.Next(now),
-				Throttle:    sc.Throttle(),
-			})
+			st.Budgets = append(st.Budgets, s.budgetUse(sc, now))
 		}
 	}
 	return out
+}
+
+// budgetUse is a scope's budget and what it has spent. The spend is the
+// gateway's own figure, not a fresh query: the budget is enforced against it.
+func (s *Server) budgetUse(sc policy.Scope, now time.Time) AccessBudget {
+	return AccessBudget{
+		BudgetMicros: sc.BudgetMicros, Period: sc.Period,
+		SpendMicros: s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now),
+		ResetsAt:    sc.Period.Next(now),
+		Throttle:    sc.Throttle(),
+	}
+}
+
+// quotaUse fills in the count a quota scope limits, and how much of it the
+// gateway has counted.
+func (s *Server) quotaUse(rate *AccessRate, sc policy.Scope, now time.Time) {
+	used := s.reg.Budgets().Spent(sc.Type, sc.ID, sc.Period, now)
+	if sc.Meter == policy.MeterRequests {
+		rate.Requests, rate.RequestsUsed = sc.Quota, used
+	} else {
+		rate.Tokens, rate.TokensUsed = sc.Quota, used
+	}
 }
 
 // levelState is one level with its rate limits, before its budgets.
@@ -279,12 +294,7 @@ func (s *Server) levelState(res *policy.Resolved, sc policy.Scope, orgName strin
 			st.Rates = append(st.Rates, AccessRate{Period: q.Period})
 			i = len(st.Rates) - 1
 		}
-		used := s.reg.Budgets().Spent(q.Type, q.ID, q.Period, now)
-		if q.Meter == policy.MeterRequests {
-			st.Rates[i].Requests, st.Rates[i].RequestsUsed = q.Quota, used
-		} else {
-			st.Rates[i].Tokens, st.Rates[i].TokensUsed = q.Quota, used
-		}
+		s.quotaUse(&st.Rates[i], q, now)
 	}
 	return st
 }

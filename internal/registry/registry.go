@@ -37,7 +37,8 @@ type Options struct {
 	NegativeTTL time.Duration
 	// SpendRefresh is how often cached spend is reconciled with the database.
 	SpendRefresh time.Duration
-	// Secrets opens the credentials of models and MCP servers. Required.
+	// Secrets opens the credentials of models, MCP servers and filters.
+	// Required.
 	Secrets *secret.Box
 	// Platform is the deployment's own provider keys. A model they cover is
 	// sent with that key to the provider's endpoint, at list prices.
