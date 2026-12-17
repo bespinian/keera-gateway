@@ -1305,7 +1305,7 @@ paths:
       summary: Create an organisation
       description: |
         Only an operator may. The new organisation starts with the models of
-        the template file, and a project called `default`.
+        the template file, and a project called `Default`.
       requestBody:
         required: true
         content:

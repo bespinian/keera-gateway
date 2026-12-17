@@ -192,7 +192,7 @@ var commands = []command{
 		prose: "A project groups keys, usually those of one product or one group of people, so " +
 			"that budgets and reports line up with how the organisation works. The guardrails " +
 			"on a project apply to every key in it. Every key is in a project. An " +
-			"organisation starts with one, called 'default', which is a project like any " +
+			"organisation starts with one, called 'Default', which is a project like any " +
 			"other. A key created without --project goes in the organisation's oldest " +
 			"project. An organisation with no projects cannot have keys.",
 		subs: []subcommand{

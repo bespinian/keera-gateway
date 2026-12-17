@@ -39,7 +39,7 @@ type Project struct {
 }
 
 // defaultProjectName names a new organisation's first project.
-const defaultProjectName = "default"
+const defaultProjectName = "Default"
 
 // User is a person, identified either by Keera Gateway or by the customer's IdP.
 type User struct {
