@@ -33,35 +33,35 @@ type weighted struct {
 
 var team = []member{
 	{
-		name: "Anna Meier", project: "payments", client: "claude-code", admin: true, sessions: 5,
+		name: "Anna Meier", project: paymentsProject, client: "claude-code", admin: true, sessions: 5,
 		uses: []weighted{{"auto", 8}, {"claude-opus-5-5", 2}},
 	},
 	{
-		name: "Luca Rossi", project: "payments", client: "claude-code", sessions: 6,
+		name: "Luca Rossi", project: paymentsProject, client: "claude-code", sessions: 6,
 		uses: []weighted{{"auto", 1}},
 	},
 	{
-		name: "Noah Keller", project: "payments", client: "codex", sessions: 4,
+		name: "Noah Keller", project: paymentsProject, client: "codex", sessions: 4,
 		uses: []weighted{{"auto", 7}, {"keera-speed", 3}},
 	},
 	{
-		name: "Sophie Müller", project: "customer-portal", client: "claude-code", sessions: 5,
+		name: "Sophie Müller", project: portalProject, client: "claude-code", sessions: 5,
 		uses: []weighted{{"qwen3-coder-next", 7}, {"swiss-first", 2}, {"keera-speed", 1}},
 	},
 	{
-		name: "Jonas Weber", project: "customer-portal", client: "opencode", sessions: 4,
+		name: "Jonas Weber", project: portalProject, client: "opencode", sessions: 4,
 		uses: []weighted{{"qwen3-coder-next", 5}, {"mistral-small-4", 5}},
 	},
 	{
-		name: "Mia Schneider", project: "customer-portal", client: "pi", sessions: 3,
+		name: "Mia Schneider", project: portalProject, client: "pi", sessions: 3,
 		uses: []weighted{{"swiss-first", 6}, {"keera-speed", 4}},
 	},
 	{
-		name: "Lea Brunner", project: "support-assistant", client: "claude-code", sessions: 3,
+		name: "Lea Brunner", project: supportProject, client: "claude-code", sessions: 3,
 		uses: []weighted{{"qwen3-coder-next", 1}},
 	},
 	{
-		name: "Nina Frei", project: "data-science", client: "codex", sessions: 3,
+		name: "Nina Frei", project: dataProject, client: "codex", sessions: 3,
 		uses: []weighted{{"mistral-small-4", 6}, {"qwen3-coder-next", 4}},
 	},
 }
@@ -80,9 +80,9 @@ func (m member) keyName() string {
 
 // services are the applications with keys of their own.
 var services = []struct{ name, project, client string }{
-	{supportBotKey, "support-assistant", "python"},
-	{ciKey, "payments", "curl"},
-	{notebooksKey, "data-science", "python"},
+	{supportBotKey, supportProject, "python"},
+	{ciKey, paymentsProject, "curl"},
+	{notebooksKey, dataProject, "python"},
 }
 
 const (
@@ -183,8 +183,8 @@ type filter struct {
 var (
 	orgFilter      = filter{"redact-secrets", policy.FilterModePattern, false, "your organisation"}
 	projectFilters = map[string][]filter{
-		"payments":          {{"no-client-data", policy.FilterModeGate, false, "your project"}},
-		"support-assistant": {{"redact-names", policy.FilterModeRewrite, true, "your project"}},
+		paymentsProject: {{"no-client-data", policy.FilterModeGate, false, "your project"}},
+		supportProject:  {{"redact-names", policy.FilterModeRewrite, true, "your project"}},
 	}
 )
 
@@ -424,9 +424,9 @@ func (t *traffic) chat(a actor, c call) store.Event {
 
 	r.e.Alias = c.target
 	switch {
-	case c.target == "claude-opus-5-5" && a.project == "customer-portal":
+	case c.target == "claude-opus-5-5" && a.project == portalProject:
 		return t.add(r.done(404, "the model 'claude-opus-5-5' does not exist or this key may not use it"))
-	case a.project == "customer-portal" && t.chance(0.004):
+	case a.project == portalProject && t.chance(0.004):
 		return t.add(r.done(429, "your project is over its rate limit of 400000 tokens per minute"))
 	}
 

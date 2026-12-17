@@ -291,11 +291,18 @@ func (d *demo) mcpServers(ctx context.Context) error {
 	return nil
 }
 
+const (
+	paymentsProject = "Payments"
+	portalProject   = "Customer portal"
+	supportProject  = "Support assistant"
+	dataProject     = "Data science"
+)
+
 var projects = []struct{ name, description string }{
-	{"payments", "The payments platform"},
-	{"customer-portal", "E-banking on the web and in the app"},
-	{"support-assistant", "The chat assistant on the support pages"},
-	{"data-science", "Risk models and reporting"},
+	{paymentsProject, "The payments platform"},
+	{portalProject, "E-banking on the web and in the app"},
+	{supportProject, "The chat assistant on the support pages"},
+	{dataProject, "Risk models and reporting"},
 }
 
 func (d *demo) makeProjects(ctx context.Context) error {
@@ -416,20 +423,20 @@ func (d *demo) guardrails(ctx context.Context) error {
 	for _, args := range [][]string{
 		{"org", "--filters", "redact-secrets", "--budget", "600", "--period", "month"},
 		{
-			"project", "payments", "--models", "auto,keera-speed,claude-opus-5-5",
+			"project", paymentsProject, "--models", "auto,keera-speed,claude-opus-5-5",
 			"--filters", "no-client-data", "--requests", "600", "--budget", "300",
 		},
 		{
-			"project", "customer-portal", "--locations", "ch,eu,onprem", "--tokens", "400000",
+			"project", portalProject, "--locations", "ch,eu,onprem", "--tokens", "400000",
 			"--budget", "120",
 		},
 		{
-			"project", "support-assistant", "--locations", "ch,onprem", "--filters", "redact-names",
+			"project", supportProject, "--locations", "ch,onprem", "--filters", "redact-names",
 			"--budget", "80", "--system-prompt",
 			"Answer in the language of the question. Never promise a refund; offer to open a ticket.",
 		},
 		{
-			"project", "data-science", "--models", "mistral-small-4,qwen3-coder-next,bge-m3,keera-speed",
+			"project", dataProject, "--models", "mistral-small-4,qwen3-coder-next,bge-m3,keera-speed",
 			"--budget", "50",
 		},
 	} {
