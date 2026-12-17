@@ -72,7 +72,6 @@ export async function projectsView(ctx) {
               "This project's traffic, cost and requests",
             ),
             rowNote(t.description),
-            h("span", { class: "faint mono tiny" }, t.id),
           ),
       },
       { label: "Models", cell: (t) => modelsCell(t.limits) },
