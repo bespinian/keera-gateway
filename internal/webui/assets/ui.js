@@ -410,6 +410,11 @@ export const icons = {
   header:
     "M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z" +
     "M8 8h.01",
+  // A fork: one stream becomes a wide one and a thin one.
+  weighted:
+    "M3 12h6M9 12c4 0 5-6 12-6M9 12c4 0 5 6 12 6M18 3l3 3-3 3M18 15l3 3-3 3",
+  // Two sheets, one behind the other: a copy goes on beside the request.
+  mirror: "M8 8h12v12H8zM4 16V4h12",
   collapse: "M11 17l-5-5 5-5M18 17l-5-5 5-5",
   expand: "M13 17l5-5-5-5M6 17l5-5-5-5",
   back: "M19 12H5M12 19l-7-7 7-7",

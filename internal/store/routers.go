@@ -91,14 +91,24 @@ type RouterDestination struct {
 	Cell
 }
 
+// notMirrored leaves out the copies mirror steps sent: the client sent
+// none of them.
+const notMirrored = `router_outcome IS DISTINCT FROM '` + string(RouterMirrored) + `'`
+
+// isMirror is the opposite: a copy a mirror step sent.
+const isMirror = `router_outcome IS NOT DISTINCT FROM '` + string(RouterMirrored) + `'`
+
 // RouterReport is one router's own screen: its traffic, which models answered,
 // and how often its route steps could not decide.
 type RouterReport struct {
 	Router string `json:"router"`
-	// Total is every request that named the router.
+	// Total is every request that named the router. Copies are not counted.
 	Total Cell `json:"total"`
 	// Destinations is one row per model, most-used first.
 	Destinations []RouterDestination `json:"destinations"`
+	// Mirrors is one row per model a mirror step copied requests to. Nobody
+	// saw their answers, so they are not in Total.
+	Mirrors []RouterDestination `json:"mirrors"`
 	// Chose, FellBack and Errored split the requests a route step placed by
 	// outcome.
 	Chose    int64 `json:"chose"`
@@ -116,7 +126,7 @@ func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, 
 	RouterReport, error,
 ) {
 	rep := RouterReport{
-		Router: alias, Destinations: []RouterDestination{},
+		Router: alias, Destinations: []RouterDestination{}, Mirrors: []RouterDestination{},
 		Bucket: chartBucket(from, to),
 	}
 	err := s.pool.QueryRow(ctx, `SELECT `+cellColumns+`,
@@ -128,7 +138,7 @@ func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, 
 		       COALESCE(round(percentile_cont(0.95) WITHIN GROUP (ORDER BY router_ms)
 		                      FILTER (WHERE router_ms > 0)), 0)::bigint
 		FROM usage_events
-		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND router = $4`,
+		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND router = $4 AND `+notMirrored,
 		from, to, orgID, alias,
 	).Scan(append(cellTargets(&rep.Total),
 		&rep.Chose, &rep.FellBack, &rep.Errored,
@@ -136,23 +146,34 @@ func (s *Store) RouterReportFor(ctx context.Context, orgID, alias string, from, 
 	if err != nil {
 		return rep, err
 	}
-	rep.Destinations, err = queryAll(ctx, s.pool, func(r row) (RouterDestination, error) {
-		var d RouterDestination
-		err := r.Scan(append([]any{&d.Alias}, cellTargets(&d.Cell)...)...)
-		return d, err
-	}, `SELECT alias, `+cellColumns+`
+	type placed struct {
+		RouterDestination
+		mirror bool
+	}
+	rows, err := queryAll(ctx, s.pool, func(r row) (placed, error) {
+		var p placed
+		err := r.Scan(append([]any{&p.Alias, &p.mirror}, cellTargets(&p.Cell)...)...)
+		return p, err
+	}, `SELECT alias, `+isMirror+`, `+cellColumns+`
 		FROM usage_events
 		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND router = $4
 		  AND alias <> ''
 		  AND router_outcome IS DISTINCT FROM '`+string(RouterError)+`'
-		GROUP BY 1
-		ORDER BY 2 DESC`,
+		GROUP BY 1, 2
+		ORDER BY 3 DESC`,
 		from, to, orgID, alias)
 	if err != nil {
 		return rep, err
 	}
+	for _, p := range rows {
+		if p.mirror {
+			rep.Mirrors = append(rep.Mirrors, p.RouterDestination)
+		} else {
+			rep.Destinations = append(rep.Destinations, p.RouterDestination)
+		}
+	}
 	rep.Series, err = s.chart(ctx, rawSource, from, to, rep.Bucket,
-		"e.org_id = $4 AND e.router = $5", orgID, alias)
+		"e.org_id = $4 AND e.router = $5 AND e."+notMirrored, orgID, alias)
 	return rep, err
 }
 
@@ -176,7 +197,7 @@ func (s *Store) RouterStats(ctx context.Context, orgID string, from, to time.Tim
 		       `+countOf("router_outcome", RouterFellBack)+`,
 		       `+countOf("router_outcome", RouterError)+`
 		FROM usage_events
-		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND router IS NOT NULL
+		WHERE ts >= $1 AND ts < $2 AND org_id = $3 AND router IS NOT NULL AND `+notMirrored+`
 		GROUP BY router`, from, to, orgID)
 }
 
@@ -222,4 +243,7 @@ const (
 	// fallback, so the request was refused. On a fallback step every
 	// destination failed.
 	RouterError RouterOutcome = "error"
+	// RouterMirrored is a copy a mirror step sent in the background. The
+	// client never saw its answer, so reports keep it apart.
+	RouterMirrored RouterOutcome = "mirror"
 )

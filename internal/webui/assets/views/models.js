@@ -1140,6 +1140,13 @@ function editModel(ctx, existing, providers, pick) {
     value: m.max_context_tokens || "",
     placeholder: "0",
   });
+  const maxInFlight = h("input", {
+    class: "input",
+    type: "number",
+    min: "0",
+    value: m.max_in_flight || "",
+    placeholder: "No cap",
+  });
   const displayName = h("input", {
     class: "input",
     value: m.display_name || "",
@@ -1311,6 +1318,12 @@ function editModel(ctx, existing, providers, pick) {
         "Advertised to clients. A request that cannot fit is refused.",
         marks.maxContext,
       ),
+    ),
+    field(
+      "Requests at once",
+      maxInFlight,
+      "The most it works on at once, per gateway replica. One more goes to " +
+        "a router's next destination, or is refused with a 503 to retry.",
     ),
   );
   // A self-hosted model has nothing to fill its display name in, so it sits
@@ -1619,6 +1632,7 @@ function editModel(ctx, existing, providers, pick) {
         // Lets the next edit tell provider values from the administrator's.
         provider: state.hosted && state.preset ? state.preset.p.name : "",
         max_context_tokens: parseInt(maxContext.value, 10) || 0,
+        max_in_flight: Math.max(parseInt(maxInFlight.value, 10) || 0, 0),
         display_name: displayName.value.trim(),
         description: description.value.trim(),
         release_date: releaseDate.value,

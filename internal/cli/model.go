@@ -35,6 +35,7 @@ type modelFlags struct {
 	capable        bool
 	capabilityList stringList
 	maxContext     int
+	maxInFlight    int
 	releaseDate    string
 	location       string
 	priceIn        float64
@@ -69,6 +70,9 @@ func registerModelFlags(fs *flag.FlagSet) *modelFlags {
 		"what the model is for, in a sentence; clients see it and routers decide on it "+
 			"(a --provider model starts with that provider's own)")
 	fs.IntVar(&f.maxContext, "max-context-tokens", -1, "context window: advertised to clients, and a request that cannot fit is refused")
+	fs.IntVar(&f.maxInFlight, "max-in-flight", -1,
+		"the most requests the model works on at once, per gateway replica; one over it "+
+			"goes to a route step's next destination or is refused (0: no cap)")
 	fs.StringVar(&f.releaseDate, "release-date", "",
 		"the day the model came out, as YYYY-MM-DD (a --provider model starts with that provider's own)")
 	fs.Var(&f.capabilityList, "capabilities",
@@ -157,6 +161,9 @@ func applyModelFlags(m catalog.Model, f *modelFlags) catalog.Model {
 	if f.maxContext >= 0 {
 		n := f.maxContext
 		m.MaxContext = &n
+	}
+	if f.maxInFlight >= 0 {
+		m.MaxInFlight = f.maxInFlight
 	}
 	if f.releaseDate != "" {
 		m.ReleaseDate = f.releaseDate
@@ -257,6 +264,7 @@ func declared(m policy.Model) catalog.Model {
 		// Never nil, so the provider's do not come back over a cleared list.
 		Capabilities: append([]policy.Capability{}, m.Capabilities...),
 		MaxContext:   &maxContext,
+		MaxInFlight:  m.MaxInFlight,
 		ReleaseDate:  m.ReleaseDate,
 		Location:     m.Location,
 		Subscription: m.Subscription,
@@ -686,6 +694,9 @@ func printModel(w *table, m policy.Model) {
 		show(w, "max context", m.MaxContext)
 	} else {
 		show(w, "max context", "(not advertised)")
+	}
+	if m.MaxInFlight > 0 {
+		show(w, "max in flight", fmt.Sprintf("%d per replica", m.MaxInFlight))
 	}
 	show(w, "in/mtok", policy.FormatPrice(m.InputMicrosPerMTok))
 	show(w, "out/mtok", policy.FormatPrice(m.OutputMicrosPerMTok))

@@ -34,13 +34,9 @@ func (s *Server) filterOutside(res *policy.Resolved, filters []string) string {
 				"key's guardrails allow only " + strings.Join(res.AllowedLocations, ", ") +
 				". An administrator can set where the endpoint runs, or use another filter"
 		}
-		m, ok := s.src.Model(res.Key.OrgID, f.Model)
-		if ok && res.AllowsLocation(m.Location) {
+		where, outside := s.modelWhere(res, f.Model)
+		if !outside {
 			continue
-		}
-		where := "an unknown location"
-		if ok && m.Location != "" {
-			where = "'" + m.Location + "'"
 		}
 		return "the filter '" + alias + "' runs on the model '" + f.Model + "', in " + where +
 			", but this key's guardrails allow only models in " +
@@ -48,6 +44,19 @@ func (s *Server) filterOutside(res *policy.Resolved, filters []string) string {
 			"filter at a model inside them"
 	}
 	return ""
+}
+
+// modelWhere says where the model alias runs, for a refusal, and whether
+// that is outside the locations the key's guardrails allow.
+func (s *Server) modelWhere(res *policy.Resolved, alias string) (string, bool) {
+	m, ok := s.src.Model(res.Key.OrgID, alias)
+	if ok && res.AllowsLocation(m.Location) {
+		return "", false
+	}
+	if !ok || m.Location == "" {
+		return "an unknown location", true
+	}
+	return "'" + m.Location + "'", true
 }
 
 // locationRefusal refuses a request whose filters would leave the allowed

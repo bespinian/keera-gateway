@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"slices"
 	"strconv"
@@ -362,6 +363,16 @@ func (b *body) ceiling(key string) (float64, bool) {
 		return 0, false
 	}
 	return f, true
+}
+
+// clone copies the body's top level, so a change to one copy leaves the other
+// alone. A field's bytes are shared: they are replaced, never written into.
+// A nil body clones to nil.
+func (b *body) clone() *body {
+	if b == nil {
+		return nil
+	}
+	return &body{fields: maps.Clone(b.fields), order: slices.Clone(b.order)}
 }
 
 func (b *body) set(key string, raw json.RawMessage) {

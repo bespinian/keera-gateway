@@ -287,12 +287,48 @@ func TestRouteStepProblems(t *testing.T) {
 			change(s)
 		})
 	}
+	weighted := func(change func(*Step)) *Step {
+		return route(func(s *Step) {
+			s.Mode, s.Model, s.Prompt, s.Fallback = RouteModeWeighted, "", "", ""
+			s.Weights = map[string]int{"local": 95, "hosted": 5}
+			change(s)
+		})
+	}
 	tests := []struct {
 		name  string
 		start *Step
 		want  string
 	}{
 		{"an unknown mode", route(func(s *Step) { s.Mode = "random" }), "the mode 'random'"},
+		{
+			"weights on a step that is not weighted",
+			route(func(s *Step) { s.Weights = map[string]int{"local": 1} }),
+			"only a step with the mode 'weighted' has",
+		},
+		{
+			"a weighted step missing a weight",
+			weighted(func(s *Step) { delete(s.Weights, "hosted") }), "no weight for 'hosted'",
+		},
+		{
+			"a weight for a model it does not send to",
+			weighted(func(s *Step) { s.Weights["picker"] = 1 }), "not one of its destinations",
+		},
+		{
+			"a negative weight", weighted(func(s *Step) { s.Weights["hosted"] = -1 }),
+			"use 0 to 1000",
+		},
+		{
+			"a weighted step that sends nowhere",
+			weighted(func(s *Step) { s.Weights = map[string]int{"local": 0, "hosted": 0} }),
+			"no request anywhere",
+		},
+		{
+			"an unknown stick", weighted(func(s *Step) { s.Stick = "user" }), "sticks by 'user'",
+		},
+		{
+			"a fallback on a weighted step", weighted(func(s *Step) { s.Fallback = "local" }),
+			"already tries its destinations in turn",
+		},
 		{
 			"no destinations", route(func(s *Step) { s.Destinations, s.Fallback = nil, "" }),
 			"needs 'destinations'",
@@ -425,6 +461,9 @@ func TestRouteStepProblems(t *testing.T) {
 			if mode == RouteModeHeader {
 				s.Header, s.Values = "X-Keera-Route", map[string]string{"any": "local"}
 			}
+			if mode == RouteModeWeighted {
+				s.Weights = map[string]int{"local": 1}
+			}
 			p := Router{OrgID: "org_1", Alias: "p", Start: s}
 			if got := p.Problem(routerRefs()); got != "" {
 				t.Errorf("%s: Problem() = %q", mode, got)
@@ -434,6 +473,12 @@ func TestRouteStepProblems(t *testing.T) {
 	t.Run("a header step with a fallback", func(t *testing.T) {
 		// The fallback takes a request without the header.
 		p := Router{OrgID: "org_1", Alias: "p", Start: byHeader(func(*Step) {})}
+		if got := p.Problem(routerRefs()); got != "" {
+			t.Errorf("Problem() = %q", got)
+		}
+	})
+	t.Run("a weighted canary, stuck by key", func(t *testing.T) {
+		p := Router{OrgID: "org_1", Alias: "p", Start: weighted(func(s *Step) { s.Stick = StickKey })}
 		if got := p.Problem(routerRefs()); got != "" {
 			t.Errorf("Problem() = %q", got)
 		}
@@ -575,5 +620,61 @@ func TestRouterUses(t *testing.T) {
 		if got := p.Uses(tt.kind, tt.alias); got != tt.want {
 			t.Errorf("Uses(%s, %s) = %v, want %v", tt.kind, tt.alias, got, tt.want)
 		}
+	}
+}
+
+func TestMirrorStep(t *testing.T) {
+	mirror := func(change func(*Step)) Router {
+		s := &Step{
+			ID: "try", Kind: StepMirror, Ref: "hosted", Share: 10,
+			Next: &Step{ID: "out", Kind: StepModel, Ref: "local"},
+		}
+		change(s)
+		return Router{OrgID: "org_1", Alias: "p", Start: s}
+	}
+	if got := mirror(func(*Step) {}).Problem(routerRefs()); got != "" {
+		t.Fatalf("Problem() = %q", got)
+	}
+	for _, tt := range []struct {
+		name   string
+		change func(*Step)
+		want   string
+	}{
+		{"no share", func(s *Step) { s.Share = 0 }, "use 1 to 100"},
+		{"too much", func(s *Step) { s.Share = 101 }, "use 1 to 100"},
+		{"no model", func(s *Step) { s.Ref = "" }, "names nothing"},
+		{"a model of another kind", func(s *Step) { s.Ref = "embed" }, "is a embedding model"},
+		{"a subscription", func(s *Step) { s.Ref = "plan" }, "subscription"},
+		{"nothing after it", func(s *Step) { s.Next = nil }, "has no 'next' step"},
+		{
+			"too many on one path", func(s *Step) {
+				s.Next = &Step{ID: "b", Kind: StepMirror, Ref: "hosted", Share: 1, Next: &Step{
+					ID: "c", Kind: StepMirror, Ref: "picker", Share: 1, Next: s.Next,
+				}}
+			}, "may pass 3 mirror steps",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := mirror(tt.change).Problem(routerRefs()); !strings.Contains(got, tt.want) {
+				t.Errorf("Problem() = %q, want it to say %q", got, tt.want)
+			}
+		})
+	}
+	share := &Step{ID: "out", Kind: StepModel, Ref: "local", Share: 5}
+	if got := (Router{OrgID: "org_1", Alias: "p", Start: share}).Problem(routerRefs()); !strings.Contains(got, "only a mirror step has") {
+		t.Errorf("a share on a model step: Problem() = %q", got)
+	}
+
+	// Its model reads the requests, so allowing the router allows it, but it
+	// answers none, so it says nothing of what the router can do.
+	p := mirror(func(*Step) {})
+	if got := p.Reaches(); !slices.Equal(got, []string{"local", "hosted"}) {
+		t.Errorf("Reaches() = %v", got)
+	}
+	if got := p.Answerers(); !slices.Equal(got, []string{"local"}) {
+		t.Errorf("Answerers() = %v", got)
+	}
+	if !p.Uses(StepModel, "hosted") {
+		t.Error("Uses(model, hosted) = false; deleting the model would break the router")
 	}
 }

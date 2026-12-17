@@ -224,6 +224,15 @@ func tidySteps(rtr policy.Router) {
 			s.Period = s.RateLimit().Per()
 		case s.Kind == policy.StepRoute && s.Mode == "":
 			s.Mode = policy.RouteModeInstruction
+		case s.Kind == policy.StepRoute && s.Mode == policy.RouteModeWeighted && s.Stick == "":
+			s.Stick = policy.StickSession
+		}
+		if s.Weights != nil {
+			weights := make(map[string]int, len(s.Weights))
+			for dest, w := range s.Weights {
+				weights[strings.TrimSpace(dest)] = w
+			}
+			s.Weights = weights
 		}
 		for i, d := range s.Destinations {
 			s.Destinations[i] = strings.TrimSpace(d)

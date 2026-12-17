@@ -32,6 +32,17 @@ func TestSessionAndFailureRowsNameWhatKeeraSessionTakes(t *testing.T) {
 	if !strings.Contains(buf.String(), "815") {
 		t.Errorf("keera failures should print the request id:\n%s", buf.String())
 	}
+
+	// A copy's failure reached no client, so the words say it was a copy.
+	buf.Reset()
+	w = newTable(&buf)
+	printFailures(w, failuresResponse{Data: []store.Request{
+		{ID: 816, Alias: "keera-trial", Status: 502, Mirror: true},
+	}}, store.OutcomeFailed, time.Hour)
+	_ = w.Flush()
+	if !strings.Contains(buf.String(), "keera-trial (mirror)") {
+		t.Errorf("keera failures should mark a mirror's copy:\n%s", buf.String())
+	}
 }
 
 // --user takes an email, as `keera key create --user` does.

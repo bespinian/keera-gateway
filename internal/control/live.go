@@ -137,6 +137,9 @@ func (s *Server) requestStream(w http.ResponseWriter, r *http.Request, p *authn.
 		return
 	}
 	q := r.URL.Query()
+	if rq.Origin, ok = parseOrigin(w, q); !ok {
+		return
+	}
 	rq.Limit = streamRows
 	rq.After, _ = strconv.ParseInt(q.Get("after"), 10, 64)
 	ctx := r.Context()
@@ -344,6 +347,7 @@ func (s *Server) countOutcomes(ctx context.Context, rq store.RequestQuery, settl
 	q := store.RequestQuery{
 		OrgID: rq.OrgID, ReportScope: rq.ReportScope, Holder: rq.Holder,
 		Status: rq.Status, StatusClass: rq.StatusClass, RequestID: rq.RequestID,
+		Origin: rq.Origin,
 	}
 	now := time.Now()
 	switch {

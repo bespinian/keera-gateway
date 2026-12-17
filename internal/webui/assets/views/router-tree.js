@@ -5,6 +5,8 @@
 // the control plane checks again on save.
 
 const MAX_STEPS = 64;
+/** MAX_WEIGHT is a weighted step's largest weight, as policy.MaxWeight. */
+export const MAX_WEIGHT = 1000;
 
 export const KINDS = {
   filter: "Filter",
@@ -12,6 +14,7 @@ export const KINDS = {
   rate_limit: "Rate limit",
   budget: "Budget",
   system_prompt: "System prompt",
+  mirror: "Mirror",
   model: "Model",
 };
 
@@ -22,7 +25,7 @@ export function limits(kind) {
 
 /** passes reports whether a step hands the request on to one next step. */
 export function passes(kind) {
-  return kind === "filter" || kind === "system_prompt" || limits(kind);
+  return kind !== "route" && kind !== "model";
 }
 
 /** steps lists every step in the order the gateway walks them. */
@@ -84,15 +87,15 @@ export function summary(start) {
   return out.join(" → ");
 }
 
-/** reaches lists every model the router may send to. Allowing the router
- *  allows all of them. */
+/** reaches lists every model the router may send to, mirrors included.
+ *  Allowing the router allows all of them. */
 export function reaches(router) {
   const out = [];
   const add = (alias) => {
     if (alias && !out.includes(alias)) out.push(alias);
   };
   for (const s of steps(router.start)) {
-    if (s.kind === "model") add(s.ref);
+    if (s.kind === "model" || s.kind === "mirror") add(s.ref);
     if (s.kind === "route") {
       for (const d of s.destinations || []) {
         if (!(s.branches || {})[d]) add(d);
@@ -166,6 +169,12 @@ function stepProblem(s, refs) {
       return s.budget_micros > 0 ? "" : "Set an amount.";
     case "system_prompt":
       return (s.prompt || "").trim() ? "" : "Write the prompt.";
+    case "mirror":
+      if (!s.ref) return "Choose a model to copy requests to.";
+      if (!(s.share >= 1 && s.share <= 100)) {
+        return "Copy between 1% and 100% of requests.";
+      }
+      return answererProblem(s.ref, refs);
   }
   return "";
 }
@@ -214,6 +223,7 @@ export function clean(s) {
     out.period = s.period || "minute";
   }
   if (s.kind === "system_prompt") out.prompt = (s.prompt || "").trim();
+  if (s.kind === "mirror") out.share = s.share;
   if (s.kind === "budget") {
     out.budget_micros = s.budget_micros;
     out.period = s.period || "month";
@@ -235,6 +245,10 @@ export function clean(s) {
       out.header = (s.header || "").trim();
       out.values = { ...(s.values || {}) };
       if (s.fallback) out.fallback = s.fallback;
+    }
+    if (out.mode === "weighted") {
+      out.weights = { ...(s.weights || {}) };
+      out.stick = s.stick;
     }
     const branches = {};
     for (const [dest, b] of Object.entries(s.branches || {})) {
@@ -277,6 +291,15 @@ function routeProblem(s, refs) {
     const open = dests.filter((d) => !((s.ceilings || {})[d] > 0));
     if (open.length !== 1) {
       return "Leave the ceiling off exactly one destination.";
+    }
+  }
+  if (mode === "weighted") {
+    const weights = s.weights || {};
+    if (dests.some((d) => !(weights[d] >= 0 && weights[d] <= MAX_WEIGHT))) {
+      return `Give every destination a weight from 0 to ${MAX_WEIGHT}.`;
+    }
+    if (!dests.some((d) => weights[d] > 0)) {
+      return "Give at least one destination a weight above 0.";
     }
   }
   if (mode === "header") {

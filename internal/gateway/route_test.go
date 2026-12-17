@@ -99,7 +99,7 @@ func routerOf(rt policy.Route) policy.Router {
 	return policy.Router{OrgID: rt.OrgID, Alias: rt.Router, Start: &policy.Step{
 		ID: step, Kind: policy.StepRoute, Mode: rt.Mode, Model: rt.Model, Prompt: rt.Prompt,
 		Destinations: rt.Destinations, Ceilings: rt.Ceilings, Fallback: rt.Fallback,
-		Header: rt.Header, Values: rt.Values,
+		Header: rt.Header, Values: rt.Values, Weights: rt.Weights, Stick: rt.Stick,
 	}}
 }
 
@@ -732,11 +732,101 @@ func TestFallbackStepDoesNotRepeatARefusedRequest(t *testing.T) {
 	<-h.upstreamBodies
 	if n := len(h.upstreamBodies); n != 0 {
 		t.Errorf("the request was sent to %d further destinations; a request that is "+
-			"malformed or over a quota is all of those things at the next one too", n)
+			"malformed is malformed at the next one too", n)
 	}
 	if ev := h.sink.last(t); ev.RouterOutcome != store.RouterChose {
 		t.Errorf("outcome = %q; the destination answered, and what it said about the "+
 			"request is not the router failing to place it", ev.RouterOutcome)
+	}
+}
+
+// A 429 is about the destination's own limits, which the next one does not
+// share.
+func TestFallbackStepMovesOnFromARateLimitedDestination(t *testing.T) {
+	h := chainHarnessWith(t, chainRoute(), func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(string(raw), "small-served") {
+			w.Header().Set("Retry-After", "20")
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"message":"rate limited"}}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"id":"1","choices":[{"message":{"content":"hi"}}],`+
+			`"usage":{"prompt_tokens":10,"completion_tokens":5}}`)
+	})
+
+	ask := func() *http.Response {
+		return h.post(t, "/v1/chat/completions",
+			`{"model":"ha","messages":[{"role":"user","content":"hello"}]}`)
+	}
+	if resp := ask(); resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 - the second destination answered", resp.StatusCode)
+	}
+	for _, want := range []string{"small-served", "large-served"} {
+		if got := string(<-h.upstreamBodies); !strings.Contains(got, want) {
+			t.Fatalf("destination out of order: wanted %s, got %s", want, got)
+		}
+	}
+	ev := h.sink.last(t)
+	if ev.RouterOutcome != store.RouterFellBack || !strings.Contains(ev.Note, "keera-small answered 429") {
+		t.Errorf("outcome/note = %q/%q, want a fallback noting the 429", ev.RouterOutcome, ev.Note)
+	}
+	if r := h.srv.load.read("org_1/keera-small", time.Now()); r.limitedFor <= 15*time.Second {
+		t.Errorf("limited for %v, want about the 20s the provider asked for", r.limitedFor)
+	}
+
+	// Until then, even a fallback step tries it last.
+	if resp := ask(); resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	if got := string(<-h.upstreamBodies); !strings.Contains(got, "large-served") {
+		t.Errorf("a destination that asked for 20s was tried first again: %s", got)
+	}
+	if n := len(h.upstreamBodies); n != 0 {
+		t.Errorf("%d further requests were sent; the first answered", n)
+	}
+}
+
+func TestFallbackStepServesTheLastRateLimitWithItsRetryHeaders(t *testing.T) {
+	h := chainHarnessWith(t, chainRoute(), func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.ReadAll(r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Retry-After", "7")
+		w.WriteHeader(http.StatusTooManyRequests)
+		_, _ = io.WriteString(w, `{"error":{"message":"rate limited"}}`)
+	})
+
+	resp := h.post(t, "/v1/chat/completions",
+		`{"model":"ha","messages":[{"role":"user","content":"hello"}]}`)
+	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") != "7" {
+		t.Fatalf("status = %d, Retry-After = %q; want the last destination's 429, so the "+
+			"client knows when to come back", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if ev := h.sink.last(t); ev.RouterOutcome != store.RouterError {
+		t.Errorf("outcome = %q, want %q - no destination answered", ev.RouterOutcome,
+			store.RouterError)
+	}
+}
+
+func TestRetryAfter(t *testing.T) {
+	for _, tc := range []struct {
+		header http.Header
+		want   time.Duration
+	}{
+		{http.Header{"Retry-After": {"12"}}, 12 * time.Second},
+		{http.Header{"Retry-After": {"1.5"}}, 1500 * time.Millisecond},
+		{http.Header{"Retry-After-Ms": {"250"}, "Retry-After": {"1"}}, 250 * time.Millisecond},
+		{http.Header{"Retry-After": {"soon"}}, 0},
+		{http.Header{}, 0},
+	} {
+		if got := retryAfter(tc.header); got != tc.want {
+			t.Errorf("retryAfter(%v) = %v, want %v", tc.header, got, tc.want)
+		}
+	}
+	at := time.Now().Add(time.Minute).UTC().Format(http.TimeFormat)
+	if got := retryAfter(http.Header{"Retry-After": {at}}); got < 50*time.Second || got > time.Minute {
+		t.Errorf("retryAfter(a date a minute away) = %v", got)
 	}
 }
 
@@ -839,8 +929,8 @@ func TestLeastBusyStepPlacesTheRequestWhereThereIsRoom(t *testing.T) {
 		measuredRoute(policy.RouteModeLeastBusy, "keera-small", "keera-large"), nil)
 
 	// Two requests already busy on the first destination.
-	defer h.srv.load.begin("org_1/keera-small")()
-	defer h.srv.load.begin("org_1/keera-small")()
+	defer started(h.srv.load, "org_1/keera-small")()
+	defer started(h.srv.load, "org_1/keera-small")()
 
 	resp := h.post(t, "/v1/chat/completions",
 		`{"model":"pool","messages":[{"role":"user","content":"hello"}]}`)
@@ -1009,6 +1099,71 @@ func TestTheInFlightCountIsGivenBackWhenTheRequestIsOver(t *testing.T) {
 			t.Errorf("%s has %d requests in flight after all of them finished",
 				alias, got)
 		}
+	}
+}
+
+// capped sets a model's cap on requests at once and fills it.
+func capped(t *testing.T, h *harness, alias string, limit int) {
+	t.Helper()
+	m := h.src.models[alias]
+	m.MaxInFlight = limit
+	h.src.models[alias] = m
+	for range limit {
+		release, ok := h.srv.load.begin(m.Key(), limit)
+		if !ok {
+			t.Fatalf("%s filled up before its cap of %d", alias, limit)
+		}
+		t.Cleanup(release)
+	}
+}
+
+func TestAModelAtItsCapPassesTheRequestOn(t *testing.T) {
+	h := chainHarness(t, chainRoute(), nil)
+	capped(t, h, "keera-small", 1)
+
+	resp := h.post(t, "/v1/chat/completions",
+		`{"model":"ha","messages":[{"role":"user","content":"hello"}]}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200 - the second destination had room", resp.StatusCode)
+	}
+	if got := string(<-h.upstreamBodies); !strings.Contains(got, "large-served") {
+		t.Errorf("the request went to %s; the first destination was full", got)
+	}
+	if n := len(h.upstreamBodies); n != 0 {
+		t.Errorf("%d further requests were sent; nothing goes to a full model", n)
+	}
+	ev := h.sink.last(t)
+	if ev.RouterOutcome != store.RouterFellBack || !strings.Contains(ev.Note, "keera-small was at its cap of 1") {
+		t.Errorf("outcome/note = %q/%q, want a fallback that says the first was full",
+			ev.RouterOutcome, ev.Note)
+	}
+	if h.srv.load.read("org_1/keera-small", time.Now()).failing {
+		t.Error("a full model was ranked as failing; it was never sent the request")
+	}
+}
+
+func TestAModelAtItsCapRefusesWhatNothingElseCanTake(t *testing.T) {
+	h := chainHarness(t, chainRoute(), nil)
+	capped(t, h, "keera-small", 2)
+
+	resp := h.post(t, "/v1/chat/completions",
+		`{"model":"keera-small","messages":[{"role":"user","content":"hello"}]}`)
+	if resp.StatusCode != http.StatusServiceUnavailable || resp.Header.Get("Retry-After") == "" {
+		t.Fatalf("status = %d, Retry-After = %q; want 503 with a short wait, which "+
+			"clients retry", resp.StatusCode, resp.Header.Get("Retry-After"))
+	}
+	if code := errorCode(t, resp); code != "model_busy" {
+		t.Errorf("code = %q, want model_busy", code)
+	}
+	if n := len(h.upstreamBodies); n != 0 {
+		t.Errorf("%d requests were sent to a full model", n)
+	}
+	if ev := h.sink.last(t); ev.Status != http.StatusServiceUnavailable || ev.CostMicros != 0 {
+		t.Errorf("row status/cost = %d/%d, want 503 and nothing charged", ev.Status,
+			ev.CostMicros)
+	}
+	if got := h.srv.load.read("org_1/keera-small", time.Now()).inflight; got != 2 {
+		t.Errorf("%d in flight, want the 2 held; a refused request must not be counted", got)
 	}
 }
 

@@ -3,6 +3,7 @@ package gateway
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -88,6 +89,9 @@ type call struct {
 	// counted is the gateway's own count of the answer's tokens, for a model
 	// billed on it and for a transcription. See countsTokens.
 	counted policy.Tokens
+
+	// mirrors are the copies mirror steps chose to send. See mirror.go.
+	mirrors []mirrorTo
 }
 
 // sent is the body that goes out: the OpenAI-shaped one, or the client's own
@@ -359,7 +363,12 @@ func (s *Server) lookupModel(res *policy.Resolved, alias string, kind policy.Kin
 func (s *Server) useRoute(c *call, b *body) bool {
 	rt := c.route
 	routeAt := time.Now()
-	d, ref := s.route(c.r.Context(), rt, b, c.surf.kind, c.r.Header)
+	// What a weighted step keeps on one destination.
+	by := c.ev.SessionKey
+	if rt.Stick == policy.StickKey {
+		by = c.res.Key.ID
+	}
+	d, ref := s.route(c.r.Context(), rt, b, c.surf.kind, c.r.Header, by)
 	c.decision = d
 	if d.micros > 0 {
 		s.budgets.Charge(c.scopes, d.micros, c.now)
@@ -438,8 +447,10 @@ func (s *Server) useNative(c *call, b *body) (*body, bool) {
 			return nil, false
 		}
 		c.chain = kept
+		c.dropMirrors(translates, why)
 	}
-	if slices.ContainsFunc(c.chain, translates) {
+	// A mirror keeps the body it needs, but never decides the request's fate.
+	if c.anyTarget(translates) {
 		var ok bool
 		if b, ok = s.translate(c, b); !ok {
 			return nil, false
@@ -449,7 +460,7 @@ func (s *Server) useNative(c *call, b *body) (*body, bool) {
 		// what follows sizes, bills and filters the body that is sent.
 		b = nil
 	}
-	if !slices.ContainsFunc(c.chain, c.sendsNative) {
+	if !c.anyTarget(c.sendsNative) {
 		c.native = nil
 		return b, true
 	}
@@ -559,35 +570,10 @@ func (s *Server) prepare(c *call, b *body) bool {
 				return false
 			}
 		}
-		// Hosted tools are removed on the deployment's key: the provider
-		// charges for them apart from tokens, which is not billed. The header
-		// tells the developer why.
-		var tools []string
-		// On chat completions a hosted search is a field rather than a tool.
-		if b != nil && b.remove("web_search_options") {
-			tools = append(tools, "web_search_options")
-		}
-		if c.native != nil {
-			tools = append(tools, c.surf.dialect.stripHostedTools(c.native)...)
-		}
+		tools, fields := c.stripForKey(b)
+		// The headers tell the developer why.
 		listHeader(c.w, "X-Keera-Removed-Tools", tools)
-
-		var fields []string
-		for _, sent := range []*body{b, c.native} {
-			if sent != nil {
-				fields = append(fields, stripPremium(sent)...)
-			}
-		}
-		// Every organisation shares the deployment's OpenAI account, so chat
-		// completions are not stored there. The Responses dialect turns store
-		// off itself, since leaving it out means on.
-		if b != nil {
-			if on, _ := b.boolean("store"); on {
-				b.remove("store")
-				fields = append(fields, "store")
-			}
-		}
-		listHeader(c.w, "X-Keera-Removed-Fields", slices.Compact(slices.Sorted(slices.Values(fields))))
+		listHeader(c.w, "X-Keera-Removed-Fields", fields)
 	}
 	// Both untranslated APIs use the same 'stream' field as OpenAI.
 	c.stream, _ = c.sent(b).boolean("stream")
@@ -602,6 +588,35 @@ func (s *Server) prepare(c *call, b *body) bool {
 		(time.Since(c.work) - c.filters.wall - c.decision.took - c.earlier.took).Seconds())
 	c.tr.seal("")
 	return true
+}
+
+// stripForKey removes from b and c.native what is not sent on the
+// deployment's key, and names it.
+//
+// Hosted tools go: the provider charges for them apart from tokens, which is
+// not billed. Premium fields go too. Every organisation shares the
+// deployment's OpenAI account, so chat completions are not stored there; the
+// Responses dialect turns store off itself, since leaving it out means on.
+func (c *call) stripForKey(b *body) (tools, fields []string) {
+	// On chat completions a hosted search is a field rather than a tool.
+	if b != nil && b.remove("web_search_options") {
+		tools = append(tools, "web_search_options")
+	}
+	if c.native != nil {
+		tools = append(tools, c.surf.dialect.stripHostedTools(c.native)...)
+	}
+	for _, sent := range []*body{b, c.native} {
+		if sent != nil {
+			fields = append(fields, stripPremium(sent)...)
+		}
+	}
+	if b != nil {
+		if on, _ := b.boolean("store"); on {
+			b.remove("store")
+			fields = append(fields, "store")
+		}
+	}
+	return tools, slices.Compact(slices.Sorted(slices.Values(fields)))
 }
 
 // prepareDecision translates a decision request for every destination
@@ -623,13 +638,15 @@ func (s *Server) prepareDecision(c *call, b *body) bool {
 // answer forwards the request, serves what comes back, and accounts for it.
 func (s *Server) answer(c *call, b *body) {
 	ctx := c.r.Context()
-	if c.chainOnKey() {
+	// A copy has no client to outlast, and sendMirrors already bounds it.
+	if c.chainOnKey() && !c.isMirror() {
 		var cancel context.CancelFunc
 		ctx, cancel = outlast(ctx, readOnFor)
 		defer cancel()
 		// Cut off at shutdown, it is billed the most it may have used.
 		defer context.AfterFunc(s.stopping, cancel)()
 	}
+	s.sendMirrors(c, b)
 	fw := s.forward(ctx, c.chain, c.outbound(b), c.tr)
 	// The destination is busy until the last token is served, so it is
 	// released when this returns.
@@ -650,6 +667,11 @@ func (s *Server) answer(c *call, b *body) {
 	// From here on the request is about the destination that answered.
 	c.model, c.alias = fw.model, fw.model.Alias
 	c.ev.Alias = c.alias
+	if errors.Is(fw.err, errBusy) {
+		c.ev.Note = appendNote(c.ev.Note, fw.note())
+		s.refuse(c, busy(fw))
+		return
+	}
 	if fw.err != nil {
 		// A request that reached the provider may have been charged for,
 		// even if no answer came back in time.
@@ -780,7 +802,9 @@ func (s *Server) finish(c *call) {
 	ev.CostMicros += hooks.micros
 	ev.Scopes = c.scopes
 
-	if tokens := float64(c.limitedTokens()); tokens > 0 {
+	// A copy is paid for, but the client did not send it, so it uses none of
+	// the client's rate limits.
+	if tokens := float64(c.limitedTokens()); tokens > 0 && !c.isMirror() {
 		reqs := make([]ratelimit.Requirement, 0, len(c.scopes))
 		for _, sc := range c.scopes {
 			reqs = append(reqs, tpmBucket(sc))

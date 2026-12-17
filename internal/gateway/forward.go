@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strconv"
@@ -40,6 +41,10 @@ type forwarded struct {
 	// answer. It is nil only when no destination was tried.
 	release func()
 }
+
+// errBusy is the err of a request whose last destination was at its cap on
+// requests at once, so nothing was sent to it.
+var errBusy = errors.New("at its cap on requests at once")
 
 // done releases what the request still holds. It is safe on a zero value.
 func (f forwarded) done() {
@@ -105,8 +110,9 @@ type outbound struct {
 // forward sends the request to the first destination that can answer it.
 //
 // It fails over only when a destination could not be reached, did not start
-// answering in time, or answered 5xx. A 4xx is not retried, since the next
-// destination would say the same.
+// answering in time, answered 5xx, or answered 429. Another 4xx is not
+// retried, since the next destination would say the same; a 429 is about the
+// destination's own limits, which the next one does not share.
 //
 // Failover stops at the first byte of the answer, since another model cannot
 // finish a half-sent stream.
@@ -118,15 +124,26 @@ func (s *Server) forward(ctx context.Context, chain []policy.Model,
 ) forwarded {
 	var f forwarded
 	for i, m := range chain {
+		// The load count lasts until the last token, so its release is
+		// returned for the caller to defer.
+		release, room := s.load.begin(m.Key(), m.MaxInFlight)
+		if !room {
+			// Nothing was sent, so this is no failure of the model's. The
+			// last one's refusal says it, so the note need not.
+			if i < len(chain)-1 {
+				f.failures = append(f.failures, fmt.Sprintf("%s was at its cap of %d "+
+					"requests at once", m.Alias, m.MaxInFlight))
+			}
+			f.model, f.at, f.payload, f.resp, f.err = m, i, nil, nil, errBusy
+			continue
+		}
 		out := build(m)
 		f.model, f.payload, f.at = m, out.payload, i
 
 		began := time.Now()
 		f.sent = began
-		// The metric ends at the response line. The load count lasts until the
-		// last token, so its release is returned for the caller to defer.
+		// The metric ends at the response line.
 		s.metrics.InflightAdd(1)
-		release := s.load.begin(m.Key())
 		resp, err := s.send(ctx, m, out)
 		s.metrics.InflightAdd(-1)
 		f.resp, f.err = resp, err
@@ -136,10 +153,13 @@ func (s *Server) forward(ctx context.Context, chain []policy.Model,
 
 		// A client that hung up is not the destination's fault.
 		gone := errors.Is(ctx.Err(), context.Canceled)
-		if (err != nil && !gone) || (resp != nil && resp.StatusCode >= 500) {
-			// Stamped now, not at the start, so a long dial timeout does not
-			// shorten the penalty. See loadPenalty.
+		// Stamped now, not at the start, so a long dial timeout does not
+		// shorten the penalty. See loadPenalty.
+		switch {
+		case (err != nil && !gone) || (resp != nil && resp.StatusCode >= 500):
 			s.load.fail(m.Key(), time.Now())
+		case resp != nil && resp.StatusCode == http.StatusTooManyRequests:
+			s.load.limit(m.Key(), retryAfter(resp.Header), time.Now())
 		}
 		switch {
 		case i == len(chain)-1 || ctx.Err() != nil:
@@ -148,7 +168,7 @@ func (s *Server) forward(ctx context.Context, chain []policy.Model,
 		case err != nil:
 			release()
 			f.failures = append(f.failures, m.Alias+" could not be reached: "+err.Error())
-		case resp.StatusCode >= 500:
+		case failsOver(resp.StatusCode):
 			release()
 			// Counted here, since a later success would hide this model is down.
 			s.metrics.UpstreamError(m.Alias, m.OrgID)
@@ -162,6 +182,32 @@ func (s *Server) forward(ctx context.Context, chain []policy.Model,
 		f.wasted += time.Since(began)
 	}
 	return f
+}
+
+// failsOver reports whether an answer with this status moves the request to
+// the next destination.
+func failsOver(status int) bool {
+	return status >= 500 || status == http.StatusTooManyRequests
+}
+
+// retryAfter reads how long a 429 asked to wait, or zero if it did not say.
+// Retry-After-Ms is OpenAI's and Anthropic's finer form; Retry-After may be
+// seconds or a date.
+func retryAfter(h http.Header) time.Duration {
+	if ms, err := strconv.ParseFloat(strings.TrimSpace(h.Get("Retry-After-Ms")), 64); err == nil && ms > 0 {
+		return time.Duration(ms * float64(time.Millisecond))
+	}
+	v := strings.TrimSpace(h.Get("Retry-After"))
+	if v == "" {
+		return 0
+	}
+	if secs, err := strconv.ParseFloat(v, 64); err == nil {
+		return max(time.Duration(secs*float64(time.Second)), 0)
+	}
+	if at, err := http.ParseTime(v); err == nil {
+		return max(time.Until(at), 0)
+	}
+	return 0
 }
 
 // send sends the request to one of a model's backends, moving to the next only

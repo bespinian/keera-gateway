@@ -19,7 +19,7 @@ import (
 var (
 	modelFieldFlags = []string{
 		"provider", "backend", "product-id", "backend-model", "kind",
-		"display-name", "description", "max-context-tokens", "release-date", "location",
+		"display-name", "description", "max-context-tokens", "max-in-flight", "release-date", "location",
 		"capabilities", "price-in", "price-out", "price-cached", "price-cache-write", "price-audio",
 	}
 	mcpFieldFlags    = []string{"endpoint", "description", "auth-header", "api-key"}
@@ -31,7 +31,7 @@ var (
 	// routeStepFlags let a router be written without a file.
 	routeStepFlags = []string{
 		"mode", "model", "destinations", "prompt", "fallback", "no-fallback",
-		"header", "values",
+		"header", "values", "stick",
 	}
 	routerFlags = slices.Concat([]string{"file", "display-name", "description", "step"},
 		routeStepFlags, []string{"json"})
@@ -711,11 +711,12 @@ var commands = []command{
 		aliases: []string{"routers"},
 		summary: "what clients call: filters, route steps, limits and models in order",
 		prose: "A router is a tree of steps a request goes through when a client names it: " +
-			"filters, route steps, rate limits, budgets and system prompts, each branch " +
-			"ending at a model. A " +
+			"filters, route steps, rate limits, budgets, system prompts and mirrors, each " +
+			"branch ending at a model. A " +
 			"route step picks the model, by instruction (a small model reads the request), " +
-			"size, header, fallback, latency or least-busy, and branches by the model it " +
-			"chose. A " +
+			"size, header, weighted, fallback, latency or least-busy, and branches by the model it " +
+			"chose. A mirror step copies a share of requests to another model in the " +
+			"background, to try it on real traffic; the client never sees that answer. A " +
 			"limit branches by whether the request is within it. The steps are written as " +
 			"JSON; the simplest router is one route step, which the route flags write for " +
 			"you. The key's guardrails still apply around it. See https://docs.keera.ch/manage/routers/.",
@@ -743,6 +744,8 @@ var commands = []command{
 					"keera router add bysize --mode size --destinations keera-speed:4k,keera-frontier",
 					"keera router add byapp --mode header --header X-Keera-Route \\\n" +
 						"    --values cheap=keera-speed,hard=keera-frontier --fallback keera-speed",
+					"keera router add canary --mode weighted \\\n" +
+						"    --destinations keera-speed:95,keera-speed-next:5",
 					"keera router add guarded --file guarded.json",
 					"keera router show guarded --json > guarded.json   # edit, then 'set'",
 				},

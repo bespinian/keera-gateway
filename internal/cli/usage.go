@@ -155,8 +155,13 @@ func printFailures(w *table, res failuresResponse, o store.Outcome, since time.D
 	// The request id is what `keera session show` takes.
 	w.header("REQUEST\tWHEN\tMODEL\tSTATUS\tKEY\tMESSAGE")
 	for _, f := range res.Data {
+		model := dash(f.Alias)
+		if f.Mirror {
+			// The client never saw this failure: a mirror step's copy failed.
+			model += style.muted(" (mirror)")
+		}
 		_, _ = fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\t%s\n",
-			f.ID, f.CreatedAt.Local().Format(time.DateTime), dash(f.Alias),
+			f.ID, f.CreatedAt.Local().Format(time.DateTime), model,
 			httpStatus(f.Status), dash(labelled(res.KeyNames, f.KeyID)), oneLine(f.Error))
 	}
 	// The counts cover the whole window, not just the page printed.

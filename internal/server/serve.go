@@ -210,6 +210,7 @@ func serve(ctx context.Context) error {
 	// Cut off the requests the grace did not see end. They still record what
 	// they used, so the recorder stops only once they have returned.
 	gw.Stop()
+	gw.WaitMirrors()
 	stopBG()
 	if left := inFlight.wait(cutOffGrace); left > 0 {
 		log.Error("requests still running at shutdown; their usage is lost", "count", left)

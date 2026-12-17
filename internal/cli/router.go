@@ -2,8 +2,10 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/url"
@@ -40,6 +42,7 @@ type routerRun struct {
 	prompt       string
 	header       string
 	values       stringList
+	stick        string
 }
 
 func routerCmd(ctx context.Context, args []string) error {
@@ -56,13 +59,15 @@ func routerCmd(ctx context.Context, args []string) error {
 	fs.StringVar(&r.mode, "mode", "",
 		"what the route step chooses by: 'instruction' reads the request with a model; 'size' "+
 			"places it by how much text is in it; 'header' by a header the client sends; "+
+			"'weighted' sends each destination its weight's share, such as a canary's 5%; "+
 			"'fallback', 'latency' and 'least-busy' try the destinations until one answers, "+
 			"in the order written, fastest first, or emptiest first (default: instruction)")
 	fs.StringVar(&r.model, "model", "", "the model that makes the decision - a fast local one, or a decision model")
 	fs.Var(&r.destinations, "destinations",
 		"comma-separated models the route step may choose between; on a fallback step, in the "+
 			"order to try them, on a latency or least-busy step, the order to break a tie in, "+
-			"and on a size step, each with its ceiling - 'keera-speed:4k,big'")
+			"on a size step, each with its ceiling - 'keera-speed:4k,big' - and on a weighted "+
+			"step, each with its weight - 'keera-speed:95,keera-speed-next:5'")
 	// Two flags: on 'set', one string could not tell "keep the fallback" from
 	// "no fallback".
 	fs.StringVar(&r.fallback, "fallback", "",
@@ -72,6 +77,9 @@ func routerCmd(ctx context.Context, args []string) error {
 		"refuse a request the route step cannot place, rather than sending it to a fallback")
 	fs.StringVar(&r.prompt, "prompt", "", "the instruction the deciding model is given; @path reads a file and @- reads stdin")
 	fs.StringVar(&r.header, "header", "", "the request header a header step chooses by, such as X-Keera-Route")
+	fs.StringVar(&r.stick, "stick", "",
+		"what a weighted step keeps on one destination: 'session', a conversation, or 'key', "+
+			"everything a key sends (default: session)")
 	fs.Var(&r.values, "values",
 		"which value of the header sends a request where - 'cheap=keera-speed,hard=keera-frontier'; "+
 			"without --destinations, these models and the fallback are the destinations")
@@ -85,7 +93,7 @@ func routerCmd(ctx context.Context, args []string) error {
 		return err
 	}
 	if !policy.RouteMode(r.mode).Valid() {
-		return fmt.Errorf("--mode takes instruction, size, header, fallback, latency or "+
+		return fmt.Errorf("--mode takes instruction, size, header, weighted, fallback, latency or "+
 			"least-busy, not %q (see: keera help router add)", r.mode)
 	}
 	if r.verb == "show" {
@@ -268,7 +276,14 @@ func (r *routerRun) applyRoute(s *policy.Step) error {
 		}
 		s.Model = r.model
 	}
-	if len(r.destinations) > 0 {
+	switch {
+	case len(r.destinations) > 0 && s.Mode == policy.RouteModeWeighted:
+		aliases, weights, err := parseWeights(r.destinations)
+		if err != nil {
+			return err
+		}
+		s.Destinations, s.Weights = aliases, weights
+	case len(r.destinations) > 0:
 		aliases, ceilings, err := parseDestinations(r.destinations)
 		if err != nil {
 			return err
@@ -279,6 +294,14 @@ func (r *routerRun) applyRoute(s *policy.Step) error {
 				"for a step that does", s.Mode)
 		}
 		s.Destinations, s.Ceilings = aliases, ceilings
+	}
+	if s.Mode != policy.RouteModeWeighted {
+		if r.stick != "" {
+			return errors.New("--stick is for a weighted route step; use --mode weighted")
+		}
+		s.Weights, s.Stick = nil, ""
+	} else if r.stick != "" {
+		s.Stick = policy.Stick(r.stick)
 	}
 	// A step that changes mode keeps nothing the new mode does not use, or
 	// the control plane refuses it.
@@ -492,6 +515,9 @@ func routeBranches(s *policy.Step) []branch {
 		if values := policy.ValuesTo(s.Values, d); len(values) > 0 {
 			label += " (for " + strings.Join(values, ", ") + ")"
 		}
+		if s.Mode == policy.RouteModeWeighted {
+			label += " (" + weightedShare(s, d) + ")"
+		}
 		if next := s.Branches[d]; next != nil {
 			out = append(out, branch{label, stepTree(next)})
 			continue
@@ -532,6 +558,9 @@ func stepLine(s *policy.Step) string {
 		return "system prompt " + style.muted(strconv.Quote(promptPreview(s.Prompt)))
 	case policy.StepBudget:
 		return "budget " + budgetText(s.Budget()) + limitTail(s)
+	case policy.StepMirror:
+		return "mirror " + strconv.Itoa(s.Share) + "% of requests to " + style.cmd(s.Ref) +
+			" " + style.muted("("+s.ID+")")
 	}
 	return string(s.Kind) + " " + s.Ref
 }
@@ -548,9 +577,21 @@ func routeLine(s *policy.Step) string {
 			" without a known value"
 	case s.Mode.Measures():
 		return "by " + cliOrdersBy(s.Mode)
+	case s.Mode == policy.RouteModeWeighted:
+		stick := cmp.Or(s.Stick, policy.StickSession)
+		return "by weight, each " + string(stick) + " kept on one"
 	default:
 		return "tries in order"
 	}
+}
+
+// weightedShare says what share of requests a weighted step sends a destination.
+func weightedShare(s *policy.Step, dest string) string {
+	share := policy.Share(s.Weights, dest, s.Destinations)
+	if share == 0 {
+		return "only when the others fail"
+	}
+	return policy.Percent(share)
 }
 
 // promptPreview is enough to tell two prompts apart in a tree.
@@ -580,6 +621,8 @@ func cliOrdersBy(mode policy.RouteMode) string {
 		return "how much text is in the request, against the ceiling on each"
 	case policy.RouteModeHeader:
 		return "the value of a header the client sends"
+	case policy.RouteModeWeighted:
+		return "the weight on each, and who is asking"
 	default:
 		return "the order they are given to --destinations"
 	}
@@ -603,7 +646,7 @@ func printRouterCheck(w *table, c control.RouterCheck) {
 func printRouteProbe(w *table, p gateway.RouteProbe) {
 	show(w, "route step", p.Step+" ("+string(p.Mode)+")")
 	showIfSet(w, "decides with", p.Model)
-	if p.Mode.Sizes() || p.Mode == policy.RouteModeHeader {
+	if p.Mode.Places() {
 		show(w, "places between", strings.Join(p.Destinations, ", "))
 	} else {
 		show(w, "offered", strings.Join(p.Destinations, ", "))
@@ -649,20 +692,15 @@ func printRouteChain(w *table, p gateway.RouteProbe) {
 	if len(p.Chain) == 0 {
 		return
 	}
-	// A size step's bands are configuration, not a reading, so they get
-	// their own column.
-	if p.Mode.Sizes() {
-		_, _ = fmt.Fprintln(w)
-		w.header("PLACED ON\tTAKES\tANSWERS\tTOOK\tNOTE")
-		for _, hop := range p.Chain {
-			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-				hop.Alias, hop.Reading, yesNo(hop.Answers), hopTook(hop), hop.Note)
+	// A size band, header value or weight is configuration, not a reading,
+	// so it gets its own column.
+	if p.Mode.Places() {
+		rule := "TAKES"
+		if p.Mode == policy.RouteModeHeader {
+			rule = "FOR"
 		}
-		return
-	}
-	if p.Mode == policy.RouteModeHeader {
 		_, _ = fmt.Fprintln(w)
-		w.header("PLACED ON\tFOR\tANSWERS\tTOOK\tNOTE")
+		w.header("PLACED ON\t" + rule + "\tANSWERS\tTOOK\tNOTE")
 		for _, hop := range p.Chain {
 			_, _ = fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
 				hop.Alias, hop.Reading, yesNo(hop.Answers), hopTook(hop), hop.Note)
@@ -675,7 +713,7 @@ func printRouteChain(w *table, p gateway.RouteProbe) {
 		// The reading goes with the note: only some modes have one.
 		_, _ = fmt.Fprintf(w, "%d. %s\t%s\t%s\t%s\n",
 			i+1, hop.Alias, yesNo(hop.Answers), hopTook(hop),
-			appendReading(hop.Note, hop.Reading))
+			gateway.AppendReading(hop.Reading, hop.Note))
 	}
 }
 
@@ -684,17 +722,6 @@ func hopTook(hop gateway.RouteHop) string {
 		return fmt.Sprintf("%dms", hop.MS)
 	}
 	return "-"
-}
-
-func appendReading(note, reading string) string {
-	switch {
-	case reading == "":
-		return note
-	case note == "":
-		return reading
-	default:
-		return reading + "; " + note
-	}
 }
 
 type routerReportResponse struct {
@@ -752,15 +779,22 @@ func printRouterTraffic(w *table, name string, since time.Duration, res routerRe
 	}
 	show(w, "spend", policy.FormatMoney(rep.Total.CostMicros)+
 		" (the models' bill, with its filters and decisions in it)")
-	if len(rep.Destinations) == 0 {
+	if len(rep.Destinations)+len(rep.Mirrors) == 0 {
 		return
 	}
 	_, _ = fmt.Fprintln(w)
 	w.header("MODEL\tREQUESTS\tSHARE\tTOKENS\tSPEND (" + policy.Currency + ")\tMEDIAN TTFT")
-	for _, d := range rep.Destinations {
+	row := func(name, of string, d store.RouterDestination) {
 		_, _ = fmt.Fprintf(w, "%s\t%d\t%s\t%d\t%s\t%dms\n",
-			d.Alias, d.Requests, share(d.Requests, rep.Total.Requests),
+			name, d.Requests, of,
 			d.InputTokens+d.OutputTokens, policy.FormatAmount(d.CostMicros), d.TTFTMedianMS)
+	}
+	for _, d := range rep.Destinations {
+		row(d.Alias, share(d.Requests, rep.Total.Requests), d)
+	}
+	// Copies are not part of the split; their failures are what they are for.
+	for _, d := range rep.Mirrors {
+		row(d.Alias+" (mirror)", fmt.Sprintf("%d failed", d.Failed), d)
 	}
 }
 

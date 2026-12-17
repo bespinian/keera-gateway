@@ -272,6 +272,9 @@ export async function modelDetailView(ctx) {
           model.max_context_tokens
             ? ["Context", `${compact(model.max_context_tokens)} tokens`]
             : null,
+          model.max_in_flight
+            ? ["At once", `${num(model.max_in_flight)} requests per replica`]
+            : null,
           model.release_date
             ? ["Released", releasedCell(model.release_date)]
             : null,

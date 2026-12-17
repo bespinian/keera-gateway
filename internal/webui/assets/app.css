@@ -1293,6 +1293,37 @@ button.pl-node-empty:hover {
 .pl-end > .provider-mark-wide {
   height: 10px;
 }
+/* A mirror's model hangs under its card, off the request's path. The space
+   above the card matches what hangs below, so the card stays level with the
+   line through it. */
+.pl-mirror {
+  --pl-drop: 14px;
+  --pl-chip: 26px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.pl-mirror::before {
+  content: "";
+  height: calc(var(--pl-drop) + var(--pl-chip));
+}
+.pl-mirror-drop {
+  height: var(--pl-drop);
+  border-left: 2px dashed var(--pl-line);
+}
+.pl-end-copy {
+  box-sizing: border-box;
+  height: var(--pl-chip);
+  max-width: 184px;
+  border: 1px dashed var(--border-strong);
+  background: var(--surface-2);
+}
+.pl-end-copy .mono {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .pl-end-refuse {
   background: var(--bad-soft);
   color: var(--bad);
@@ -1371,6 +1402,18 @@ button.pl-node-empty:hover {
   }
   .pl-end {
     align-self: flex-start;
+  }
+  .pl-mirror {
+    align-items: stretch;
+  }
+  .pl-mirror::before {
+    display: none;
+  }
+  .pl-mirror-drop {
+    margin-left: 17px;
+  }
+  .pl-end-copy {
+    margin-left: 6px;
   }
 }
 

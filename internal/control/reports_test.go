@@ -6,6 +6,7 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -323,6 +324,24 @@ func TestParseStatusReadsAClassAsWellAsACode(t *testing.T) {
 			t.Errorf("parseStatus(%q) = %d/%d, want %d/%d",
 				tc.in, exact, class, tc.exact, tc.class)
 		}
+	}
+}
+
+// An origin the log does not know is refused, not read as every request, so a
+// typo does not mix copies into a count of what clients sent.
+func TestParseOriginRefusesAnUnknownOne(t *testing.T) {
+	for in, want := range map[string]store.Origin{
+		"": store.OriginAny, "client": store.OriginClient, "mirror": store.OriginMirror,
+	} {
+		w := httptest.NewRecorder()
+		got, ok := parseOrigin(w, url.Values{"origin": {in}})
+		if !ok || got != want {
+			t.Errorf("parseOrigin(%q) = %q, %v, want %q", in, got, ok, want)
+		}
+	}
+	w := httptest.NewRecorder()
+	if _, ok := parseOrigin(w, url.Values{"origin": {"clients"}}); ok || w.Code != http.StatusBadRequest {
+		t.Errorf("parseOrigin(clients) = %v with %d, want refused with 400", ok, w.Code)
 	}
 }
 

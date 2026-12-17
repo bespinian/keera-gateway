@@ -129,6 +129,11 @@ func TestRouterReportAndSpend(t *testing.T) {
 			TS: now.Add(-time.Hour), OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-small",
 			Status: 200, CostMicros: 100,
 		},
+		// A mirror step's copy: its own row, outside the router's totals.
+		{
+			TS: now.Add(-time.Hour), OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-next",
+			Status: 500, CostMicros: 50, Router: "safe", RouterOutcome: RouterMirrored,
+		},
 	}); err != nil {
 		t.Fatalf("WriteEvents: %v", err)
 	}
@@ -142,6 +147,9 @@ func TestRouterReportAndSpend(t *testing.T) {
 	}
 	if len(rep.Destinations) != 2 || rep.Destinations[0].Alias != "keera-large" {
 		t.Errorf("destinations = %+v, want both models, the dearer first", rep.Destinations)
+	}
+	if len(rep.Mirrors) != 1 || rep.Mirrors[0].Alias != "keera-next" || rep.Mirrors[0].Failed != 1 {
+		t.Errorf("mirrors = %+v, want the mirrored model's failed copy", rep.Mirrors)
 	}
 	if rep.Chose != 1 || rep.FellBack != 1 || rep.Errored != 0 || rep.DecisionMedianMS != 40 {
 		t.Errorf("decisions = %+v, want one chosen and one fallen back", rep)

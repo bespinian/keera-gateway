@@ -139,6 +139,29 @@ func parseDestinations(parts []string) ([]string, map[string]int, error) {
 	return aliases, ceilings, nil
 }
 
+// parseWeights reads a weighted step's destinations, each with its weight:
+//
+//	--destinations keera-speed:95,keera-speed-next:5
+func parseWeights(parts []string) ([]string, map[string]int, error) {
+	var aliases []string
+	weights := map[string]int{}
+	for _, part := range parts {
+		alias, weight, ok := strings.Cut(part, ":")
+		alias = strings.TrimSpace(alias)
+		if !ok {
+			return nil, nil, fmt.Errorf("%q has no weight; write '%s:5', or '%s:0' for one "+
+				"that only takes over when the others fail", part, alias, alias)
+		}
+		n, err := strconv.Atoi(strings.TrimSpace(weight))
+		if err != nil || n < 0 {
+			return nil, nil, fmt.Errorf("the weight on %q is %q; use a whole number from 0", alias, weight)
+		}
+		aliases = append(aliases, alias)
+		weights[alias] = n
+	}
+	return aliases, weights, nil
+}
+
 // parseValues returns where each header value sends a request, and the
 // destinations in written order:
 //

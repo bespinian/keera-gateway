@@ -61,6 +61,38 @@ func Outcomes() []string {
 	return out
 }
 
+// Origin is who sent the requests a log asks for: the clients, or a router's
+// mirror steps, whose copies nobody waits for.
+type Origin string
+
+const (
+	// OriginAny is every request, copies included.
+	OriginAny Origin = ""
+	// OriginClient is a request a client sent.
+	OriginClient Origin = "client"
+	// OriginMirror is a copy a mirror step sent.
+	OriginMirror Origin = "mirror"
+)
+
+var originClauses = map[Origin]string{
+	OriginAny:    "TRUE",
+	OriginClient: notMirrored,
+	OriginMirror: isMirror,
+}
+
+func ValidOrigin(o Origin) bool {
+	_, ok := originClauses[o]
+	return ok
+}
+
+// originClause is the condition for o, or OriginAny's for an unknown one.
+func originClause(o Origin) string {
+	if clause, ok := originClauses[o]; ok {
+		return clause
+	}
+	return originClauses[OriginAny]
+}
+
 // outcomeClause is the condition for o, or OutcomeAny's for an unknown one.
 func outcomeClause(o Outcome) string {
 	if clause, ok := outcomeClauses[o]; ok {
@@ -119,6 +151,9 @@ type Request struct {
 	// client's own. Rows written before v0.7.0 have neither.
 	RequestID       string `json:"request_id,omitempty"`
 	ClientRequestID string `json:"client_request_id,omitempty"`
+	// Mirror marks a copy a router's mirror step sent. The client never saw
+	// its answer.
+	Mirror bool `json:"mirror,omitempty"`
 }
 
 // requestColumns is the select list every read of a request row shares.
@@ -129,7 +164,7 @@ const requestColumns = `id, ts, alias, status, COALESCE(error, ''),
 	output_tokens, cost_micros,
 	latency_ms, ttft_ms, stream, estimated, canceled, COALESCE(session_key, ''),
 	COALESCE(spans, spans_jsonb::json), COALESCE(request_id, ''),
-	COALESCE(client_request_id, ''), COALESCE(note, ''), audio_ms`
+	COALESCE(client_request_id, ''), COALESCE(note, ''), audio_ms, ` + isMirror
 
 func scanRequest(r row) (Request, error) {
 	var q Request
@@ -139,7 +174,7 @@ func scanRequest(r row) (Request, error) {
 		&q.InputTokens, &q.CachedInputTokens, &q.CacheWriteTokens, &q.OutputTokens,
 		&q.CostMicros,
 		&q.LatencyMS, &q.TTFTMS, &q.Stream, &q.Estimated, &q.Canceled, &q.SessionKey,
-		&spans, &q.RequestID, &q.ClientRequestID, &q.Note, &q.AudioMS)
+		&spans, &q.RequestID, &q.ClientRequestID, &q.Note, &q.AudioMS, &q.Mirror)
 	if err != nil {
 		return q, err
 	}
@@ -158,6 +193,7 @@ type RequestQuery struct {
 	// RequestID matches the gateway's request id or the client's own.
 	RequestID string
 	Outcome   Outcome
+	Origin    Origin
 	Status    int
 	// StatusClass matches statuses by their first digit, such as 5 for 5xx.
 	StatusClass int
@@ -202,7 +238,8 @@ func (q RequestQuery) where() string {
 		  AND ($6 = 0 OR id < $6)
 		  AND ($7 = 0 OR id > $7)
 		  AND ($8::bigint[] IS NULL OR id <> ALL($8))
-		  AND ($9 = '' OR user_id = $9)` + q.narrow("", 9)
+		  AND ($9 = '' OR user_id = $9)
+		  AND ` + originClause(q.Origin) + q.narrow("", 9)
 }
 
 func (q RequestQuery) whereArgs() []any {
@@ -300,6 +337,9 @@ type RequestFacets struct {
 	Projects []FacetCount `json:"projects"`
 	Users    []FacetCount `json:"users"`
 	Statuses []FacetCount `json:"statuses,omitempty"`
+	// Origins splits the log into what clients sent and what mirror steps
+	// copied. Only the request log has it.
+	Origins []FacetCount `json:"origins,omitempty"`
 }
 
 func (f *RequestFacets) add(facet string, c FacetCount) {
@@ -314,12 +354,14 @@ func (f *RequestFacets) add(facet string, c FacetCount) {
 		f.Users = append(f.Users, c)
 	case "status":
 		f.Statuses = append(f.Statuses, c)
+	case "origin":
+		f.Origins = append(f.Origins, c)
 	}
 }
 
-// RequestFilters counts the window by model, key, project, person and status.
-// It reads only q's tenant, holder, outcome and time bounds, so the screen
-// still offers other values after one is picked.
+// RequestFilters counts the window by model, key, project, person, status and
+// origin. It reads only q's tenant, holder, outcome and time bounds, so the
+// screen still offers other values after one is picked.
 //
 // Every count comes from one pass over the window, as grouping sets. The
 // value is the one column of its set that is not null.
@@ -329,20 +371,23 @@ func (s *Store) RequestFilters(ctx context.Context, q RequestQuery) (RequestFace
 		            WHEN grouping(key_id) = 0 THEN 'key'
 		            WHEN grouping(project_id) = 0 THEN 'project'
 		            WHEN grouping(user_id) = 0 THEN 'user'
+		            WHEN grouping(origin) = 0 THEN 'origin'
 		            ELSE 'status' END AS facet,
-		       COALESCE(alias, key_id, project_id, user_id, status::text) AS value,
+		       COALESCE(alias, key_id, project_id, user_id, origin, status::text) AS value,
 		       count(*)
 		FROM (SELECT alias, COALESCE(key_id, '') AS key_id,
 		             COALESCE(project_id, '') AS project_id,
-		             COALESCE(user_id, '') AS user_id, status
+		             COALESCE(user_id, '') AS user_id, status,
+		             CASE WHEN `+isMirror+` THEN '`+string(OriginMirror)+`'
+		                  ELSE '`+string(OriginClient)+`' END AS origin
 		      FROM usage_events
 		      WHERE `+outcomeClause(q.Outcome)+`
 		        AND ($1 = '' OR org_id = $1)
 		        AND ($2::timestamptz IS NULL OR ts >= $2)
 		        AND ($3::timestamptz IS NULL OR ts < $3)
 		        AND ($4 = '' OR user_id = $4)) AS matching
-		GROUP BY GROUPING SETS ((alias), (key_id), (project_id), (user_id), (status))
-		HAVING COALESCE(alias, key_id, project_id, user_id, status::text) <> ''
+		GROUP BY GROUPING SETS ((alias), (key_id), (project_id), (user_id), (origin), (status))
+		HAVING COALESCE(alias, key_id, project_id, user_id, origin, status::text) <> ''
 		ORDER BY facet, 3 DESC, value`,
 		q.OrgID, nullableTime(q.From), nullableTime(q.To), q.Holder)
 }

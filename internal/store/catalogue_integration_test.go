@@ -87,7 +87,7 @@ func TestModelCatalogueRoundTrip(t *testing.T) {
 			OutputMicrosPerMTok: 8_000_000, CachedInputMicrosPerMTok: 200_000,
 			CacheWriteMicrosPerMTok: 2_500_000,
 		},
-		MaxContext: 65536, Enabled: true,
+		MaxContext: 65536, MaxInFlight: 32, Enabled: true,
 		Provider: "anthropic", ReleaseDate: "2026-07-24", Location: "usa",
 		DisplayName:  "Qwen2.5 Coder 32B",
 		Capabilities: []policy.Capability{policy.CapabilityVision},
@@ -112,6 +112,7 @@ func TestModelCatalogueRoundTrip(t *testing.T) {
 		t.Errorf("long prompt = %+v, want the stored %+v", got.LongPrompt, *m.LongPrompt)
 	}
 	if !slices.Equal(got.Backends, m.Backends) || got.MaxContext != m.MaxContext ||
+		got.MaxInFlight != m.MaxInFlight ||
 		got.OutputMicrosPerMTok != m.OutputMicrosPerMTok || got.DisplayName != m.DisplayName {
 		t.Errorf("Model = %+v, want %+v", got, m)
 	}

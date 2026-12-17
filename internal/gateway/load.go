@@ -28,6 +28,10 @@ type loads struct {
 	// m maps a model key, not an alias, to *destLoad, since two organisations
 	// can use the same alias.
 	m sync.Map
+	// limitedUntil is the latest any destination asked to be left alone
+	// after a 429, in Unix nanoseconds. Until then, a step that does not
+	// measure has to look; after it, it can skip reading every destination.
+	limitedUntil atomic.Int64
 }
 
 const (
@@ -40,6 +44,10 @@ const (
 	// loadPenalty is how long a failed destination is ranked last. Without it,
 	// a dead destination stays unmeasured and idle, so both modes favour it.
 	loadPenalty = 30 * time.Second
+	// maxLimitedFor caps how long a rate-limited destination is ranked last.
+	// A provider asking for an hour usually means a daily quota, and one quick
+	// 429 every few minutes costs less than missing its return.
+	maxLimitedFor = 5 * time.Minute
 )
 
 type destLoad struct {
@@ -50,6 +58,8 @@ type destLoad struct {
 	ewma     time.Duration
 	at       time.Time
 	failedAt time.Time
+	// limitedUntil is when a destination that answered 429 said to come back.
+	limitedUntil time.Time
 }
 
 func newLoads() *loads { return &loads{} }
@@ -67,11 +77,22 @@ func (l *loads) get(key string) *destLoad {
 // The count covers the whole answer, since a streaming model is still busy.
 // The function must be called, or the destination looks busy forever; later
 // calls do nothing.
-func (l *loads) begin(key string) func() {
+//
+// With a limit above 0, begin counts nothing and reports false when the
+// destination already has that many requests in flight.
+func (l *loads) begin(key string, limit int) (func(), bool) {
 	d := l.get(key)
-	d.inflight.Add(1)
+	for {
+		n := d.inflight.Load()
+		if limit > 0 && n >= int64(limit) {
+			return nil, false
+		}
+		if d.inflight.CompareAndSwap(n, n+1) {
+			break
+		}
+	}
 	var once sync.Once
-	return func() { once.Do(func() { d.inflight.Add(-1) }) }
+	return func() { once.Do(func() { d.inflight.Add(-1) }) }, true
 }
 
 // observe records the time to first token, or to the whole answer without
@@ -96,12 +117,34 @@ func (l *loads) observe(key string, ttft time.Duration, now time.Time) {
 	d.at = now
 }
 
-// fail ranks a destination last until loadPenalty has passed.
+// fail ranks a destination last on a measured step until loadPenalty has
+// passed.
 func (l *loads) fail(key string, now time.Time) {
 	d := l.get(key)
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.failedAt = now
+}
+
+// limit ranks a destination that answered 429 last on every trying step, for
+// as long as it asked, or loadPenalty if it did not say. Unlike a failure,
+// this holds for a fallback step too: the provider said when it will answer
+// again, so trying it first until then only adds a round trip.
+func (l *loads) limit(key string, wait time.Duration, now time.Time) {
+	if wait <= 0 {
+		wait = loadPenalty
+	}
+	until := now.Add(min(wait, maxLimitedFor))
+	for {
+		latest := l.limitedUntil.Load()
+		if until.UnixNano() <= latest || l.limitedUntil.CompareAndSwap(latest, until.UnixNano()) {
+			break
+		}
+	}
+	d := l.get(key)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.limitedUntil = until
 }
 
 type reading struct {
@@ -112,6 +155,8 @@ type reading struct {
 	known   bool
 	// failing means it failed within the last loadPenalty.
 	failing bool
+	// limitedFor is how much longer it asked to be left alone after a 429.
+	limitedFor time.Duration
 }
 
 func (l *loads) read(key string, now time.Time) reading {
@@ -125,29 +170,43 @@ func (l *loads) read(key string, now time.Time) reading {
 	if !d.failedAt.IsZero() && now.Sub(d.failedAt) < loadPenalty {
 		r.failing = true
 	}
+	if now.Before(d.limitedUntil) {
+		r.limitedFor = d.limitedUntil.Sub(now)
+	}
 	return r
 }
 
-// order sorts a measured step's destinations in place, best first. The sort is
-// stable, so the written order breaks ties. The rules, in order:
+// order sorts a trying step's destinations in place, best first. The sort is
+// stable, so the order given breaks ties. The rules, in order:
 //
-//  1. A destination that just failed goes last.
-//  2. For latency, one with no recent measurement goes first. Otherwise the
+//  1. A destination that answered 429 goes last until it said to come back.
+//     This is the only rule for a step that does not measure.
+//  2. A destination that just failed goes last.
+//  3. For latency, one with no recent measurement goes first. Otherwise the
 //     first to post a good number would keep all the traffic.
-//  3. Then least in flight, or lowest latency.
+//  4. Then least in flight, or lowest latency.
 //
 // key maps an alias to its model key.
 func (l *loads) order(mode policy.RouteMode, aliases []string, key func(alias string) string) {
-	if len(aliases) < 2 || !mode.Measures() {
+	if len(aliases) < 2 {
 		return
 	}
 	now := time.Now()
+	if !mode.Measures() && now.UnixNano() >= l.limitedUntil.Load() {
+		return
+	}
 	r := make(map[string]reading, len(aliases))
 	for _, a := range aliases {
 		r[a] = l.read(key(a), now)
 	}
 	slices.SortStableFunc(aliases, func(x, y string) int {
 		a, b := r[x], r[y]
+		if al, bl := a.limitedFor > 0, b.limitedFor > 0; al != bl {
+			return lastIf(al)
+		}
+		if !mode.Measures() {
+			return 0
+		}
 		if a.failing != b.failing {
 			return lastIf(a.failing)
 		}
@@ -177,13 +236,18 @@ func (s *Server) orderByLoad(rt policy.Route, aliases []string) {
 	})
 }
 
-// describe says what a measured step currently makes of a destination, for
+// describe says what a trying step currently makes of a destination, for
 // the step's check. It is prose, since it is one replica's recent view.
 func (l *loads) describe(mode policy.RouteMode, key string) string {
-	if !mode.Measures() {
-		return ""
-	}
 	r := l.read(key, time.Now())
+	limited := ""
+	if r.limitedFor > 0 {
+		limited = "rate limited; ranked last for another " +
+			r.limitedFor.Round(time.Second).String()
+	}
+	if !mode.Measures() {
+		return limited
+	}
 	var out string
 	switch {
 	case mode == policy.RouteModeLeastBusy:
@@ -196,5 +260,5 @@ func (l *loads) describe(mode policy.RouteMode, key string) string {
 	if r.failing {
 		out += "; failed within the last " + loadPenalty.String() + ", so it is ranked last"
 	}
-	return out
+	return AppendReading(out, limited)
 }

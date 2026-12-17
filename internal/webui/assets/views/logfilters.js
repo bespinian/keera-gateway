@@ -68,6 +68,15 @@ const NARROWINGS = [
     aria: "User",
     name: (v, names) => names.users[v] || v,
   },
+  // Only the request log: a session is what a client sent.
+  {
+    param: "origin",
+    facet: "origins",
+    label: "Clients and mirrors",
+    aria: "Sent by",
+    name: (v) => (v === "mirror" ? "Mirror copies" : "Sent by clients"),
+    logOnly: true,
+  },
 ];
 
 // Status classes, above the exact statuses: people ask "did anything fail"
@@ -138,18 +147,23 @@ function statusOptions(counts, selected) {
   ].filter(Boolean);
 }
 
-/** narrowings leaves out the user filter for a member. */
-function narrowings(ctx) {
+/** narrowings leaves out the user filter for a member, and the request
+ *  log's own filters elsewhere. */
+function narrowings(ctx, log) {
   return NARROWINGS.filter(
-    (n) => n.param !== "user_id" || ctx.state.me.can_admin_org,
+    (n) =>
+      (n.param !== "user_id" || ctx.state.me.can_admin_org) &&
+      (log || !n.logOnly),
   );
 }
 
 const narrowKey = (param) => "keera.log." + param;
 
-export function readNarrowing(ctx) {
+/** readNarrowing reads the remembered filters. `log` adds the request log's
+ *  own. */
+export function readNarrowing(ctx, { log = false } = {}) {
   const out = {};
-  for (const n of narrowings(ctx))
+  for (const n of narrowings(ctx, log))
     out[n.param] = remembered(narrowKey(n.param)) || "";
   return out;
 }
@@ -229,7 +243,8 @@ export function outcomeSeg(ctx, outcome, counts, onPick = null) {
  *  seconds, so the list need not wait: until the counts come, a set filter
  *  shows its value alone. */
 export function narrowRow(ctx, narrowed, facets, names, lead = null) {
-  const list = narrowings(ctx);
+  // The filters readNarrowing read, so the log draws its own.
+  const list = narrowings(ctx, true).filter((n) => n.param in narrowed);
   const selects = (counts) =>
     list
       .map((n) =>

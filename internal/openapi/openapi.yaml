@@ -2990,6 +2990,15 @@ paths:
                   $ref: "#/components/schemas/Capabilities"
                 max_context_tokens:
                   type: integer
+                max_in_flight:
+                  type: integer
+                  minimum: 0
+                  maximum: 100000
+                  description: |
+                    The most requests it works on at once, per gateway replica,
+                    counted until the last token. One more goes to a route
+                    step's next destination, or is refused with 503
+                    `model_busy`. 0 or left out is no cap.
                 release_date:
                   type: string
                   format: date
@@ -3889,6 +3898,14 @@ paths:
               - failed
               - refused
               - interrupted
+        - name: origin
+          in: query
+          description: "`client` keeps the requests clients sent, `mirror` the copies a router's mirror steps sent. Default: both."
+          schema:
+            type: string
+            enum:
+              - client
+              - mirror
         - name: status
           in: query
           description: One exact status, such as `402`, or a class, such as `5xx`. Anything else filters nothing.
@@ -3982,7 +3999,7 @@ paths:
             text/csv:
               schema:
                 type: string
-                description: "Columns: timestamp, model, status, error, key, key_id, project, user, input_tokens, output_tokens, cost, latency_ms, ttft_ms, stream, estimated, canceled, note."
+                description: "Columns: timestamp, model, status, error, key, key_id, project, user, input_tokens, output_tokens, cost, latency_ms, ttft_ms, stream, estimated, canceled, note, mirror."
           headers:
             Content-Disposition:
               description: "With `format=csv`: an attachment and its file name."
@@ -4053,6 +4070,14 @@ paths:
               - failed
               - refused
               - interrupted
+        - name: origin
+          in: query
+          description: "`client` keeps the requests clients sent, `mirror` the copies a router's mirror steps sent. Default: both."
+          schema:
+            type: string
+            enum:
+              - client
+              - mirror
         - name: status
           in: query
           description: One exact status, such as `402`, or a class, such as `5xx`. Anything else filters nothing.
@@ -8101,6 +8126,9 @@ components:
               type: array
               description: Likely mistakes in the router itself.
               items: { type: string }
+    RouteMode:
+      type: string
+      enum: [instruction, fallback, latency, least-busy, size, header, weighted]
     RouterStep:
       type: object
       description: |
@@ -8113,9 +8141,11 @@ components:
         - `rate_limit` has `requests`, `tokens` and `period`; `budget` has
           `budget_micros` and `period`. Both may have `exceeded`.
         - `system_prompt` has `prompt`.
+        - `mirror` names the model it copies requests to in `ref`, and has
+          `share`. A request passes at most 2 mirror steps.
 
-        Every step but `route` and `model` needs `next`. A router has at most
-        64 steps.
+        A weighted step has `weights` and `stick`. Every step but `route` and
+        `model` needs `next`. A router has at most 64 steps.
       required: [id, kind]
       properties:
         id:
@@ -8124,10 +8154,20 @@ components:
           description: Unique in the router. Lowercase letters, digits and inner hyphens.
         kind:
           type: string
-          enum: [filter, route, rate_limit, budget, model, system_prompt]
+          enum:
+            [filter, route, rate_limit, budget, model, system_prompt, mirror]
         ref:
           type: string
-          description: The filter or model alias a `filter` or `model` step uses.
+          description: The filter or model alias a `filter`, `model` or `mirror` step uses.
+        share:
+          type: integer
+          minimum: 1
+          maximum: 100
+          description: |
+            The percentage of requests a mirror step copies to its model in the
+            background. A session is copied whole or not at all. The client
+            never sees the copy's answer; the copy has its own usage row,
+            marked as a mirror.
         requests:
           type: integer
           format: int64
@@ -8146,8 +8186,7 @@ components:
             A system prompt step's text (up to 16 KiB), or an instruction
             step's instruction (up to 4 KiB).
         mode:
-          type: string
-          enum: [instruction, fallback, latency, least-busy, size, header]
+          $ref: "#/components/schemas/RouteMode"
           description: A route step's way of choosing. Defaults to instruction.
         model:
           type: string
@@ -8165,6 +8204,23 @@ components:
             destination. Exactly one destination has none.
           additionalProperties:
             type: integer
+        weights:
+          type: object
+          description: |
+            A weighted step's weight per destination, from 0 to 1000, relative to
+            the others: 95 and 5 send 5% to the second. Every destination has
+            one, and one is above 0. A destination of weight 0 takes only what
+            fails over from the others.
+          additionalProperties:
+            type: integer
+            minimum: 0
+            maximum: 1000
+        stick:
+          type: string
+          enum: [session, key]
+          description: |
+            What a weighted step keeps on one destination: each session, the
+            default, or everything one key sends.
         header:
           type: string
           maxLength: 64
@@ -8252,7 +8308,7 @@ components:
             fell_back: { type: integer, format: int64 }
             errored: { type: integer, format: int64 }
     RouterDestination:
-      description: Where one router sent its traffic.
+      description: Where one router sent its traffic, or a mirror step its copies.
       allOf:
         - type: object
           required: [alias]
@@ -8299,6 +8355,11 @@ components:
           description: Most used first.
           items:
             $ref: "#/components/schemas/RouterDestination"
+        mirrors:
+          type: array
+          description: The copies each mirror step sent, most first. Nobody saw their answers, so they are not in `total`.
+          items:
+            $ref: "#/components/schemas/RouterDestination"
         chose:
           type: integer
           format: int64
@@ -8343,8 +8404,7 @@ components:
         step:
           type: string
         mode:
-          type: string
-          enum: [instruction, fallback, latency, least-busy, size]
+          $ref: "#/components/schemas/RouteMode"
         model:
           type: string
         destinations:
@@ -8558,8 +8618,7 @@ components:
         step:
           type: string
         mode:
-          type: string
-          enum: [instruction, fallback, latency, least-busy, size, header]
+          $ref: "#/components/schemas/RouteMode"
         model:
           type: string
         destinations:
@@ -8705,6 +8764,9 @@ components:
           $ref: "#/components/schemas/Capabilities"
         max_context_tokens:
           type: integer
+        max_in_flight:
+          type: integer
+          description: The most requests it works on at once, per gateway replica. Left out for no cap.
         release_date:
           type: string
           format: date
@@ -9629,6 +9691,9 @@ components:
         client_request_id:
           type: string
           description: The client's own id.
+        mirror:
+          type: boolean
+          description: A copy a router's mirror step sent. The client never saw its answer. Left out on other requests.
     RequestOutcomes:
       type: object
       description: A window counted by outcome.
@@ -9696,6 +9761,11 @@ components:
           items:
             $ref: "#/components/schemas/FacetCount"
           description: On sessions, each session's last status.
+        origins:
+          type: array
+          items:
+            $ref: "#/components/schemas/FacetCount"
+          description: "Request log only: `client` for what clients sent, `mirror` for what mirror steps copied."
     AgentSession:
       type: object
       description: "One task: a run of requests in one conversation."
@@ -10325,7 +10395,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     InferenceUnavailable:
-      description: No backend serves the model (`no_backend`), a router or filter could not decide, or the gateway cannot check API keys right now (`control_plane_unavailable`).
+      description: No backend serves the model (`no_backend`), a router or filter could not decide, the model is working on as many requests as it is set to take at once (`model_busy`, with a short `Retry-After`), or the gateway cannot check API keys right now (`control_plane_unavailable`).
       content:
         application/json:
           schema:

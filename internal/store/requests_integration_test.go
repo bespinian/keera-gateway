@@ -966,3 +966,75 @@ func TestRequestsWrittenBeforeCompactSpansKeepTheirSteps(t *testing.T) {
 		t.Errorf("rows = %+v, want one with steps %+v", rows, want)
 	}
 }
+
+// A mirror step's copy is marked, and the log can keep or leave out copies,
+// with counts and facets that agree.
+func TestRequestsSplitByOrigin(t *testing.T) {
+	st, ctx := db(t)
+	f := newFixture(t, st, ctx)
+	now := time.Now().UTC().Truncate(time.Second)
+
+	if err := st.WriteEvents(ctx, []Event{
+		{
+			TS: now.Add(-2 * time.Hour), OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-code",
+			Status: 200, RequestID: "req_a", Router: "keera-auto", RouterOutcome: RouterChose,
+		},
+		{
+			TS: now.Add(-2 * time.Hour), OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-trial",
+			Status: 502, Error: "backend fell over", RequestID: "req_a",
+			Router: "keera-auto", RouterOutcome: RouterMirrored,
+		},
+		// A request no router touched is a client's too.
+		{
+			TS: now.Add(-time.Hour), OrgID: f.orgID, KeyID: f.keyID, Alias: "keera-fast",
+			Status: 200, RequestID: "req_b",
+		},
+	}); err != nil {
+		t.Fatalf("WriteEvents: %v", err)
+	}
+	window := RequestQuery{OrgID: f.orgID, From: now.Add(-6 * time.Hour), To: now.Add(time.Hour)}
+
+	for _, tc := range []struct {
+		origin Origin
+		want   []string
+		failed int64
+	}{
+		{OriginAny, []string{"keera-fast", "keera-trial", "keera-code"}, 1},
+		{OriginClient, []string{"keera-fast", "keera-code"}, 0},
+		{OriginMirror, []string{"keera-trial"}, 1},
+	} {
+		q := window
+		q.Origin = tc.origin
+		rows, err := st.Requests(ctx, q)
+		if err != nil {
+			t.Fatalf("Requests(%q): %v", tc.origin, err)
+		}
+		var got []string
+		for _, r := range rows {
+			got = append(got, r.Alias)
+			if r.Mirror != (r.Alias == "keera-trial") {
+				t.Errorf("%s: mirror = %v, want it only on the copy", r.Alias, r.Mirror)
+			}
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("origin %q: rows = %v, want %v", tc.origin, got, tc.want)
+		}
+		c, err := st.Outcomes(ctx, q)
+		if err != nil {
+			t.Fatalf("Outcomes(%q): %v", tc.origin, err)
+		}
+		if c.Total != int64(len(tc.want)) || c.Failed != tc.failed {
+			t.Errorf("origin %q: counts = %+v, want %d in all and %d failed, as the "+
+				"table beside them", tc.origin, c, len(tc.want), tc.failed)
+		}
+	}
+
+	facets, err := st.RequestFilters(ctx, window)
+	if err != nil {
+		t.Fatalf("RequestFilters: %v", err)
+	}
+	want := []FacetCount{{Value: "client", Count: 2}, {Value: "mirror", Count: 1}}
+	if !slices.Equal(facets.Origins, want) {
+		t.Errorf("origins = %+v, want %+v", facets.Origins, want)
+	}
+}

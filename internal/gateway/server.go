@@ -151,6 +151,8 @@ type Server struct {
 	// readOnFor.
 	stopping context.Context
 	stop     context.CancelFunc
+	// copying is the copies mirror steps are still sending.
+	copying sync.WaitGroup
 }
 
 // New builds the data plane.

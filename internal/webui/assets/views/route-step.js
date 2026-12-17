@@ -21,6 +21,7 @@ import {
   compact,
 } from "../ui.js";
 import { facts } from "./detail.js";
+import { MAX_WEIGHT } from "./router-tree.js";
 
 const MODES = [
   {
@@ -58,6 +59,12 @@ const MODES = [
     icon: icons.header,
     name: "Header",
     what: "The client's app says where, with a request header.",
+  },
+  {
+    value: "weighted",
+    icon: icons.weighted,
+    name: "Weighted",
+    what: "Send each a share of requests, such as 5% to a canary.",
   },
 ];
 
@@ -110,6 +117,24 @@ function ordersBy(mode) {
     default:
       return "the order they are written in";
   }
+}
+
+// shareOf is the percentage of requests a weighted step sends dest.
+function shareOf(step, dest) {
+  const total = (step.destinations || []).reduce(
+    (sum, d) => sum + ((step.weights || {})[d] || 0),
+    0,
+  );
+  if (!total) return 0;
+  return (((step.weights || {})[dest] || 0) / total) * 100;
+}
+
+/** shareText says a weighted step's share for dest in words, with of after a
+ *  percentage. */
+export function shareText(step, dest, of = "") {
+  const share = shareOf(step, dest);
+  if (!share) return "only when the others fail";
+  return `${Math.round(share * 10) / 10}%${of}`;
 }
 
 /** tokens renders a ceiling as typed, such as '32k'. */
@@ -198,6 +223,7 @@ export function routeFields(models, step) {
   const reads = () => chosen === "instruction";
   const bySize = () => chosen === "size";
   const byHeader = () => chosen === "header";
+  const byWeight = () => chosen === "weighted";
   // On measured modes the order only breaks ties.
   const ranks = () => measures(chosen);
 
@@ -395,6 +421,68 @@ export function routeFields(models, step) {
       "fallback.",
   );
 
+  // A weighted step's weights, kept like the ceilings. A new destination starts
+  // at 0, so adding one never moves traffic by itself.
+  const weights = { ...(step.weights || {}) };
+  const badWeights = new Set();
+  const weightList = h("div", { class: "stack", style: { gap: "4px" } });
+  const shareNotes = new Map();
+  const syncShares = () => {
+    const shown = { destinations: picked, weights };
+    for (const [alias, note] of shareNotes) {
+      note.textContent = shareText(shown, alias, " of requests");
+    }
+  };
+  const renderWeights = () => {
+    shareNotes.clear();
+    perDestination(weightList, (alias) => {
+      if (weights[alias] === undefined) weights[alias] = 0;
+      const box = h("input", {
+        class: "input mono",
+        style: { maxWidth: "90px" },
+        inputmode: "numeric",
+        value: String(weights[alias]),
+        onInput: () => {
+          const raw = box.value.trim();
+          badWeights.delete(alias);
+          if (/^\d+$/.test(raw) && Number(raw) <= MAX_WEIGHT) {
+            weights[alias] = Number(raw);
+          } else {
+            weights[alias] = 0;
+            badWeights.add(alias);
+          }
+          syncShares();
+        },
+      });
+      const note = h("span", { class: "faint" });
+      shareNotes.set(alias, note);
+      return [box, note];
+    });
+    syncShares();
+  };
+  const weightField = field("Weights", weightList);
+  const stick = h(
+    "select",
+    { class: "select" },
+    h(
+      "option",
+      { value: "session", selected: (step.stick || "session") === "session" },
+      "Each conversation stays on one model",
+    ),
+    h(
+      "option",
+      { value: "key", selected: step.stick === "key" },
+      "Each API key stays on one model",
+    ),
+  );
+  const stickField = field(
+    "Stickiness",
+    stick,
+    "A conversation that changes model loses its prompt cache. By key, a " +
+      "canary reaches a fixed group of callers, but an app with one key " +
+      "goes all one way.",
+  );
+
   const destinationList = h("div", { class: "stack", style: { gap: "6px" } });
   const addDestination = h(
     "button",
@@ -417,6 +505,7 @@ export function routeFields(models, step) {
     syncFallback();
     renderCeilings();
     renderValues();
+    renderWeights();
   };
   // Each dropdown offers only what the others have not taken.
   const renderDestinations = () => {
@@ -487,6 +576,7 @@ export function routeFields(models, step) {
   renderOrder();
   renderCeilings();
   renderValues();
+  renderWeights();
 
   // Fields only an instruction step has. Hidden, so nobody writes an
   // instruction the step then ignores.
@@ -545,8 +635,11 @@ export function routeFields(models, step) {
     ceilingField.hidden = !bySize();
     headerField.hidden = !byHeader();
     valuesField.hidden = !byHeader();
-    // A size step's order is its ceilings, and a header step has none.
-    orderField.hidden = reads() || bySize() || byHeader();
+    weightField.hidden = !byWeight();
+    stickField.hidden = !byWeight();
+    // A size step's order is its ceilings, a weighted step's its weights, and a
+    // header step has none.
+    orderField.hidden = reads() || bySize() || byHeader() || byWeight();
     orderHint.textContent = ranks()
       ? "Only in a tie-break. The gateway reorders these on every request " +
         "from what it measures."
@@ -556,7 +649,10 @@ export function routeFields(models, step) {
       ? "Each with the largest request it should be given."
       : byHeader()
         ? "Each with the values of the header that send a request there."
-        : "";
+        : byWeight()
+          ? "Each with its share of requests. One that fails passes its " +
+            "requests to the others."
+          : "";
     destinationsHint.hidden = !destinationsHint.textContent;
     costBanner.hidden = !reads();
   };
@@ -569,6 +665,8 @@ export function routeFields(models, step) {
     ceilingField,
     headerField,
     valuesField,
+    weightField,
+    stickField,
     orderField,
     fallbackField,
     promptField,
@@ -593,6 +691,18 @@ export function routeFields(models, step) {
       if (reads() && !model.value) {
         throw new Error("Choose the deciding model.");
       }
+      const badWeight = byWeight()
+        ? picked.find((a) => badWeights.has(a))
+        : null;
+      if (badWeight) {
+        throw new Error(
+          `The weight on ${badWeight} is not a whole number from 0 to ` +
+            `${MAX_WEIGHT}.`,
+        );
+      }
+      if (byWeight() && !picked.some((a) => weights[a] > 0)) {
+        throw new Error("Give at least one destination a weight above 0.");
+      }
       if (reads() && !prompt.value.trim()) {
         throw new Error("Write the instruction.");
       }
@@ -614,6 +724,10 @@ export function routeFields(models, step) {
               picked.filter((a) => ceilings[a]).map((a) => [a, ceilings[a]]),
             )
           : {},
+        weights: byWeight()
+          ? Object.fromEntries(picked.map((a) => [a, weights[a] || 0]))
+          : {},
+        stick: byWeight() ? stick.value : "",
       };
     },
   };
@@ -669,24 +783,8 @@ function routeProbe(probe, number) {
   const ranked = measures(probe.mode);
   const banded = probe.mode === "size";
   const labelled = probe.mode === "header";
-  const intro = !probe.ok
-    ? chained
-      ? "This step has nowhere to send a request."
-      : "This step could not place the samples."
-    : banded
-      ? "Each destination, the request sizes it takes first, and whether it " +
-        "is answering. This depends only on size, so it is the full picture."
-      : labelled
-        ? "Each destination, the header values that send a request there, " +
-          "and whether it is answering. This is the full picture."
-        : ranked
-          ? "Each destination in the order this step would try them now, with " +
-            "what it measured. The order can change from minute to minute."
-          : chained
-            ? "Each destination in the order this step would try them. The " +
-              "first that answers serves every request."
-            : "Three very different prompts. They should not all go to the " +
-              "same model.";
+  // A step that places by a rule of its own: a size, a header or a weight.
+  const placed = banded || labelled || probe.mode === "weighted";
   return h(
     "div",
     {},
@@ -697,7 +795,7 @@ function routeProbe(probe, number) {
           `Route step ${number} - ${modeName(probe.mode)}`,
         )
       : null,
-    h("p", { class: "muted", style: { marginTop: 0 } }, intro),
+    h("p", { class: "muted", style: { marginTop: 0 } }, probeIntro(probe)),
     probe.error ? banner("bad", probe.error) : null,
     (probe.warnings || []).map((warning) => banner("warn", warning)),
     facts([
@@ -706,11 +804,7 @@ function routeProbe(probe, number) {
         : null,
       ranked || banded ? ["In the order of", ordersBy(probe.mode)] : null,
       [
-        banded || labelled
-          ? "Places between"
-          : chained
-            ? "Would try, in order"
-            : "Offered",
+        placed ? "Places between" : chained ? "Would try, in order" : "Offered",
         h(
           "div",
           { class: "wrap-chips" },
@@ -749,7 +843,7 @@ function routeProbe(probe, number) {
           table(
             [
               {
-                label: banded || labelled ? "Placed on" : "Tries",
+                label: placed ? "Placed on" : "Tries",
                 shrink: true,
                 cell: (hop) =>
                   h(
@@ -778,9 +872,9 @@ function routeProbe(probe, number) {
               },
               // Why a destination is where it is, when the order is
               // measured.
-              ranked || banded || labelled
+              ranked || placed
                 ? {
-                    label: banded ? "Takes" : labelled ? "For" : "Reading",
+                    label: labelled ? "For" : placed ? "Takes" : "Reading",
                     cell: (hop) =>
                       hop.reading
                         ? h("span", { class: "muted" }, hop.reading)
@@ -831,6 +925,43 @@ function routeProbe(probe, number) {
       ),
     ),
   );
+}
+
+// probeIntro says what a check of one route step shows.
+function probeIntro(probe) {
+  const chained = probe.mode !== "instruction";
+  if (!probe.ok) {
+    return chained
+      ? "This step has nowhere to send a request."
+      : "This step could not place the samples.";
+  }
+  switch (probe.mode) {
+    case "size":
+      return (
+        "Each destination, the request sizes it takes first, and whether it " +
+        "is answering. This depends only on size, so it is the full picture."
+      );
+    case "header":
+      return (
+        "Each destination, the header values that send a request there, " +
+        "and whether it is answering. This is the full picture."
+      );
+    case "weighted":
+      return (
+        "Each destination, its share of requests, and whether it is " +
+        "answering. A request to one that fails goes to the others."
+      );
+  }
+  if (measures(probe.mode)) {
+    return (
+      "Each destination in the order this step would try them now, with " +
+      "what it measured. The order can change from minute to minute."
+    );
+  }
+  return chained
+    ? "Each destination in the order this step would try them. The first " +
+        "that answers serves every request."
+    : "Three very different prompts. They should not all go to the same model.";
 }
 
 // PROMPT_EXAMPLE names kinds of request, not models, since the catalogue says

@@ -60,6 +60,7 @@ import {
   decides,
   chooses,
   valuesFor,
+  shareText,
   checkReport,
   tokens,
 } from "./route-step.js";
@@ -104,6 +105,11 @@ const KIND_TILES = [
     value: "route",
     icon: icons.route,
     what: "Choose the model. Each destination can get its own steps.",
+  },
+  {
+    value: "mirror",
+    icon: icons.mirror,
+    what: "Copy a share of requests to another model, to try it unseen.",
   },
   {
     value: "model",
@@ -596,8 +602,8 @@ export async function routerDetailView(ctx) {
         },
       ),
     );
-    if ((rep.destinations || []).length) {
-      wrap.append(answeredCard(rep.destinations));
+    if ((rep.destinations || []).length + (rep.mirrors || []).length) {
+      wrap.append(answeredCard(rep.destinations || [], rep.mirrors || []));
     }
   }
 
@@ -726,9 +732,26 @@ function renderChain(env, step, slot) {
   return h(
     "div",
     { class: "pl-chain" },
-    renderNode(env, step, slot),
+    step.kind === "mirror" && step.ref
+      ? mirrored(env, step, renderNode(env, step, slot))
+      : renderNode(env, step, slot),
     out ? h("div", { class: "pl-stem" }) : null,
     out,
+  );
+}
+
+/** mirrored hangs the model a mirror copies to under its card, off the path
+ *  the request takes. */
+function mirrored(env, step, card) {
+  const chip = endChip(env, step.ref);
+  chip.classList.add("pl-end-copy");
+  chip.title = "Gets a copy of the request. Its answer goes nowhere.";
+  return h(
+    "div",
+    { class: "pl-mirror" },
+    card,
+    h("div", { class: "pl-mirror-drop" }),
+    chip,
   );
 }
 
@@ -746,15 +769,17 @@ function outgoing(env, step) {
     );
   } else if (step.kind === "route") {
     for (const dest of step.destinations || []) {
-      // A size step's ceilings, or a header step's values, decide which
-      // branch a request takes.
+      // A size step's ceilings, a header step's values, or a weighted step's
+      // weights decide which branch a request takes.
       const ceiling = modeOf(step) === "size" && (step.ceilings || {})[dest];
       const values = modeOf(step) === "header" ? valuesFor(step, dest) : [];
       const label = ceiling
         ? `${dest} ≤ ${tokens(ceiling)}`
         : values.length
           ? `${dest} = ${values.join(", ")}`
-          : dest;
+          : modeOf(step) === "weighted"
+            ? `${dest} · ${shareText(step, dest)}`
+            : dest;
       branches.push(branch(env, label, branchSlot(step, dest), { dest }));
     }
   }
@@ -837,6 +862,10 @@ function nodeName(step) {
       if (!text) return h("span", { class: "faint" }, "Not written");
       return h("span", { class: "pl-prompt", title: step.prompt }, text);
     }
+    case "mirror":
+      // The model hangs under the card.
+      if (!step.ref) return h("span", { class: "faint" }, "Not chosen");
+      return `${step.share || 0}% of requests`;
   }
   return step.ref
     ? h("span", { class: "mono" }, step.ref)
@@ -1013,6 +1042,65 @@ function stepDialog(env, { step, kinds, title, preset = {}, onDone }) {
   if (picker) picker.tiles.firstChild.focus();
 }
 
+/** modelSelect offers the models a router may send to, with chosen
+ *  selected. */
+function modelSelect(env, chosen) {
+  const usable = env.models.filter(
+    (m) => m.enabled !== false && m.kind === "chat" && !m.subscription,
+  );
+  return h(
+    "select",
+    { class: "select" },
+    h("option", { value: "" }, "Choose a model"),
+    usable.map((m) =>
+      h(
+        "option",
+        { value: m.alias, selected: m.alias === chosen },
+        m.alias + (m.location ? ` (${locationName(m.location)})` : ""),
+      ),
+    ),
+  );
+}
+
+/** mirrorFields builds a mirror step's fields: the model copied to, and how
+ *  much of the traffic. */
+function mirrorFields(env, step) {
+  const select = modelSelect(env, step.ref);
+  const share = h("input", {
+    class: "input mono",
+    style: { maxWidth: "90px" },
+    inputmode: "numeric",
+    value: String(step.share || 5),
+  });
+  return {
+    el: h(
+      "div",
+      {},
+      field(
+        "Copy to",
+        select,
+        "It gets the request as the answering model does, after every " +
+          "filter. Its answer goes nowhere, but it is paid for and counts " +
+          "against the same budgets.",
+      ),
+      field(
+        "Share of requests, in %",
+        share,
+        "A conversation is copied whole or not at all. Each copy is in the " +
+          "request log, marked as a mirror.",
+      ),
+    ),
+    read: () => {
+      if (!select.value) throw new Error("Choose a model to copy requests to.");
+      const n = Number(share.value.trim());
+      if (!Number.isInteger(n) || n < 1 || n > 100) {
+        throw new Error("Copy a whole number of percent, from 1 to 100.");
+      }
+      return { ref: select.value, share: n };
+    },
+  };
+}
+
 /** fieldsFor builds a step's fields; read returns their values or throws
  *  what is missing. */
 function fieldsFor(env, kind, step, preset) {
@@ -1056,25 +1144,9 @@ function fieldsFor(env, kind, step, preset) {
         "starts again at midnight UTC or on the 1st.",
     );
   }
+  if (kind === "mirror") return mirrorFields(env, step);
   if (kind === "model") {
-    const usable = env.models.filter(
-      (m) => m.enabled !== false && m.kind === "chat" && !m.subscription,
-    );
-    const select = h(
-      "select",
-      { class: "select" },
-      h("option", { value: "" }, "Choose a model"),
-      usable.map((m) =>
-        h(
-          "option",
-          {
-            value: m.alias,
-            selected: m.alias === (step.ref || preset.model),
-          },
-          m.alias + (m.location ? ` (${locationName(m.location)})` : ""),
-        ),
-      ),
-    );
+    const select = modelSelect(env, step.ref || preset.model);
     return {
       el: field(
         "Model",
@@ -1132,10 +1204,15 @@ function fieldsFor(env, kind, step, preset) {
   };
 }
 
-function answeredCard(destinations) {
+function answeredCard(destinations, mirrors) {
+  // A mirror's copies answered nobody; their failures are what they show.
+  const copies = mirrors.map((d) => ({
+    ...d,
+    alias: `${d.alias} (mirror copies, ${num(d.failed || 0)} failed)`,
+  }));
   return card(
     "Destinations",
-    barList(destinations, {
+    barList([...destinations, ...copies], {
       label: (d) => d.alias || "refused before a model",
       value: (d) => d.requests,
     }),

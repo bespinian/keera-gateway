@@ -41,6 +41,10 @@ func (s *Server) useRouter(c *call, b *body) (*body, bool) {
 			// filter.
 			c.prompts = append(c.prompts, step.Prompt)
 			step = step.Next
+		case policy.StepMirror:
+			// The copy is sent with the request, as it leaves. See mirror.go.
+			s.copyAt(c, step)
+			step = step.Next
 		case policy.StepModel:
 			return b, s.routerModel(c, step)
 		default:

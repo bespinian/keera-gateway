@@ -186,8 +186,11 @@ func (s *Server) requests(w http.ResponseWriter, r *http.Request, p *authn.Princ
 	if !ok {
 		return
 	}
-	orgID := rq.OrgID
 	q := r.URL.Query()
+	if rq.Origin, ok = parseOrigin(w, q); !ok {
+		return
+	}
+	orgID := rq.OrgID
 	rq.From, rq.To = from, to
 	// An id names a request whenever it was made. Someone holding one rarely
 	// knows the day, and the period picked for browsing would hide it.
@@ -311,6 +314,18 @@ func (s *Server) requestQuery(w http.ResponseWriter, r *http.Request, p *authn.P
 	return rq, from, to, true
 }
 
+// parseOrigin reads whose requests the log keeps: the clients', a router's
+// mirror copies, or both. Only the log and its stream take it: a session is
+// a client's.
+func parseOrigin(w http.ResponseWriter, q url.Values) (store.Origin, bool) {
+	o := store.Origin(q.Get("origin"))
+	if !store.ValidOrigin(o) {
+		badRequest(w, "'origin' must be client or mirror")
+		return "", false
+	}
+	return o, true
+}
+
 // trafficHolder is whose requests p may read one by one: empty for an
 // administrator, who reads the whole organisation's, and the member themselves
 // for a member.
@@ -353,7 +368,7 @@ func (s *Server) requestsCSV(w http.ResponseWriter, rows []store.Request, names 
 		"timestamp", "model", "status", "error", "key", "key_id",
 		"project", "user", "input_tokens", "output_tokens",
 		"cost",
-		"latency_ms", "ttft_ms", "stream", "estimated", "canceled", "note",
+		"latency_ms", "ttft_ms", "stream", "estimated", "canceled", "note", "mirror",
 	})
 	for _, q := range rows {
 		_ = cw.Write([]string{
@@ -364,7 +379,7 @@ func (s *Server) requestsCSV(w http.ResponseWriter, rows []store.Request, names 
 			policy.FormatMicros(q.CostMicros),
 			strconv.FormatInt(q.LatencyMS, 10), strconv.FormatInt(q.TTFTMS, 10),
 			strconv.FormatBool(q.Stream), strconv.FormatBool(q.Estimated),
-			strconv.FormatBool(q.Canceled), q.Note,
+			strconv.FormatBool(q.Canceled), q.Note, strconv.FormatBool(q.Mirror),
 		})
 	}
 	cw.Flush()

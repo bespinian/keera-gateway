@@ -42,17 +42,21 @@ const (
 	// StepModel sends the request to one model. It ends a branch.
 	StepModel        StepKind = "model"
 	StepSystemPrompt StepKind = "system_prompt"
+	// StepMirror sends a copy of a share of requests to a model in the
+	// background. The client never sees its answer. It is for trying a model
+	// on real traffic before it answers any.
+	StepMirror StepKind = "mirror"
 )
 
 var stepKinds = []StepKind{
 	StepFilter, StepRoute, StepRateLimit, StepBudget, StepModel,
-	StepSystemPrompt,
+	StepSystemPrompt, StepMirror,
 }
 
 func (k StepKind) Limits() bool { return k == StepRateLimit || k == StepBudget }
 
 // Names reports whether the step names a filter or model in Ref.
-func (k StepKind) Names() bool { return k == StepFilter || k == StepModel }
+func (k StepKind) Names() bool { return k == StepFilter || k == StepModel || k == StepMirror }
 
 // Step is one node of a router.
 type Step struct {
@@ -78,12 +82,17 @@ type Step struct {
 	Destinations []string       `json:"destinations,omitempty"`
 	Ceilings     map[string]int `json:"ceilings,omitempty"`
 	Fallback     string         `json:"fallback,omitempty"`
+	// Weights and Stick are a weighted step's.
+	Weights map[string]int `json:"weights,omitempty"`
+	Stick   Stick          `json:"stick,omitempty"`
 	// Header and Values are a header step's.
 	Header string            `json:"header,omitempty"`
 	Values map[string]string `json:"values,omitempty"`
 	// Period is a limit's. Empty is a minute for a rate limit, a month for a
 	// budget.
 	Period Period `json:"period,omitempty"`
+	// Share is a mirror step's percentage of requests copied, from 1 to 100.
+	Share int `json:"share,omitempty"`
 	// Next follows a filter, or a limit while within it.
 	Next *Step `json:"next,omitempty"`
 	// Exceeded is where a limit sends a request over it. Nil refuses it.
@@ -104,6 +113,10 @@ const MaxStepPromptBytes = 16 << 10
 // MaxRoutePromptBytes bounds a route step's instruction, sent with every
 // request that reaches the step.
 const MaxRoutePromptBytes = 4 << 10
+
+// MaxMirrors bounds the mirror steps on one path, since each copies the
+// request and is paid for.
+const MaxMirrors = 2
 
 // MaxRouterSteps bounds one router. Every step may cost a generation or a
 // counter.
@@ -141,6 +154,8 @@ func (p Router) Uses(kind StepKind, alias string) bool {
 		switch {
 		case s.Kind == kind && s.Ref == alias:
 			return true
+		case kind == StepModel && s.Kind == StepMirror && s.Ref == alias:
+			return true
 		case kind == StepModel && s.Kind == StepRoute &&
 			(s.Model == alias || slices.Contains(s.Destinations, alias)):
 			return true
@@ -154,7 +169,7 @@ func (p Router) Route(s *Step) Route {
 		OrgID: p.OrgID, Router: p.Alias, Step: s.ID,
 		Mode: s.Mode, Model: s.Model, Prompt: s.Prompt,
 		Destinations: s.Destinations, Ceilings: s.Ceilings, Fallback: s.Fallback,
-		Header: s.Header, Values: s.Values,
+		Header: s.Header, Values: s.Values, Weights: s.Weights, Stick: s.Stick,
 	}
 }
 
@@ -220,9 +235,21 @@ type RouterRefs struct {
 	Filters map[string]Filter
 }
 
-// Reaches lists every model the router may send to. Allowing the router
-// allows all of them.
+// Reaches lists every model the router may send a request to, mirrors
+// included. Allowing the router allows all of them.
 func (p Router) Reaches() []string {
+	out := p.Answerers()
+	for s := range p.Steps() {
+		if s.Kind == StepMirror && !slices.Contains(out, s.Ref) {
+			out = append(out, s.Ref)
+		}
+	}
+	return out
+}
+
+// Answerers lists every model whose answer the router may return: Reaches
+// without the mirrors.
+func (p Router) Answerers() []string {
 	var out []string
 	add := func(alias string) {
 		if !slices.Contains(out, alias) {
@@ -244,11 +271,11 @@ func (p Router) Reaches() []string {
 	return out
 }
 
-// Capabilities are those every model the router may send to states: a
+// Capabilities are those every model the router may answer with states: a
 // request can end at any of them. A model find does not know counts as
 // stating none.
 func (p Router) Capabilities(find func(alias string) (Model, bool)) []Capability {
-	reaches := p.Reaches()
+	reaches := p.Answerers()
 	out := []Capability{}
 	if len(reaches) == 0 {
 		return out
@@ -303,14 +330,33 @@ func (p Router) Problem(refs RouterRefs) string {
 			return stepName(s) + " " + msg
 		}
 	}
+	if n := mostMirrors(p.Start); n > MaxMirrors {
+		return fmt.Sprintf("a request may pass %d mirror steps; the limit is %d, since each "+
+			"copies the request and is paid for", n, MaxMirrors)
+	}
 	return ""
+}
+
+// mostMirrors counts the mirror steps on the path from s with the most.
+func mostMirrors(s *Step) int {
+	if s == nil {
+		return 0
+	}
+	most := max(mostMirrors(s.Next), mostMirrors(s.Exceeded))
+	for _, b := range s.Branches {
+		most = max(most, mostMirrors(b))
+	}
+	if s.Kind == StepMirror {
+		most++
+	}
+	return most
 }
 
 // problem says what is wrong with one step, in words that follow its name.
 func (s *Step) problem(refs RouterRefs) string {
 	if !slices.Contains(stepKinds, s.Kind) {
 		return "has the kind '" + string(s.Kind) + "'; use filter, route, rate_limit, budget, " +
-			"system_prompt or model"
+			"system_prompt, mirror or model"
 	}
 	switch {
 	case !s.Kind.Names() && s.Ref != "":
@@ -321,13 +367,16 @@ func (s *Step) problem(refs RouterRefs) string {
 	case s.Kind != StepSystemPrompt && s.Kind != StepRoute && s.Prompt != "":
 		return "sets a 'prompt', which only a system prompt or route step has"
 	case s.Kind != StepRoute && (s.Mode != "" || s.Model != "" || len(s.Destinations) > 0 ||
-		len(s.Ceilings) > 0 || s.Fallback != "" || s.Header != "" || len(s.Values) > 0):
-		return "sets 'mode', 'model', 'destinations', 'ceilings', 'header', 'values' or " +
-			"'fallback', which only a route step has"
+		len(s.Ceilings) > 0 || s.Fallback != "" || s.Header != "" || len(s.Values) > 0 ||
+		len(s.Weights) > 0 || s.Stick != ""):
+		return "sets 'mode', 'model', 'destinations', 'ceilings', 'header', 'values', " +
+			"'weights', 'stick' or 'fallback', which only a route step has"
 	case s.Kind != StepRateLimit && (s.Requests != 0 || s.Tokens != 0):
 		return "sets 'requests' or 'tokens', which only a rate limit has"
 	case s.Kind != StepBudget && s.BudgetMicros != 0:
 		return "sets a budget, which only a budget step has"
+	case s.Kind != StepMirror && s.Share != 0:
+		return "sets a 'share', which only a mirror step has"
 	case !s.Kind.Limits() && s.Period != "":
 		return "sets a 'period', which only a limit has"
 	case !s.Kind.Limits() && s.Exceeded != nil:
@@ -353,6 +402,13 @@ func (s *Step) problem(refs RouterRefs) string {
 	case StepModel:
 		if why := answererProblem(s.Ref, refs); why != "" {
 			return "names '" + s.Ref + "', which " + why
+		}
+	case StepMirror:
+		if why := answererProblem(s.Ref, refs); why != "" {
+			return "copies requests to '" + s.Ref + "', which " + why
+		}
+		if s.Share < 1 || s.Share > 100 {
+			return fmt.Sprintf("copies %d%% of requests; use 1 to 100", s.Share)
 		}
 	case StepRateLimit:
 		return s.RateLimit().Problem()
@@ -417,6 +473,8 @@ func stepName(s *Step) string {
 		return "the budget '" + s.ID + "'"
 	case StepRoute:
 		return "the route step '" + s.ID + "'"
+	case StepMirror:
+		return "the mirror step '" + s.ID + "'"
 	case "":
 		return "the step '" + s.ID + "'"
 	}
@@ -429,7 +487,7 @@ func stepName(s *Step) string {
 func (s *Step) routeProblem(refs RouterRefs) string {
 	if !s.Mode.Valid() {
 		return "has the mode '" + string(s.Mode) + "'; use instruction, size, header, " +
-			"fallback, latency or least-busy"
+			"weighted, fallback, latency or least-busy"
 	}
 	if msg := s.leftoverProblem(); msg != "" {
 		return msg
@@ -440,6 +498,8 @@ func (s *Step) routeProblem(refs RouterRefs) string {
 		return "sets 'ceilings', which only a step with the mode 'size' has"
 	case (s.Header != "" || len(s.Values) > 0) && s.Mode != RouteModeHeader:
 		return "sets 'header' or 'values', which only a step with the mode 'header' has"
+	case (len(s.Weights) > 0 || s.Stick != "") && s.Mode != RouteModeWeighted:
+		return "sets 'weights' or 'stick', which only a step with the mode 'weighted' has"
 	case s.Mode.Decides() && s.Model == "":
 		return "needs a 'model': the model that decides, best a fast one served locally"
 	case s.Mode.Decides() && strings.TrimSpace(s.Prompt) == "":
@@ -477,6 +537,11 @@ func (s *Step) routeProblem(refs RouterRefs) string {
 	}
 	if s.Mode == RouteModeHeader {
 		if msg := s.headerProblem(); msg != "" {
+			return msg
+		}
+	}
+	if s.Mode == RouteModeWeighted {
+		if msg := s.weightsProblem(); msg != "" {
 			return msg
 		}
 	}
@@ -566,6 +631,36 @@ func (s *Step) headerProblem() string {
 			return "sends no value to '" + dest + "', and it is not the fallback, so no " +
 				"request can reach it"
 		}
+	}
+	return ""
+}
+
+// weightsProblem refuses a weighted step that leaves a destination's share unsaid,
+// or sends nothing anywhere. A weight of 0 is allowed: that destination takes
+// no requests of its own, and is tried when the others fail.
+func (s *Step) weightsProblem() string {
+	if !s.Stick.Valid() {
+		return "sticks by '" + string(s.Stick) + "'; use session or key"
+	}
+	for alias := range s.Weights {
+		if !slices.Contains(s.Destinations, alias) {
+			return "has a weight for '" + alias + "', which is not one of its destinations"
+		}
+	}
+	total := 0
+	for _, dest := range s.Destinations {
+		w, ok := s.Weights[dest]
+		switch {
+		case !ok:
+			return "has no weight for '" + dest + "'; give every destination one, such as " +
+				"95 and 5, or 0 for one that only takes over when the others fail"
+		case w < 0 || w > MaxWeight:
+			return fmt.Sprintf("gives '%s' the weight %d; use 0 to %d", dest, w, MaxWeight)
+		}
+		total += w
+	}
+	if total == 0 {
+		return "gives every destination the weight 0, so it would send no request anywhere"
 	}
 	return ""
 }

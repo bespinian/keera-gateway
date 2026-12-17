@@ -186,6 +186,11 @@ type Model struct {
 	// refused. Without a tokeniser the check counts the least a request can be,
 	// so a request near the limit is left to the inference plane.
 	MaxContext int `json:"max_context_tokens"`
+	// MaxInFlight caps the requests this model works on at once, counted per
+	// gateway replica until the last token. A request over it moves to the
+	// next destination of a route step, or is refused. Zero is no cap. It
+	// keeps a self-hosted server from queueing more than it can serve.
+	MaxInFlight int `json:"max_in_flight,omitempty"`
 	// ReleaseDate is YYYY-MM-DD, or empty when not known.
 	ReleaseDate string `json:"release_date,omitempty"`
 	// Location is where the model runs, and so where prompts go: a country,
@@ -585,6 +590,10 @@ type Route struct {
 	// estimated from bytes. Exactly one destination has no ceiling and takes
 	// what is too big for the rest. See https://docs.keera.ch/manage/routers/.
 	Ceilings map[string]int
+	// Weights is a weighted step's share of requests per destination, relative
+	// to the others. Stick says what keeps a caller on one destination.
+	Weights map[string]int
+	Stick   Stick
 	// Header is the request header a header step reads, and Values maps its
 	// values to destinations.
 	Header string
@@ -606,6 +615,8 @@ func (r Route) Refuses() bool { return r.Fallback == "" }
 //   - least-busy tries the one with fewest requests in flight first.
 //   - size picks the destination meant for the request's length.
 //   - header sends the request where one of its headers says.
+//   - weighted sends each destination its weight's share of requests, such as a
+//     canary's 5%. A session, or a key, stays on one destination.
 //
 // Least-busy suits destinations that are alike; latency suits ones that are
 // not. Both use only what this process has seen. See internal/gateway/load.go.
@@ -620,11 +631,48 @@ const (
 	RouteModeLeastBusy   RouteMode = "least-busy"
 	RouteModeSize        RouteMode = "size"
 	RouteModeHeader      RouteMode = "header"
+	RouteModeWeighted    RouteMode = "weighted"
 )
 
 var routeModes = []RouteMode{
 	RouteModeInstruction, RouteModeFallback, RouteModeLatency, RouteModeLeastBusy,
-	RouteModeSize, RouteModeHeader,
+	RouteModeSize, RouteModeHeader, RouteModeWeighted,
+}
+
+// Stick is what a weighted step keeps on one destination, so a conversation is
+// answered by one model and its prompt cache keeps working.
+type Stick string
+
+const (
+	// StickSession keeps a session on one destination, and spreads requests
+	// outside one at random. It is the default, and spreads the traffic of an
+	// app with a single key.
+	StickSession Stick = "session"
+	// StickKey keeps everything one key sends on one destination, so a canary
+	// reaches a fixed group of callers.
+	StickKey Stick = "key"
+)
+
+// Valid reports whether s names a way to stick. Empty means session.
+func (s Stick) Valid() bool { return s == "" || s == StickSession || s == StickKey }
+
+// Share returns a weighted step's share of requests for one destination, from 0
+// to 1, among the destinations given.
+func Share(weights map[string]int, alias string, among []string) float64 {
+	total := 0
+	for _, a := range among {
+		total += weights[a]
+	}
+	if total == 0 {
+		return 0
+	}
+	return float64(weights[alias]) / float64(total)
+}
+
+// Percent writes a share as a percentage to one decimal, as the panel does,
+// such as "33.3%".
+func Percent(share float64) string {
+	return strconv.FormatFloat(math.Round(share*1000)/10, 'f', -1, 64) + "%"
 }
 
 // Valid reports whether m names a mode. Empty means instruction.
@@ -667,6 +715,13 @@ func (m RouteMode) Sizes() bool { return m == RouteModeSize }
 
 func (r Route) Sizes() bool { return r.Mode.Sizes() }
 
+// Places reports whether this mode places each request by a rule of its own:
+// a size, a header value or a weight. Its order is configuration, not a
+// measurement or a decision.
+func (m RouteMode) Places() bool {
+	return m == RouteModeSize || m == RouteModeHeader || m == RouteModeWeighted
+}
+
 // Ceiling returns a destination's ceiling, and whether it has one.
 func (r Route) Ceiling(alias string) (int, bool) {
 	n, ok := r.Ceilings[alias]
@@ -689,8 +744,15 @@ func (r Route) Unbounded() []string {
 // them unquoted into editor configuration.
 const maxAliasLen = 64
 
+// MaxInFlight bounds a model's cap on requests at once.
+const MaxInFlight = 100_000
+
 // MaxHeaderValues bounds how many values a header step knows.
 const MaxHeaderValues = 32
+
+// MaxWeight bounds one weight of a weighted step. Weights are relative, so a
+// thousand allows a share of a tenth of a percent.
+const MaxWeight = 1000
 
 // MaxDestinations bounds a route step. The list goes into every instruction,
 // and a small model picks poorly among too many.

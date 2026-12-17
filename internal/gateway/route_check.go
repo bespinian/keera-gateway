@@ -221,8 +221,11 @@ func (s *Server) checkChain(ctx context.Context, rt policy.Route) RouteProbe {
 		}
 		probe := s.CheckModel(ctx, m)
 		reading := s.load.describe(rt.Mode, m.Key())
-		if bands != nil {
+		switch {
+		case bands != nil:
 			reading = describeBand(bands[i])
+		case rt.Mode == policy.RouteModeWeighted:
+			reading = AppendReading(shareReading(rt, alias, p.Destinations), reading)
 		}
 		p.Chain = append(p.Chain, chainHop(alias, reading, probe))
 	}
@@ -235,14 +238,36 @@ func (s *Server) checkChain(ctx context.Context, rt policy.Route) RouteProbe {
 	return p
 }
 
+// weightedWarnings names each destination of a weighted step that has a
+// share but is not answering.
+func weightedWarnings(p RouteProbe, rt policy.Route) []string {
+	var out []string
+	for _, hop := range p.Chain {
+		if share := policy.Share(rt.Weights, hop.Alias, p.Destinations); !hop.Answers && share > 0 {
+			out = append(out, fmt.Sprintf("'%s' is not answering, so the %s of requests "+
+				"sent to it fail over to the others, and wait for it first",
+				hop.Alias, policy.Percent(share)))
+		}
+	}
+	return out
+}
+
+// AppendReading joins two readings, either of which may be empty.
+func AppendReading(a, b string) string {
+	if a == "" || b == "" {
+		return a + b
+	}
+	return a + "; " + b
+}
+
 // chainHop turns a model check into one hop of a chain.
 func chainHop(alias, reading string, probe Probe) RouteHop {
 	hop := RouteHop{
 		Alias:   alias,
 		Reading: reading,
-		// Failing over on anything less than a 5xx would move traffic off a
+		// The statuses forward fails over on. Any other 4xx still means a
 		// working model.
-		Answers: probe.Reachable && probe.Status < 500,
+		Answers: probe.Reachable && !failsOver(probe.Status),
 		Status:  probe.Status,
 		MS:      probe.TotalMS,
 	}
@@ -268,10 +293,15 @@ func chainWarnings(p RouteProbe, rt policy.Route) []string {
 			up = append(up, hop.Alias)
 		}
 	}
-	// A size, latency or least-busy step moving traffic off its first
+	if rt.Mode == policy.RouteModeWeighted && len(up) > 0 {
+		if out := weightedWarnings(p, rt); len(out) > 0 {
+			return out
+		}
+	}
+	// A step that places or measures moving traffic off its first
 	// destination is working as meant. Only in a fixed order does it mean
 	// the first is down.
-	written := !rt.Sizes() && !rt.Measures()
+	written := !rt.Mode.Places() && !rt.Measures()
 	switch {
 	case len(up) == 0:
 		return []string{"not one destination in this chain answered. Every request " +

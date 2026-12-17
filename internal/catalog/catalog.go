@@ -62,6 +62,9 @@ type Model struct {
 	// Unset, a provider fills in its own; an empty list states none.
 	Capabilities []policy.Capability `yaml:"capabilities"`
 	MaxContext   *int                `yaml:"max_context_tokens"`
+	// MaxInFlight caps the requests the model works on at once, per gateway
+	// replica. Zero or unset is no cap.
+	MaxInFlight int `yaml:"max_in_flight"`
 	// ReleaseDate is the day the model came out, as YYYY-MM-DD.
 	ReleaseDate string `yaml:"release_date"`
 	// Location is where the model runs: a country, such as ch or usa, or
@@ -179,6 +182,7 @@ func ParseModel(m Model) (policy.Model, error) {
 		AudioMicrosPerMinute:     deref(m.AudioMicrosPerMinute),
 		Capabilities:             m.Capabilities,
 		MaxContext:               deref(m.MaxContext),
+		MaxInFlight:              m.MaxInFlight,
 		ReleaseDate:              m.ReleaseDate,
 		Location:                 m.Location,
 		Subscription:             m.Subscription,
@@ -252,6 +256,9 @@ func CheckModel(m *policy.Model, priced bool) error {
 	m.ReleaseDate = strings.TrimSpace(m.ReleaseDate)
 	m.DisplayName = strings.TrimSpace(m.DisplayName)
 	switch {
+	case m.MaxInFlight < 0 || m.MaxInFlight > policy.MaxInFlight:
+		return fmt.Errorf("max_in_flight must be between 0, for no cap, and %d",
+			policy.MaxInFlight)
 	case !policy.ValidLocation(m.Location):
 		return fmt.Errorf("location %q must be a short lowercase name, "+
 			"such as ch, usa or onprem", m.Location)

@@ -46,6 +46,22 @@ func (s *Server) refuse(c *call, ref refusal) {
 	s.closeEarly(c, ev, ref.code, metricModel(s.src, ev.OrgID, ev.Alias))
 }
 
+// busy refuses a request every destination of which was at its cap on
+// requests at once. Nothing reached a model. The wait is short, since a
+// request ends every few seconds.
+func busy(fw forwarded) refusal {
+	msg := fmt.Sprintf("the model '%s' is working on as many requests as it is set to "+
+		"take at once (%d); try again shortly", fw.model.Alias, fw.model.MaxInFlight)
+	if fw.at > 0 {
+		msg = "no model this request could go to could take it, and " + msg
+	}
+	return refusal{
+		status: http.StatusServiceUnavailable,
+		typ:    "server_error", code: "model_busy",
+		msg: msg, retry: time.Second,
+	}
+}
+
 // closeEarly records a request that ended before a model answered. The row
 // carries what the router and filters already charged to the budgets.
 func (s *Server) closeEarly(c *call, ev store.Event, note, metricAlias string) {

@@ -87,11 +87,15 @@ type routeDecision struct {
 // router's earlier steps left it. It only refuses when it cannot place the
 // request and has no fallback.
 func (s *Server) route(ctx context.Context, rt policy.Route, b *body, kind policy.Kind,
-	h http.Header,
+	h http.Header, by string,
 ) (routeDecision, *refusal) {
 	// A size step reads the body but no model. See size.go.
 	if rt.Sizes() {
 		return s.sized(rt, b, kind)
+	}
+	// A weighted step reads only who is asking. See weighted.go.
+	if rt.Mode == policy.RouteModeWeighted {
+		return s.byWeight(rt, by)
 	}
 	// A header step reads neither. See header.go.
 	if rt.Mode == policy.RouteModeHeader {
@@ -256,7 +260,7 @@ func (d *routeDecision) settle(f forwarded) {
 	d.alias = f.model.Alias
 	d.took += f.wasted
 	switch {
-	case f.err != nil, f.resp != nil && f.resp.StatusCode >= 500:
+	case f.err != nil, f.resp != nil && failsOver(f.resp.StatusCode):
 		d.outcome = store.RouterError
 	case f.at > 0, d.outcome == store.RouterFellBack:
 		d.outcome = store.RouterFellBack

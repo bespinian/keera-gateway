@@ -13,7 +13,7 @@ import (
 
 func TestLeastBusyPrefersTheEmptiestDestination(t *testing.T) {
 	l := newLoads()
-	stop := []func(){l.begin("a"), l.begin("a"), l.begin("b")}
+	stop := []func(){started(l, "a"), started(l, "a"), started(l, "b")}
 
 	got := []string{"a", "b", "c"}
 	l.order(policy.RouteModeLeastBusy, got, byAlias)
@@ -34,13 +34,29 @@ func TestLeastBusyPrefersTheEmptiestDestination(t *testing.T) {
 
 func TestReleasingTwiceDoesNotUncountARequest(t *testing.T) {
 	l := newLoads()
-	release := l.begin("a")
+	release := started(l, "a")
 	release()
 	release()
 
 	if got := l.read("a", time.Now()).inflight; got != 0 {
 		t.Errorf("in flight = %d, want 0 - a count that can go negative is a "+
 			"destination this process believes is emptier than empty", got)
+	}
+}
+
+func TestACapHoldsAsManyAsItSays(t *testing.T) {
+	l := newLoads()
+	first, ok1 := l.begin("a", 2)
+	_, ok2 := l.begin("a", 2)
+	if _, ok3 := l.begin("a", 2); !ok1 || !ok2 || ok3 {
+		t.Fatalf("took %v, %v, %v; want two and no third", ok1, ok2, ok3)
+	}
+	first()
+	if _, ok := l.begin("a", 2); !ok {
+		t.Error("a request that ended did not make room")
+	}
+	if _, ok := l.begin("b", 0); !ok {
+		t.Error("a model without a cap was refused")
 	}
 }
 
@@ -114,7 +130,7 @@ func TestAFailedDestinationIsRankedLastInBothModes(t *testing.T) {
 	// either mode.
 	l.fail("down", now)
 	l.observe("up", 700*time.Millisecond, now)
-	release := l.begin("up")
+	release := started(l, "up")
 	defer release()
 
 	for _, mode := range []policy.RouteMode{
@@ -154,6 +170,39 @@ func TestAnUnmeasuredModeIsLeftAlone(t *testing.T) {
 	}
 }
 
+func TestARateLimitedDestinationGoesLastInEveryTryingMode(t *testing.T) {
+	l := newLoads()
+	now := time.Now()
+	l.limit("busy", 10*time.Second, now)
+
+	for _, mode := range []policy.RouteMode{
+		policy.RouteModeFallback, policy.RouteModeLatency, policy.RouteModeLeastBusy,
+	} {
+		got := []string{"busy", "free"}
+		l.order(mode, got, byAlias)
+		if want := []string{"free", "busy"}; !slices.Equal(got, want) {
+			t.Errorf("%s: order = %v, want %v - it said when it would answer again", mode,
+				got, want)
+		}
+	}
+	if r := l.read("busy", now.Add(11*time.Second)); r.limitedFor != 0 {
+		t.Errorf("still limited for %v after the wait it asked for", r.limitedFor)
+	}
+}
+
+func TestARateLimitIsHeldForALimitedTime(t *testing.T) {
+	l := newLoads()
+	now := time.Now()
+	l.limit("quota", 24*time.Hour, now)
+	if r := l.read("quota", now); r.limitedFor > maxLimitedFor {
+		t.Errorf("limited for %v, want at most %v", r.limitedFor, maxLimitedFor)
+	}
+	l.limit("unsaid", 0, now)
+	if r := l.read("unsaid", now); r.limitedFor != loadPenalty {
+		t.Errorf("limited for %v without a Retry-After, want %v", r.limitedFor, loadPenalty)
+	}
+}
+
 func TestDescribeSaysNothingAboutAModeThatMeasuresNothing(t *testing.T) {
 	l := newLoads()
 	if got := l.describe(policy.RouteModeFallback, "a"); got != "" {
@@ -169,3 +218,9 @@ func TestDescribeSaysNothingAboutAModeThatMeasuresNothing(t *testing.T) {
 // byAlias keys each destination by alias, which is unique with one
 // organisation.
 func byAlias(alias string) string { return alias }
+
+// started counts a request as in flight with no cap.
+func started(l *loads, key string) func() {
+	release, _ := l.begin(key, 0)
+	return release
+}

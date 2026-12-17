@@ -88,7 +88,7 @@ export async function requestLog(
 ) {
   if (filters && open) remember(ID_KEY, open);
   const outcome = filters ? "" : currentOutcome();
-  const narrowed = filters ? readNarrowing(ctx) : {};
+  const narrowed = filters ? readNarrowing(ctx, { log: true }) : {};
   const searchedID = filters ? remembered(ID_KEY) || "" : "";
   const rank = ranking(ctx, SORT_KEY);
   // The scope wins over whatever was last picked on the dashboard.
@@ -315,9 +315,9 @@ export async function requestLog(
   }
 }
 
-/** statusCell is a log's status: the pill, its code beside it, and any
- *  message cut to one line under it. */
-export function statusCell(badge, code, message) {
+/** statusCell is a log's status: the pill, its code beside it, any tag
+ *  after that, and any message cut to one line under it. */
+export function statusCell(badge, code, message, tag = null) {
   return h(
     "div",
     { class: "stack" },
@@ -326,6 +326,7 @@ export function statusCell(badge, code, message) {
       { class: "row-tight nowrap" },
       badge,
       h("span", { class: "mono faint tiny" }, code),
+      tag,
     ),
     message
       ? h(
@@ -360,6 +361,9 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
           pill(label, tone),
           String(q.status),
           q.error || q.note,
+          // In the status, not the model, so it shows on a model's own
+          // screen, where a mirrored model's rows are often all copies.
+          q.mirror ? mirrorTag() : null,
         );
       },
     },
@@ -468,6 +472,18 @@ export function requestTable(ctx, rows, names, hide, opts = {}) {
   });
 }
 
+/** mirrorTag marks a copy a router's mirror step sent. */
+function mirrorTag() {
+  return h(
+    "span",
+    {
+      class: "pill",
+      title: "A copy a router's mirror step sent. The client never saw it.",
+    },
+    "Mirror",
+  );
+}
+
 // idSearch finds a request by its id or the client's own. It searches every
 // period: someone holding an id rarely knows the day.
 function idSearch(ctx, value) {
@@ -523,6 +539,8 @@ export function showRequest(ctx, q, names) {
     ],
     // Rows from before v0.7.0 have no id.
     ["Request ID", q.request_id || "-"],
+    // A copy shares the id of the request it copied.
+    q.mirror ? ["Sent by", "A router's mirror step, as a copy"] : null,
     // Most clients send no id of their own.
     q.client_request_id ? ["Client request ID", q.client_request_id] : null,
     [
@@ -577,6 +595,7 @@ export function showRequest(ctx, q, names) {
     title: label,
     subtitle: [
       `${q.alias || "No model"} · `,
+      q.mirror ? "Mirror copy · " : null,
       when(q.created_at, { cls: null }),
     ],
     actions,
@@ -602,7 +621,13 @@ export function showRequest(ctx, q, names) {
             steps,
           )
         : null,
-      q.error ? textBlock("What the client was told", q.error) : null,
+      q.error
+        ? textBlock(
+            // Nobody was told about a copy's failure.
+            q.mirror ? "Why the copy failed" : "What the client was told",
+            q.error,
+          )
+        : null,
       // What went wrong on the way to an answer that was still served, such as
       // a router falling back.
       q.note ? textBlock("On the way to the answer", q.note) : null,
