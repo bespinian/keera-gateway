@@ -105,7 +105,7 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-16.
+// 2026-12-18.
 //
 // Capabilities come from each provider's own pages, checked on 2026-12-15. A
 // model is marked only where its provider says so for that model: a wrong
@@ -558,6 +558,22 @@ var providers = []Provider{{
 	// Every chat model of Mistral calls tools, as its model pages say.
 	ChatCapabilities: callsTools,
 	Models: []ProviderModel{{
+		// The Mistral 5 pages list reasoning as an output but say nothing
+		// of reasoning_effort, so neither is marked as reasoning.
+		ID: "mistral-5-flash", DisplayName: "Mistral 5 Flash",
+		MaxContext: 1_000_000, ReleaseDate: "2026-12-17",
+		InputMicrosPerMTok: 201_600, OutputMicrosPerMTok: 576_000,
+		CachedInputMicrosPerMTok: 24_000,
+		Description:              "large and quick, in preview - coding and agent work, with images",
+		Capabilities:             readsImagesCallsTools,
+	}, {
+		ID: "mistral-5-nano", DisplayName: "Mistral 5 Nano",
+		MaxContext: 1_000_000, ReleaseDate: "2026-12-17",
+		InputMicrosPerMTok: 100_800, OutputMicrosPerMTok: 288_000,
+		CachedInputMicrosPerMTok: 12_000,
+		Description:              "mid-size and quick, in preview - high-volume chat, agent and image tasks",
+		Capabilities:             readsImagesCallsTools,
+	}, {
 		ID: "mistral-large-4", DisplayName: "Mistral Large 4",
 		MaxContext: 1_000_000, ReleaseDate: "2026-10-06",
 		InputMicrosPerMTok: 672_000, OutputMicrosPerMTok: 2_016_000,
@@ -578,7 +594,7 @@ var providers = []Provider{{
 		ID: "zai-glm-5-4", DisplayName: "GLM-5.4",
 		MaxContext: 1_000_000, ReleaseDate: "2026-11-23",
 		InputMicrosPerMTok: 1_344_000, OutputMicrosPerMTok: 4_224_000,
-		CachedInputMicrosPerMTok: 134_400,
+		CachedInputMicrosPerMTok: 172_800,
 		Description:              "very large, reasons in depth - hard coding and long agent work",
 	}, {
 		ID: "zai-glm-5-3", DisplayName: "GLM-5.3",
@@ -792,6 +808,13 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 672_000, OutputMicrosPerMTok: 3_360_000,
 		Description:  "large - coding and agent work",
 		Capabilities: readsImagesCallsTools,
+	}, {
+		// Only on the prices page so far, with no card on the models page to
+		// say what it reads or whether it calls tools, so nothing is marked.
+		ID: "zai-org/GLM-5.3-Flash", DisplayName: "GLM-5.3 Flash",
+		MaxContext: 400_000, ReleaseDate: "2026-08-26",
+		InputMicrosPerMTok: 112_000, OutputMicrosPerMTok: 448_000,
+		Description: "mid-size, quick all-rounder - code, reasoning and tool use",
 	}, {
 		ID: "mistralai/Mistral-Small-4-119B-2603", DisplayName: "Mistral Small 4",
 		MaxContext: 256_000, ReleaseDate: "2026-03-16",
@@ -1109,6 +1132,21 @@ var providers = []Provider{{
 		InputMicrosPerMTok: 181_100, OutputMicrosPerMTok: 6_642_000,
 		CachedInputMicrosPerMTok: 31_500,
 		Description:              "large - hard coding, agent and security work over very long inputs",
+	}, {
+		// CSCS does not say whether these two call tools.
+		ID: "moonshotai/Kimi-K3.1-Pro", DisplayName: "Kimi K3.1 Pro",
+		MaxContext: 1_048_576, ReleaseDate: "2026-10-23",
+		InputMicrosPerMTok: 523_100, OutputMicrosPerMTok: 20_117_500,
+		CachedInputMicrosPerMTok: 65_400,
+		Description:              "very large, reads images - hard coding and long agent work",
+		Capabilities:             readsImages,
+	}, {
+		ID: "deepseek-ai/DeepSeek-V4.1-Flash-1214", DisplayName: "DeepSeek V4.1 Flash",
+		MaxContext: 1_048_576, ReleaseDate: "2026-12-14",
+		InputMicrosPerMTok: 59_800, OutputMicrosPerMTok: 1_245_400,
+		CachedInputMicrosPerMTok: 14_900,
+		Description:              "large and quick, reads images - coding, agent work and long documents",
+		Capabilities:             readsImages,
 	}, {
 		ID: "zai-org/GLM-5.3-Flash", DisplayName: "GLM-5.3 Flash",
 		MaxContext: 1_048_576, ReleaseDate: "2026-08-26",
