@@ -331,7 +331,7 @@ export function statusCell(badge, code, message, tag = null) {
     message
       ? h(
           "span",
-          { class: "muted small", title: message },
+          { class: "sub", title: message },
           oneLine(message, 90),
         )
       : null,

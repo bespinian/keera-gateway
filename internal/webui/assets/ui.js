@@ -963,7 +963,7 @@ export function dotPill(text, tone, tag = "span", props = {}) {
  *  cut short so every row keeps its height; the title holds all of it. */
 export function rowNote(text) {
   if (!text) return null;
-  return h("span", { class: "muted small", title: text }, oneLine(text, 80));
+  return h("span", { class: "sub", title: text }, oneLine(text, 80));
 }
 
 /** rowLink is a row's name as a link to its screen. A table with `open` also
@@ -1271,7 +1271,7 @@ export function trafficSummary(count, noun, flag, note) {
       h("span", { class: "nowrap" }, compact(count), " ", noun),
       flag,
     ),
-    h("div", { class: "faint nowrap small" }, note),
+    h("div", { class: "sub nowrap" }, note),
   );
 }
 

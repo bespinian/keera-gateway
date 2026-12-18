@@ -239,7 +239,7 @@ export async function usageView(ctx) {
         "div",
         { class: "stack" },
         h("span", {}, r.group),
-        h("span", { class: "faint tiny" }, orgNameOf(ctx, r.org_id)),
+        h("span", { class: "sub" }, orgNameOf(ctx, r.org_id)),
       );
     }
     if (groupBy === "org") {
@@ -247,7 +247,7 @@ export async function usageView(ctx) {
         "div",
         { class: "stack" },
         h("span", {}, orgNameOf(ctx, r.group)),
-        h("span", { class: "mono faint tiny" }, r.group),
+        h("span", { class: "sub mono" }, r.group),
       );
     }
     if (groupBy === "model") return h("span", {}, r.group);
@@ -259,7 +259,7 @@ export async function usageView(ctx) {
         "span",
         { class: "stack" },
         h("span", { class: "faint" }, "Deleted"),
-        h("span", { class: "mono faint tiny" }, r.group),
+        h("span", { class: "sub mono" }, r.group),
       );
     }
     return h(
@@ -270,11 +270,11 @@ export async function usageView(ctx) {
       // client's key is only how Keera matched it, so it is left out.
       groupBy === "user"
         ? fullNames[r.group]
-          ? h("span", { class: "faint tiny" }, names.user[r.group])
+          ? h("span", { class: "sub" }, names.user[r.group])
           : null
         : groupBy === "client" || named === r.group
           ? null
-          : h("span", { class: "mono faint tiny" }, r.group),
+          : h("span", { class: "sub mono" }, r.group),
     );
   };
 

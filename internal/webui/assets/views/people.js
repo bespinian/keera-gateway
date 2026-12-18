@@ -126,9 +126,9 @@ export async function peopleView(ctx) {
                 u.email,
                 "This user's traffic, cost and keys",
               ),
-              u.disabled_at ? pill("Disabled", "bad") : null,
+              u.disabled_at ? pill("Disabled", "warn") : null,
             ),
-            h("span", { class: "faint tiny" }, signsInWith(u)),
+            h("span", { class: "sub" }, signsInWith(u)),
           ),
       },
       {

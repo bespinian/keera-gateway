@@ -172,7 +172,7 @@ export async function routersView(ctx) {
             "div",
             { class: "stack" },
             h("span", { class: "nowrap" }, summary(p.start)),
-            h("span", { class: "faint small" }, `${n} ${plural(n, "step")}`),
+            h("span", { class: "sub" }, `${n} ${plural(n, "step")}`),
           );
         },
       },

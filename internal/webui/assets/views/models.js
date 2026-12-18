@@ -17,6 +17,7 @@ import {
   icon,
   icons,
   rowLink,
+  rowNote,
   providerMark,
   modelAliasProblem,
   takenProblem,
@@ -130,7 +131,7 @@ export async function modelsView(ctx) {
               m.alias,
               "This model's traffic and latency",
             ),
-            h("span", { class: "faint small" }, "serves " + servedName(m)),
+            rowNote("serves " + servedName(m)),
           ),
       },
       {
@@ -301,7 +302,7 @@ export async function catalogueView(ctx) {
               ? h("span", {}, r.m.display_name)
               : h("span", { class: "mono" }, r.m.id),
             r.m.description
-              ? h("span", { class: "faint small" }, r.m.description)
+              ? h("span", { class: "sub" }, r.m.description)
               : null,
           ),
       },
@@ -468,7 +469,7 @@ function catalogueTile(ctx, r) {
         h("span", { class: "small" }, providerName(r.p.name)),
         h(
           "span",
-          { class: "faint small" },
+          { class: "sub" },
           [
             runsIn(r) && locationName(runsIn(r)),
             r.m.release_date && releaseDay(r.m.release_date),
@@ -487,7 +488,7 @@ function catalogueTile(ctx, r) {
         r.m.display_name || r.m.id,
       ),
       r.m.display_name
-        ? h("span", { class: "mono faint small" }, r.m.id)
+        ? h("span", { class: "sub mono" }, r.m.id)
         : null,
     ),
     r.m.description

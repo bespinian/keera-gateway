@@ -1080,7 +1080,7 @@ function modelsValue(levels, models, orgName) {
     return h(
       "div",
       { class: "wrap-chips" },
-      allowed.map((a) => pill(a, "accent")),
+      allowed.map((a) => pill(a)),
     );
   }
   return h(
@@ -1398,7 +1398,7 @@ export function modelsCell(lim) {
   if (lim.allowed_models) {
     pills.push(
       ...(lim.allowed_models.length
-        ? lim.allowed_models.map((m) => pill(m, "accent"))
+        ? lim.allowed_models.map((m) => pill(m))
         : [pill("None", "bad")]),
     );
   }

@@ -242,7 +242,7 @@ function keyCard(k, ctx) {
         "div",
         { class: "stack" },
         h("h2", {}, k.name),
-        h("span", { class: "faint mono tiny" }, prefixOf(k)),
+        h("span", { class: "sub mono" }, prefixOf(k)),
       ),
       h("div", { class: "spacer" }),
       statePill(k.state),

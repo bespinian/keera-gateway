@@ -531,12 +531,11 @@ function niceCeil(v) {
 
 /**
  * barList is a ranked list, such as "top models", where the bar is the row,
- * so the label stays readable at any value.
+ * so the label stays readable at any value. Every bar has one colour: it
+ * shows an amount, and a colour per row would give one project a different
+ * colour on each screen.
  */
-export function barList(
-  rows,
-  { label, value, cost = false, colorIndex = 0, color: colorFor } = {},
-) {
+export function barList(rows, { label, value, cost = false } = {}) {
   if (!rows || rows.length === 0) {
     return empty("Nothing recorded yet");
   }
@@ -544,13 +543,8 @@ export function barList(
   return h(
     "div",
     { class: "bars" },
-    rows.map((r, i) => {
+    rows.map((r) => {
       const v = value(r) || 0;
-      // Position picks the colour. A list such as an outcome split passes
-      // `color`, so a row keeps its colour when rows above it drop out.
-      const color = colorFor
-        ? colorFor(r)
-        : `var(--s${((colorIndex + i) % 6) + 1})`;
       return h(
         "div",
         { class: "bar-row" },
@@ -559,10 +553,7 @@ export function barList(
           { class: "bar-track" },
           h("div", {
             class: "bar-fill",
-            style: {
-              width: Math.max(2, (v / max) * 100) + "%",
-              background: color,
-            },
+            style: { width: Math.max(2, (v / max) * 100) + "%" },
           }),
           h("div", { class: "bar-label" }, label(r)),
         ),

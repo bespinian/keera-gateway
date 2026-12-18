@@ -70,8 +70,8 @@ export async function controlKeysView(ctx) {
           h(
             "div",
             { class: "stack" },
-            h("span", {}, k.name),
-            h("span", { class: "faint mono tiny" }, k.prefix + "…"),
+            h("strong", {}, k.name),
+            h("span", { class: "sub mono" }, k.prefix + "…"),
           ),
       },
       {

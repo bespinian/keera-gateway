@@ -346,14 +346,11 @@ export async function modelDetailView(ctx) {
       : [],
     panels: (o, names) => [
       about,
-      barPanel(
-        "Projects by cost",
-        o.top_projects,
-        (r) => names.projects[r.group] || r.group || "No project",
-        (r) => r.cost_micros,
-        0,
-        true,
-      ),
+      barPanel("Projects by cost", o.top_projects, {
+        label: (r) => names.projects[r.group] || r.group || "No project",
+        value: (r) => r.cost_micros,
+        cost: true,
+      }),
       keysPanel(o, names),
     ],
     note:
@@ -423,7 +420,7 @@ export async function userDetailView(ctx) {
     identity: user.name
       ? `${user.email}, ${signsInWith(user)}`
       : signsInWith(user),
-    titleChip: user.disabled_at ? pill("Disabled", "bad") : null,
+    titleChip: user.disabled_at ? pill("Disabled", "warn") : null,
     actions: editable
       ? [
           canAssign && !user.disabled_at
@@ -590,26 +587,23 @@ function failureJump(ctx, text, sessions) {
 }
 
 const modelsPanel = (o) =>
-  barPanel(
-    "Models by tokens",
-    o.top_models,
-    (r) => r.group || "Unknown model",
-    (r) => r.input_tokens + r.output_tokens,
-    1,
-  );
+  barPanel("Models by tokens", o.top_models, {
+    label: (r) => r.group || "Unknown model",
+    value: (r) => r.input_tokens + r.output_tokens,
+  });
 
 const keysPanel = (o, names) =>
-  barPanel(
-    "Keys by cost",
-    o.top_keys,
-    (r) => names.keys[r.group] || r.group || "No key",
-    (r) => r.cost_micros,
-    3,
-    true,
-  );
+  barPanel("Keys by cost", o.top_keys, {
+    label: (r) => names.keys[r.group] || r.group || "No key",
+    value: (r) => r.cost_micros,
+    cost: true,
+  });
 
-function barPanel(title, rows, label, value, colorIndex, cost) {
-  return card(title, barList(rows || [], { label, value, colorIndex, cost }));
+/** barPanel is a card of an overview's top six. They come ranked by cost,
+ *  so a list by tokens is sorted again. */
+export function barPanel(title, rows, { label, value, cost, tools }) {
+  const ranked = [...(rows || [])].sort((a, b) => value(b) - value(a));
+  return card(title, barList(ranked, { label, value, cost }), { tools });
 }
 
 export function facts(rows) {

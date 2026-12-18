@@ -50,7 +50,7 @@ export async function orgsView(ctx) {
               h("strong", {}, o.name),
               o.limited ? pill("Limited", "warn") : null,
             ),
-            h("span", { class: "faint mono tiny" }, o.id),
+            h("span", { class: "sub mono" }, o.id),
           ),
       },
       {
@@ -107,12 +107,6 @@ export async function orgsView(ctx) {
                   "Lift limit",
                 )
               : null,
-            iconButton(
-              icons.pencil,
-              "Edit this organisation",
-              () => orgSettings(ctx, o),
-              { label: `Edit ${o.name}` },
-            ),
             // Not an edit: it switches the organisation every screen shows.
             h(
               "button",
@@ -125,6 +119,12 @@ export async function orgsView(ctx) {
                 },
               },
               "Switch to",
+            ),
+            iconButton(
+              icons.pencil,
+              "Edit this organisation",
+              () => orgSettings(ctx, o),
+              { label: `Edit ${o.name}` },
             ),
             iconButton(
               icons.trash,

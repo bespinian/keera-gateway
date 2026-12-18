@@ -98,7 +98,7 @@ export async function projectsView(ctx) {
               h("span", { class: "faint" }, "No budget"),
               h(
                 "span",
-                { class: "muted small" },
+                { class: "sub" },
                 money(t.spend_micros) + " this month",
               ),
             );
@@ -120,7 +120,7 @@ export async function projectsView(ctx) {
             ),
             h(
               "span",
-              { class: "muted small" },
+              { class: "sub" },
               `${money(t.spend_micros)} of ${money(t.budget_micros)} per ${t.period}`,
             ),
           );

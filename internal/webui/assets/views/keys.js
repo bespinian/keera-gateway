@@ -104,7 +104,7 @@ export async function keysView(ctx) {
               ),
               k.issued_by === "agents" ? agentsPill() : null,
             ),
-            h("span", { class: "faint mono tiny" }, prefixOf(k)),
+            h("span", { class: "sub mono" }, prefixOf(k)),
             k.kind === "subscription"
               ? h(
                   "span",
@@ -167,14 +167,14 @@ export async function keysView(ctx) {
                 h("span", { class: "nowrap" }, num(k.requests), " req"),
                 h(
                   "span",
-                  { class: "faint nowrap small" },
+                  { class: "sub nowrap" },
                   money(k.spend_micros),
                 ),
                 k.subscription_micros
                   ? h(
                       "span",
                       {
-                        class: "faint nowrap small",
+                        class: "sub nowrap",
                         title:
                           "What the Claude plan paid for, at API prices. " +
                           "No budget is charged it.",

@@ -89,7 +89,7 @@ export function stepUse(l) {
     "div",
     { class: "stack", style: { gap: "4px" } },
     meterRow(frac),
-    h("span", { class: "muted small" }, frac >= 1 ? "Used up" : text, resets),
+    h("span", { class: "sub" }, frac >= 1 ? "Used up" : text, resets),
   );
 }
 

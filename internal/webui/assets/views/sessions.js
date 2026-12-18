@@ -45,8 +45,8 @@ import {
   timeKey,
 } from "../ui.js";
 import { placeTip } from "../chart.js";
-import { outcomeMeaning, outcomeOf, oneLine } from "../status.js";
-import { requestTable, showRequest } from "./requestlog.js";
+import { outcomeMeaning, outcomeOf } from "../status.js";
+import { requestTable, showRequest, statusCell } from "./requestlog.js";
 import {
   currentOutcome,
   narrowRow,
@@ -369,13 +369,21 @@ function sessionTable(ctx, rows, names, hide, rank) {
       // In the list, so nobody opens thirty sessions to find the one that
       // died. A session's status is that of its last request.
       label: "Status",
-      cell: (a) => statusCell(a),
+      cell: (a) => sessionStatus(a),
     },
     {
       label: "Model",
       shrink: true,
+      // One a line: on one line, a session that used several models pushed
+      // the last columns off the screen.
       cell: (a) =>
-        (a.models || []).length ? h("span", {}, a.models.join(", ")) : dash(),
+        (a.models || []).length
+          ? h(
+              "div",
+              { class: "stack" },
+              a.models.map((m) => h("span", { class: "nowrap" }, m)),
+            )
+          : dash(),
     },
     !hide.key && {
       label: "Key",
@@ -414,11 +422,13 @@ function sessionTable(ctx, rows, names, hide, rank) {
       shrink: true,
       rank: "tokens",
       cell: (a) =>
-        h(
-          "span",
-          { class: "nowrap muted" },
-          tokens(a.input_tokens, a.output_tokens),
-        ),
+        a.input_tokens + a.output_tokens
+          ? h(
+              "span",
+              { class: "nowrap muted" },
+              tokens(a.input_tokens, a.output_tokens),
+            )
+          : dash(),
     },
     {
       label: "Cost (CHF)",
@@ -452,9 +462,10 @@ function sessionTable(ctx, rows, names, hide, rank) {
   });
 }
 
-// statusCell says how the last call went. A task whose final call was
-// refused did not finish.
-function statusCell(a) {
+// sessionStatus says how the last call went, as the request log shows a
+// request, with the calls that went wrong before it on a line of their own.
+// A task whose final call was refused did not finish.
+function sessionStatus(a) {
   const last = { status: a.last_status, error: a.last_error };
   const [label, tone, why] = outcomeMeaning(last);
   const trouble = [
@@ -462,30 +473,15 @@ function statusCell(a) {
     a.refused ? `${num(a.refused)} refused` : null,
     a.interrupted ? `${num(a.interrupted)} interrupted` : null,
   ].filter(Boolean);
-  return h(
-    "div",
-    { class: "stack", style: { gap: "2px" } },
-    h(
-      "div",
-      { class: "row-tight nowrap" },
-      pill(label, tone),
-      trouble.length
-        ? h("span", { class: "faint tiny" }, trouble.join(" · "))
-        : null,
-    ),
-    a.last_error
-      ? h(
-          "span",
-          {
-            class: "muted small",
-            title: a.last_error,
-          },
-          oneLine(a.last_error, 70),
-        )
-      : outcomeOf(last) === "ok"
-        ? null
-        : h("span", { class: "faint small" }, why),
+  const cell = statusCell(
+    pill(label, tone),
+    a.last_status ? String(a.last_status) : "",
+    a.last_error || (outcomeOf(last) === "ok" ? null : why),
   );
+  if (trouble.length) {
+    cell.append(h("span", { class: "sub" }, trouble.join(" · ")));
+  }
+  return cell;
 }
 
 export async function sessionDetailView(ctx) {

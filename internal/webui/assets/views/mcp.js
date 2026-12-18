@@ -25,6 +25,7 @@ import {
   isAdmin,
   rowActions,
   rowLink,
+  rowNote,
   listHead,
   sectionHead,
   dash,
@@ -76,9 +77,7 @@ export async function mcpView(ctx) {
             m.alias,
             "This server's calls and tools",
           ),
-          m.description
-            ? h("span", { class: "faint small" }, m.description)
-            : null,
+          rowNote(m.description),
         ),
     },
     {

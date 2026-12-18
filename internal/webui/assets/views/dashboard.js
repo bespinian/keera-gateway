@@ -7,11 +7,9 @@ import {
   isAdmin,
   banner,
   windowLabel,
-  card,
   listHead,
 } from "../ui.js";
-import { barList } from "../chart.js";
-import { overviewTiles, trafficCard } from "./detail.js";
+import { barPanel, overviewTiles, trafficCard } from "./detail.js";
 import { firstRun, firstRunDue, memberRun, memberRunDue } from "./firstrun.js";
 import { openFailed } from "./logfilters.js";
 import { orgNameOf } from "./orgs.js";
@@ -71,30 +69,19 @@ export async function dashboardView(ctx) {
   const panels = h(
     "div",
     { class: "grid grid-2", style: { marginTop: "16px" } },
-    card(
-      "Projects by cost",
-      barList(o.top_projects, {
-        label: (r) => names[r.group] || (r.group ? r.group : "No project"),
-        value: (r) => r.cost_micros,
-        cost: true,
-      }),
-      {
-        tools: link(ctx, "/projects", "All projects"),
-      },
-    ),
-    card(
-      "Models by tokens",
-      barList(o.top_models, {
-        // Across organisations, two can have a model of the same alias.
-        label: (r) =>
-          r.org_id ? `${r.group} · ${orgNameOf(ctx, r.org_id)}` : r.group,
-        value: (r) => r.input_tokens + r.output_tokens,
-        colorIndex: 1,
-      }),
-      {
-        tools: link(ctx, "/usage", "Usage report"),
-      },
-    ),
+    barPanel("Projects by cost", o.top_projects, {
+      label: (r) => names[r.group] || (r.group ? r.group : "No project"),
+      value: (r) => r.cost_micros,
+      cost: true,
+      tools: link(ctx, "/projects", "All projects"),
+    }),
+    barPanel("Models by tokens", o.top_models, {
+      // Across organisations, two can have a model of the same alias.
+      label: (r) =>
+        r.org_id ? `${r.group} · ${orgNameOf(ctx, r.org_id)}` : r.group,
+      value: (r) => r.input_tokens + r.output_tokens,
+      tools: link(ctx, "/usage", "Usage report"),
+    }),
   );
 
   const wrap = h(

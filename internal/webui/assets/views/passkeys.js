@@ -301,7 +301,7 @@ function passkeyRows(keys, action) {
           h("strong", {}, k.name),
           h(
             "span",
-            { class: "faint tiny" },
+            { class: "sub" },
             "added ",
             when(k.created_at, { cls: null }),
             k.last_used_at
