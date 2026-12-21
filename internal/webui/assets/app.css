@@ -2036,15 +2036,21 @@ button.pill:hover {
   opacity: 0.6;
 }
 
+/* The rows share the columns, so every track is as long as the others
+   whatever the width of its figure. */
 .bars {
   display: grid;
-  gap: 9px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px 10px;
 }
 .bar-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 10px;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
+}
+.bar-row > :last-child {
+  text-align: right;
 }
 .bar-track {
   height: 22px;
