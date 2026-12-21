@@ -105,9 +105,9 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-18.
+// 2026-12-21.
 //
-// Capabilities come from each provider's own pages, checked on 2026-12-15. A
+// Capabilities come from each provider's own pages, checked on 2026-12-21. A
 // model is marked only where its provider says so for that model: a wrong
 // vision mark makes a gate fail, a wrong reasoning mark fails each chat
 // message that sets an effort, and a model that does more than it says is
@@ -132,15 +132,15 @@ var providers = []Provider{{
 	// marked as reasoning: the OpenAI-compatible API ignores reasoning_effort.
 	ChatCapabilities: readsImagesCallsTools,
 	Models: []ProviderModel{{
-		ID: "claude-opus-5-5", DisplayName: "Claude Opus 5.5",
-		MaxContext: 1_000_000, ReleaseDate: "2026-09-22",
+		ID: "claude-opus-5-6", DisplayName: "Claude Opus 5.6",
+		MaxContext: 1_000_000, ReleaseDate: "2026-12-21",
 		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
 		CachedInputMicrosPerMTok: 192_000,
 		CacheWriteMicrosPerMTok:  4_800_000,
 		Description:              "flagship - long, hard coding and agent work",
 	}, {
-		ID: "claude-sonnet-5-5", DisplayName: "Claude Sonnet 5.5",
-		MaxContext: 1_000_000, ReleaseDate: "2026-09-28",
+		ID: "claude-sonnet-5-6", DisplayName: "Claude Sonnet 5.6",
+		MaxContext: 1_000_000, ReleaseDate: "2026-12-21",
 		InputMicrosPerMTok: 1_920_000, OutputMicrosPerMTok: 9_600_000,
 		CachedInputMicrosPerMTok: 96_000,
 		CacheWriteMicrosPerMTok:  2_400_000,
@@ -173,6 +173,20 @@ var providers = []Provider{{
 		CachedInputMicrosPerMTok: 240_000,
 		CacheWriteMicrosPerMTok:  12_000_000,
 		Description:              "very large and slow - best at writing, weaker at code; replaced by Claude Fable 5.2",
+	}, {
+		ID: "claude-opus-5-5", DisplayName: "Claude Opus 5.5",
+		MaxContext: 1_000_000, ReleaseDate: "2026-09-22",
+		InputMicrosPerMTok: 3_840_000, OutputMicrosPerMTok: 19_200_000,
+		CachedInputMicrosPerMTok: 192_000,
+		CacheWriteMicrosPerMTok:  4_800_000,
+		Description:              "flagship - long, hard coding and agent work; replaced by Claude Opus 5.6",
+	}, {
+		ID: "claude-sonnet-5-5", DisplayName: "Claude Sonnet 5.5",
+		MaxContext: 1_000_000, ReleaseDate: "2026-09-28",
+		InputMicrosPerMTok: 1_920_000, OutputMicrosPerMTok: 9_600_000,
+		CachedInputMicrosPerMTok: 96_000,
+		CacheWriteMicrosPerMTok:  2_400_000,
+		Description:              "mid-size and quick - everyday coding and agent work; replaced by Claude Sonnet 5.6",
 	}, {
 		ID: "claude-sonnet-5", DisplayName: "Claude Sonnet 5",
 		MaxContext: 1_000_000, ReleaseDate: "2026-06-30",
@@ -431,8 +445,8 @@ var providers = []Provider{{
 	Summary: "Google's own Gemini models, on the Gemini API.",
 	// The Gemini API's OpenAI-compatible surface. Gemini caches prompts
 	// without charging for the write. Gemini 3.8 and 3.6 Flash's prices
-	// double on 2027-01-01. From 2027-01-12 a cache write on Gemini 4 costs
-	// 1.25 times its input price.
+	// double on 2027-01-01. From 2027-01-12 a cache write on Gemini 4,
+	// Helium included, costs 1.25 times its input price.
 	Endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
 	// Gemini Decision answers on Google's own Decisions API, at /decisions,
 	// which the gateway speaks for it. See decision_google.go.
@@ -442,8 +456,8 @@ var providers = []Provider{{
 	CachedInput: true,
 	Location:    "usa",
 	// Every chat model of Google reads images and calls tools. Only Gemini 4
-	// is marked as reasoning: the OpenAI-compatible page maps reasoning_effort
-	// for it and not for the Gemini 3 models here.
+	// and Helium are marked as reasoning: the OpenAI-compatible page maps
+	// reasoning_effort for them and not for the Gemini 3 models here.
 	ChatCapabilities: readsImagesCallsTools,
 	Models: []ProviderModel{{
 		ID: "gemini-4-neon", DisplayName: "Gemini 4 Neon",
@@ -453,11 +467,18 @@ var providers = []Provider{{
 		Description:              "frontier-level and fast - complex software engineering, knowledge work and science",
 		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
+		ID: "gemini-helium", DisplayName: "Gemini Helium",
+		MaxContext: 1_048_576, ReleaseDate: "2026-12-18",
+		InputMicrosPerMTok: 1_440_000, OutputMicrosPerMTok: 7_200_000,
+		CachedInputMicrosPerMTok: 72_000,
+		Description:              "large and fast - high-volume work, parallel subagents and everyday coding",
+		Capabilities:             reasonsReadsImagesCallsTools,
+	}, {
 		ID: "gemini-4-hydrogen", DisplayName: "Gemini 4 Hydrogen",
 		MaxContext: 1_048_576, ReleaseDate: "2026-11-12",
 		InputMicrosPerMTok: 1_440_000, OutputMicrosPerMTok: 7_200_000,
 		CachedInputMicrosPerMTok: 72_000,
-		Description:              "large and fast - everyday coding and quick agent steps",
+		Description:              "large and fast - everyday coding and quick agent steps; replaced by Gemini Helium",
 		Capabilities:             reasonsReadsImagesCallsTools,
 	}, {
 		ID: "gemini-4-carbon", DisplayName: "Gemini 4 Carbon",
@@ -514,7 +535,7 @@ var providers = []Provider{{
 		ID: "gemini-decision-1", DisplayName: "Gemini Decision 1",
 		Kind: policy.KindDecision, MaxContext: 262_144, ReleaseDate: "2026-11-11",
 		InputMicrosPerMTok: 96_000,
-		Description:        "decision model - routing, policy checks and rubric scores; replaced by Gemini Decision 2",
+		Description:        "decision model, reads text, images and audio - routing, policy checks and rubric scores; replaced by Gemini Decision 2",
 	}},
 }, {
 	Name:    "deepseek",
@@ -642,6 +663,16 @@ var providers = []Provider{{
 		// it as prompt_audio_seconds. Mistral's cheaper rate for cached audio
 		// is not used: every minute is billed at the full rate. The realtime
 		// model is left out: it only streams.
+		ID: "voxtral-mini-transcribe-3-1", DisplayName: "Voxtral Mini Transcribe 3.1",
+		Kind: policy.KindTranscription, MaxContext: 65_536, ReleaseDate: "2026-12-21",
+		AudioMicrosPerMinute: 3_360,
+		Description:          "small speech to text with speaker labels, in preview - meetings, calls and notes",
+	}, {
+		ID: "voxtral-small-transcribe-3-1", DisplayName: "Voxtral Small Transcribe 3.1",
+		Kind: policy.KindTranscription, MaxContext: 65_536, ReleaseDate: "2026-12-21",
+		AudioMicrosPerMinute: 3_840,
+		Description:          "speech to text with speaker labels, in preview - hard audio, many speakers and languages",
+	}, {
 		ID: "voxtral-mini-transcribe-3-0", DisplayName: "Voxtral Mini Transcribe 3",
 		Kind: policy.KindTranscription, MaxContext: 32_768, ReleaseDate: "2026-10-20",
 		AudioMicrosPerMinute: 3_360,
@@ -809,12 +840,11 @@ var providers = []Provider{{
 		Description:  "large - coding and agent work",
 		Capabilities: readsImagesCallsTools,
 	}, {
-		// Only on the prices page so far, with no card on the models page to
-		// say what it reads or whether it calls tools, so nothing is marked.
 		ID: "zai-org/GLM-5.3-Flash", DisplayName: "GLM-5.3 Flash",
 		MaxContext: 400_000, ReleaseDate: "2026-08-26",
 		InputMicrosPerMTok: 112_000, OutputMicrosPerMTok: 448_000,
-		Description: "mid-size, quick all-rounder - code, reasoning and tool use",
+		Description:  "mid-size, quick all-rounder - code, reasoning and tool use",
+		Capabilities: readsImagesCallsTools,
 	}, {
 		ID: "mistralai/Mistral-Small-4-119B-2603", DisplayName: "Mistral Small 4",
 		MaxContext: 256_000, ReleaseDate: "2026-03-16",
@@ -902,12 +932,6 @@ var providers = []Provider{{
 		Description:  "large and quick - coding, agent work and long documents",
 		Capabilities: callsTools,
 	}, {
-		ID: "deepseek-ai/DeepSeek-V4-Flash-0731", DisplayName: "DeepSeek V4 Flash",
-		MaxContext: 524_288, ReleaseDate: "2026-07-31",
-		InputMicrosPerMTok: 450_000, OutputMicrosPerMTok: 1_800_000,
-		Description:  "mid-size and quick - large codebases and long documents",
-		Capabilities: callsTools,
-	}, {
 		ID: "Qwen/Qwen3-Coder-Next", DisplayName: "Qwen3 Coder Next",
 		MaxContext: 262_144, ReleaseDate: "2026-02-03",
 		InputMicrosPerMTok: 340_000, OutputMicrosPerMTok: 1_700_000,
@@ -962,9 +986,10 @@ var providers = []Provider{{
 		Description:  "small, fast OCR - turns images of pages into text; not for chat or code",
 		Capabilities: readsImages,
 	}, {
-		ID: "opendatalab/MinerU2.5-2509-1.2B", DisplayName: "MinerU 2.5",
-		MaxContext: 16_384, ReleaseDate: "2025-09-19",
-		InputMicrosPerMTok: 20_000, OutputMicrosPerMTok: 60_000,
+		// The wiki does not list it yet; the context is its maker page's.
+		ID: "opendatalab/MinerU2.5-Pro-2605-1.2B", DisplayName: "MinerU 2.5 Pro",
+		MaxContext: 16_384, ReleaseDate: "2026-05-20",
+		InputMicrosPerMTok: 30_000, OutputMicrosPerMTok: 90_000,
 		Description:  "document parsing - turns images of pages into text, tables and formulas; not for chat",
 		Capabilities: readsImages,
 	}, {
@@ -1043,7 +1068,8 @@ var providers = []Provider{{
 		ID: "inference-gpt-oss-120b", DisplayName: "gpt-oss-120b",
 		MaxContext: 131_072, ReleaseDate: "2025-08-05",
 		InputMicrosPerMTok: 115_400, OutputMicrosPerMTok: 461_700,
-		Description: "mid-size, reasons before it answers - everyday work and tool use",
+		Description:  "mid-size, reasons before it answers - everyday work and tool use",
+		Capabilities: callsTools,
 	}, {
 		ID: "inference-gemma4-31b", DisplayName: "Gemma 4 31B",
 		MaxContext: 131_072, ReleaseDate: "2026-04-02",
