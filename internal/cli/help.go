@@ -177,6 +177,9 @@ var commands = []command{
 			{
 				name: "delete", args: "<org>", summary: "delete an organisation and everything in it",
 				flags: []string{"yes", "json"},
+				prose: "Only an operator deletes one here. An administrator deletes their own " +
+					"organisation in the panel, under Settings, once the operator has settled what " +
+					"still binds it, such as an invoice or a recurring charge.",
 			},
 		},
 		examples: []string{

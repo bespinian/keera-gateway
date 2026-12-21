@@ -210,3 +210,60 @@ func TestAMemberSeesOnlyTheTrafficOfTheirOwnKeys(t *testing.T) {
 		t.Errorf("alice's usage report has %d people, want everyone's", count(usage, "data"))
 	}
 }
+
+// An administrator deletes their own organisation from a fresh panel session.
+// Credit is given up only when they say so, and an operator's account in it
+// leaves it to the operator.
+func TestAnAdministratorDeletesTheirOwnOrganisation(t *testing.T) {
+	tn := twoTenants(t)
+	st := tn.srv.st
+	carol := &authn.Principal{
+		Via: authn.MethodSession, Role: authn.RoleAdmin, OrgID: "org_a", UserID: "user_carol",
+		SignedInAt: time.Now(),
+	}
+	if _, err := st.Grant(tn.ctx, store.Payment{
+		ID: "pay_a", OrgID: "org_a", AmountMicros: 5_000_000, Actor: "operator", Note: "welcome",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	w := tn.call(tn.srv.deleteOrg, carol, http.MethodDelete, "/v1/orgs/org_a", "")
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "credit_left") {
+		t.Fatalf("with credit: status = %d, want 409 credit_left: %s", w.Code, w.Body)
+	}
+	if _, err := st.OrgByID(tn.ctx, "org_a"); err != nil {
+		t.Fatalf("a refused delete removed the organisation: %v", err)
+	}
+
+	w = tn.call(tn.srv.deleteOrg, carol, http.MethodDelete, "/v1/orgs/org_a?give_up_credit=1", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("giving up the credit: status = %d, want 200: %s", w.Code, w.Body)
+	}
+	var gone struct{ Users, Keys int }
+	if err := json.Unmarshal(w.Body.Bytes(), &gone); err != nil || gone.Users != 3 || gone.Keys != 3 {
+		t.Errorf("reply = %s, want 3 users and 3 keys gone", w.Body)
+	}
+	if _, err := st.OrgByID(tn.ctx, "org_a"); err != store.ErrNotFound {
+		t.Errorf("org_a after the delete: %v, want ErrNotFound", err)
+	}
+	entries, err := st.ListAudit(tn.ctx, store.AuditQuery{OrgID: "org_a", Action: "org.delete"})
+	if err != nil || len(entries) != 1 || !strings.Contains(string(entries[0].Detail), "5000000") {
+		t.Errorf("audit = %+v, %v; want one entry with the credit given up", entries, err)
+	}
+
+	// An operator's account in org_b: deleting it would delete them.
+	if _, err := st.AddUser(tn.ctx, "user_olga", "org_b", "olga@another.example.ch", "sso:olga", "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.AddUser(tn.ctx, "user_erin", "org_b", "erin@another.example.ch", "sso:erin", "admin"); err != nil {
+		t.Fatal(err)
+	}
+	erin := &authn.Principal{
+		Via: authn.MethodSession, Role: authn.RoleAdmin, OrgID: "org_b", UserID: "user_erin",
+		SignedInAt: time.Now(),
+	}
+	w = tn.call(tn.srv.deleteOrg, erin, http.MethodDelete, "/v1/orgs/org_b?give_up_credit=1", "")
+	if w.Code != http.StatusConflict || !strings.Contains(w.Body.String(), "operator_in_org") {
+		t.Errorf("with an operator in it: status = %d, want 409 operator_in_org: %s", w.Code, w.Body)
+	}
+}

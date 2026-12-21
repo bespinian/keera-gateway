@@ -1440,9 +1440,24 @@ paths:
       tags: [tenancy]
       summary: Delete an organisation
       description: |
-        Only an operator may, and not on the organisation they are signed in
-        to. It removes the organisation's projects, users and keys. The request
-        log, billing and audit log stay.
+        It removes the organisation's projects, users and keys. The request
+        log, billing and audit log stay. It cannot be undone.
+
+        An operator may delete any organisation but the one they are signed in
+        to. An administrator may delete their own, from the panel within 15
+        minutes of signing in, so not with a command-line token or a control
+        key; otherwise the code is `sign_in_again` or `forbidden`. They are
+        refused while something still binds it to the deployment, which the
+        operator settles: an operator's account in it (`operator_in_org`),
+        billing by invoice (`org_invoiced`), a recurring charge
+        (`org_has_charges`), a payment under way (`payment_pending`) or a debt
+        (`credit_owed`). Credit left over is given up only with
+        `give_up_credit=1` (`credit_left`).
+      parameters:
+        - name: give_up_credit
+          in: query
+          description: '"1" gives up the credit left over, when an administrator deletes.'
+          schema: { type: string, enum: ["1"] }
       responses:
         "200":
           description: What the delete removed.
@@ -1474,6 +1489,13 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+          description: |
+            Something still binds the organisation to the deployment
+            (`operator_in_org`, `org_invoiced`, `org_has_charges`,
+            `payment_pending`, `credit_owed`), or it has credit left
+            (`credit_left`).
   /control/v1/projects:
     post:
       operationId: createProject

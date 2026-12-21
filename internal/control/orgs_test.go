@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/httpx"
@@ -133,6 +134,30 @@ func TestHandlersRefuseWhatTheCallerMayNotDo(t *testing.T) {
 		{
 			"a member deletes an organisation", s.deleteOrg, member("org_1"), del, "/v1/orgs/org_2",
 			"", forbidden, "only an operator",
+		},
+		// An administrator may delete their own organisation, but it takes
+		// every member's account and cannot be undone: only from the panel,
+		// moments after signing in, so a taken cookie or token cannot.
+		{
+			"an administrator deletes their own from the command line", s.deleteOrg,
+			&authn.Principal{Via: authn.MethodCLI, Role: authn.RoleAdmin, OrgID: "org_1", UserID: "user_admin"},
+			del, "/v1/orgs/org_1", "", forbidden, "in the panel",
+		},
+		{
+			"an administrator's control key deletes its organisation", s.deleteOrg,
+			&authn.Principal{
+				Via: authn.MethodControlKey, Role: authn.RoleAdmin, OrgID: "org_1",
+				KeyID: "ckey_1", KeyRole: authn.KeyAdmin,
+			},
+			del, "/v1/orgs/org_1", "", forbidden, "in the panel",
+		},
+		{
+			"an administrator deletes their own an hour after signing in", s.deleteOrg,
+			&authn.Principal{
+				Via: authn.MethodSession, Role: authn.RoleAdmin, OrgID: "org_1", UserID: "user_admin",
+				SignedInAt: time.Now().Add(-time.Hour),
+			},
+			del, "/v1/orgs/org_1", "", forbidden, "sign_in_again",
 		},
 		// It would sign them out mid-request and could remove the last operator.
 		{
@@ -372,5 +397,38 @@ func TestATakenNameOrDomainIsAConflict(t *testing.T) {
 			!strings.Contains(body, "another organisation") {
 			t.Errorf("body = %q, want %s and what holds it", body, c.code)
 		}
+	}
+}
+
+// What still binds an organisation keeps its administrator from deleting it,
+// with the reason, until the operator settles it. Credit left over goes only
+// when they say so.
+func TestTiesKeepAnAdministratorFromDeletingTheirOrganisation(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ties   store.OrgTies
+		giveUp bool
+		code   string
+	}{
+		{"nothing", store.OrgTies{}, false, ""},
+		{"an operator's account", store.OrgTies{Operators: 1}, true, "operator_in_org"},
+		{"an invoice", store.OrgTies{Invoiced: true}, true, "org_invoiced"},
+		{"a recurring charge", store.OrgTies{Charges: 1}, true, "org_has_charges"},
+		{"a payment under way", store.OrgTies{PendingPayments: 1}, true, "payment_pending"},
+		{"a debt", store.OrgTies{BalanceMicros: -1}, true, "credit_owed"},
+		{"credit", store.OrgTies{BalanceMicros: 12_340_000}, false, "credit_left"},
+		{"credit given up", store.OrgTies{BalanceMicros: 12_340_000}, true, ""},
+	} {
+		err := tiesRefusal(tc.ties, tc.giveUp)
+		var code string
+		if tie, ok := err.(*tied); ok {
+			code = tie.code
+		}
+		if code != tc.code {
+			t.Errorf("%s: refused with %q (%v), want %q", tc.name, code, err, tc.code)
+		}
+	}
+	if got := tiesRefusal(store.OrgTies{BalanceMicros: 12_340_000}, false).Error(); !strings.Contains(got, "CHF 12.34") {
+		t.Errorf("message = %q, want the amount in francs", got)
 	}
 }

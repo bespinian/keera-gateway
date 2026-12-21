@@ -1837,6 +1837,19 @@ func TestDeleteJSONKeepsWhatTheServerSaid(t *testing.T) {
 	}
 }
 
+// The server lets an administrator delete their own organisation only from
+// the panel, so the command says so before asking for the name.
+func TestAnAdministratorIsSentToThePanelToDelete(t *testing.T) {
+	quiet(t)
+	newFakeControl(t, map[string]any{
+		"GET /v1/orgs": map[string]any{"data": []any{map[string]any{"id": "org_1", "name": "Example Bank"}}},
+	})
+	err := Run(t.Context(), []string{"org", "delete", "org_1"})
+	if err == nil || !strings.Contains(err.Error(), "in the panel") {
+		t.Errorf("err = %v, want it to send them to the panel", err)
+	}
+}
+
 // A leading flag means the listing, or the list of verbs where there is none.
 func TestALeadingFlagIsTheListing(t *testing.T) {
 	quiet(t)

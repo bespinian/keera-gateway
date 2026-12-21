@@ -243,6 +243,16 @@ func (r *orgRun) delete(ctx context.Context) error {
 		return err
 	}
 	if !r.yes {
+		// The server refuses an administrator here, and saying so before the
+		// prompt spares them typing the name for nothing.
+		me, err := whoami(ctx, r.c)
+		if err != nil {
+			return err
+		}
+		if !me.Unrestricted {
+			return errors.New("only an operator deletes an organisation from the command line; " +
+				"an administrator deletes their own in the panel, under Settings")
+		}
 		if err := confirmOrgDelete(ctx, r.c, orgID); err != nil {
 			return err
 		}

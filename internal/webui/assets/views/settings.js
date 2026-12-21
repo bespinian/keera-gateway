@@ -1,13 +1,23 @@
 // Settings: the organisation itself and its guardrails, the ceiling for every
-// project and key. An administrator edits the guardrails. Only an operator
-// changes the name and email domain, as the domain decides which
-// organisation a sign-in joins.
+// project and key. An administrator edits the guardrails and can delete the
+// organisation. Only an operator changes the name and email domain, as the
+// domain decides which organisation a sign-in joins. An operator deletes
+// organisations under Organisations.
 
 import { api } from "../api.js";
-import { h, icon, icons, card, link, busyButton, emptyState } from "../ui.js";
+import {
+  h,
+  icon,
+  icons,
+  card,
+  link,
+  busyButton,
+  emptyState,
+  isAdmin,
+} from "../ui.js";
 import { facts } from "./detail.js";
 import { openGuardrails, guardrailFacts } from "./guardrails.js";
-import { orgSettings } from "./orgs.js";
+import { orgSettings, deleteOrg } from "./orgs.js";
 
 export async function settingsView(ctx) {
   const orgID = ctx.orgID || ctx.state.me.org_id;
@@ -99,5 +109,32 @@ export async function settingsView(ctx) {
     },
   );
 
-  return h("div", { class: "grid grid-2" }, about, guardrails);
+  // The server refuses what the operator has to settle first, and says why.
+  const leave =
+    isAdmin(ctx) && !operator
+      ? card(
+          "Delete organisation",
+          h(
+            "p",
+            { class: "hint", style: { marginBottom: 0 } },
+            "Deletes this organisation with its projects, people and keys, " +
+              "your own account too. It cannot be undone, and needs a " +
+              "sign-in from the last 15 minutes.",
+          ),
+          {
+            tools: h(
+              "button",
+              {
+                class: "btn btn-sm btn-danger",
+                title: `Delete ${org.name}`,
+                onClick: () => deleteOrg(ctx, org, { own: true }),
+              },
+              icon(icons.trash),
+              "Delete",
+            ),
+          },
+        )
+      : null;
+
+  return h("div", { class: "grid grid-2" }, about, guardrails, leave);
 }

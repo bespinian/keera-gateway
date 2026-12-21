@@ -185,7 +185,12 @@ export const api = {
     request("PATCH", path`/v1/orgs/${id}`, { name, email_domain: emailDomain }),
   liftOrgLimit: (id) =>
     request("PATCH", path`/v1/orgs/${id}`, { limited: false }),
-  deleteOrg: (id) => request("DELETE", path`/v1/orgs/${id}`),
+  // giveUpCredit is for an administrator deleting their own, with credit left.
+  deleteOrg: (id, { giveUpCredit } = {}) =>
+    request(
+      "DELETE",
+      path`/v1/orgs/${id}` + query({ give_up_credit: giveUpCredit ? "1" : "" }),
+    ),
 
   projects: (orgID) => get("/v1/projects" + query({ org_id: orgID })),
   createProject: (orgID, name, description) =>

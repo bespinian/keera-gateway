@@ -1,5 +1,6 @@
 // Organisations, for the operator only: one row per customer, and the email
-// domain that decides where their people land on first sign-in.
+// domain that decides where their people land on first sign-in. An
+// administrator deletes their own from Settings, through deleteOrg.
 
 import { api } from "../api.js";
 import {
@@ -21,6 +22,7 @@ import {
   when,
   timeKey,
   blank,
+  money,
 } from "../ui.js";
 import { orgChoices, noteRecent, pickOrg } from "../orgpicker.js";
 
@@ -285,18 +287,24 @@ function cannotDeleteOwn(org) {
 }
 
 // deleteOrg is the most damaging thing the panel can do, so it shows what
-// would go and asks for the name to be typed.
-function deleteOrg(ctx, org) {
+// would go and asks for the name to be typed. own is an administrator
+// deleting their own: their account goes too, so the panel goes back to
+// sign-in, and credit left over is given up only when they tick it.
+export function deleteOrg(ctx, org, { own = false } = {}) {
   const summary = h("div", { class: "muted" }, "Counting what it holds…");
   const name = h("input", {
     class: "input",
     placeholder: org.name,
     autocomplete: "off",
     disabled: true,
-    onInput: () => {
-      button.disabled = name.value.trim() !== org.name;
-    },
+    onInput: () => ready(),
   });
+  const credit = h("div");
+  let giveUp = null;
+  const ready = () => {
+    button.disabled =
+      name.value.trim() !== org.name || (giveUp !== null && !giveUp.checked);
+  };
   const { button } = formModal({
     title: `Delete ${org.name}?`,
     body: h(
@@ -320,13 +328,21 @@ function deleteOrg(ctx, org) {
         ),
         name,
       ),
+      credit,
     ),
     submitLabel: "Delete organisation",
     danger: true,
-    done: (gone) => `${gone.name || org.name} deleted`,
-    ctx,
+    // Their session went with it: nothing here can load any more.
+    done: own ? undefined : (gone) => `${gone.name || org.name} deleted`,
+    ctx: own ? undefined : ctx,
     submit: async () => {
-      const gone = await api.deleteOrg(org.id);
+      const gone = await api.deleteOrg(org.id, {
+        giveUpCredit: !!(giveUp && giveUp.checked),
+      });
+      if (own) {
+        location.href = "/";
+        return gone;
+      }
       // The shell's list, as in keepOrg.
       ctx.state.orgs = (ctx.state.orgs || []).filter((o) => o.id !== org.id);
       if (ctx.state.orgID === org.id) {
@@ -343,7 +359,22 @@ function deleteOrg(ctx, org) {
     api.projects(org.id).catch(() => null),
     api.users(org.id).catch(() => null),
     api.keys(org.id).catch(() => null),
-  ]).then(([projects, users, keys]) => {
+    // Off without card payments. The server refuses credit not given up
+    // anyway, so a failed read only loses the box.
+    own ? api.creditAccount(org.id).catch(() => null) : null,
+  ]).then(([projects, users, keys, account]) => {
+    const balance = account?.account?.balance_micros || 0;
+    if (balance > 0) {
+      giveUp = h("input", { type: "checkbox", onChange: () => ready() });
+      credit.replaceChildren(
+        h(
+          "label",
+          { class: "row-tight", style: { marginTop: "12px" } },
+          giveUp,
+          `Give up the ${money(balance)} of credit left. It is not refunded.`,
+        ),
+      );
+    }
     // A list that failed to load is left out, not shown as 0.
     const counts = [
       [projects && (projects.data || []).length, "project"],
@@ -371,8 +402,11 @@ function deleteOrg(ctx, org) {
       h(
         "div",
         { class: "hint", style: { marginTop: "8px" } },
-        "Everyone in it is signed out, and every key stops working at once. " +
-          "Usage history and the audit log are kept.",
+        own
+          ? "Everyone in it is signed out, you too, and every key stops " +
+              "working at once. Usage history and the audit log are kept."
+          : "Everyone in it is signed out, and every key stops working at once. " +
+              "Usage history and the audit log are kept.",
       ),
     );
     name.disabled = false;

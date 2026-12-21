@@ -38,9 +38,27 @@ var errUserDisabled = errors.New("the account is disabled")
 // passkeyNameMax is in runes. A longer name is cut.
 const passkeyNameMax = 64
 
-// passkeyStepUp is how recent a sign-in has to be to add a passkey. A passkey
-// outlives every session, so a stolen cookie must not be able to plant one.
-const passkeyStepUp = 15 * time.Minute
+// stepUp is how recent a sign-in has to be for what a stolen cookie must not
+// do: plant a passkey, which outlives every session, or delete an
+// organisation, which cannot be undone.
+const stepUp = 15 * time.Minute
+
+// signedInJustNow refuses anything but a panel session from the last stepUp:
+// not a command-line token, not a control key, and not a session that may
+// have been taken. what finishes "sign out and in again to".
+func signedInJustNow(w http.ResponseWriter, p *authn.Principal, what string) bool {
+	if p.Via != authn.MethodSession {
+		forbid(w, what+" in the panel")
+		return false
+	}
+	if time.Since(p.SignedInAt) > stepUp {
+		httpx.WriteError(w, http.StatusForbidden, "permission_error", "sign_in_again",
+			fmt.Sprintf("sign out and in again to %s; it needs a sign-in "+
+				"from the last %d minutes", what, int(stepUp.Minutes())))
+		return false
+	}
+	return true
+}
 
 // The messages a refused ceremony gets. The reason goes to the log only.
 const (
@@ -405,16 +423,7 @@ func (s *Server) ownPasskeyAccount(w http.ResponseWriter, r *http.Request,
 		forbid(w, "the operator key belongs to no person, so it has no passkeys")
 		return store.User{}, false
 	}
-	// Only from a browser that signed in moments ago: not with a
-	// command-line token, and not with a session that may have been taken.
-	if p.Via != authn.MethodSession {
-		forbid(w, "add a passkey in the panel, not from the command line")
-		return store.User{}, false
-	}
-	if time.Since(p.SignedInAt) > passkeyStepUp {
-		httpx.WriteError(w, http.StatusForbidden, "permission_error", "sign_in_again",
-			fmt.Sprintf("sign out and in again to add a passkey; it needs a sign-in "+
-				"from the last %d minutes", int(passkeyStepUp.Minutes())))
+	if !signedInJustNow(w, p, "add a passkey") {
 		return store.User{}, false
 	}
 	user, err := s.st.UserByID(r.Context(), p.UserID)

@@ -240,6 +240,9 @@ type DeletedOrg struct {
 	Projects int    `json:"projects"`
 	Users    int    `json:"users"`
 	Keys     int    `json:"keys"`
+	// CreditMicros is the balance left when it was deleted, for the audit
+	// log: given up, or for the operator to refund.
+	CreditMicros int64 `json:"credit_micros,omitempty"`
 	// CardToken is the saved card the delete removed, zero for none, so
 	// PostFinance can forget it too.
 	CardToken int64 `json:"-"`
@@ -253,6 +256,29 @@ type DeletedOrg struct {
 // for invoicing and as the record of this deletion. The saved card goes, so
 // nobody can charge it again.
 func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error) {
+	return s.DeleteOrgIf(ctx, orgID, nil)
+}
+
+// OrgTies is what still binds an organisation to the deployment: money, and
+// the people who run it.
+type OrgTies struct {
+	BalanceMicros int64
+	Invoiced      bool
+	Charges       int
+	// PendingPayments counts the payments started in the last day that are
+	// still pending. The control plane looks a payment up for a day.
+	PendingPayments int
+	Operators       int
+}
+
+// DeleteOrgIf is DeleteOrg, but first asks allow, in the same transaction,
+// whether the organisation's ties let it go. An error from allow deletes
+// nothing and is returned as it is. A nil allow allows.
+//
+// The organisation's row and credit account are locked first, so no charge
+// or person can be added and no top-up settle while allow decides.
+func (s *Store) DeleteOrgIf(ctx context.Context, orgID string, allow func(OrgTies) error,
+) (DeletedOrg, error) {
 	var gone DeletedOrg
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, `SELECT o.name,
@@ -266,6 +292,17 @@ func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error)
 		}
 		gone.ID = orgID
 
+		ties, err := orgTies(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		if allow != nil {
+			if err := allow(ties); err != nil {
+				return err
+			}
+		}
+		gone.CreditMicros = ties.BalanceMicros
+
 		if err := deleteScoped(ctx, tx, scopedInOrg, orgID); err != nil {
 			return err
 		}
@@ -276,6 +313,24 @@ func (s *Store) DeleteOrg(ctx context.Context, orgID string) (DeletedOrg, error)
 		return err
 	})
 	return gone, err
+}
+
+// orgTies reads an organisation's ties. Its credit account is locked, so a
+// top-up cannot settle between the reading and the delete.
+func orgTies(ctx context.Context, tx pgx.Tx, orgID string) (OrgTies, error) {
+	var t OrgTies
+	err := tx.QueryRow(ctx, `SELECT balance_micros, invoiced FROM credit_accounts
+		WHERE org_id = $1 FOR UPDATE`, orgID).Scan(&t.BalanceMicros, &t.Invoiced)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return t, err
+	}
+	err = tx.QueryRow(ctx, `SELECT
+			(SELECT count(*) FROM recurring_charges WHERE org_id = $1),
+			(SELECT count(*) FROM payments
+				WHERE org_id = $1 AND state = 'pending' AND ts >= now() - interval '1 day'),
+			(SELECT count(*) FROM users WHERE org_id = $1 AND role = 'operator')`, orgID,
+	).Scan(&t.Charges, &t.PendingPayments, &t.Operators)
+	return t, err
 }
 
 // scopedInOrg matches the rows whose scope, named by owner, is organisation
