@@ -4,6 +4,7 @@
 
 import { api, ApiError } from "../api.js";
 import { h, replace, signinPage, showError, field, banner } from "../ui.js";
+import { addressFields } from "../address.js";
 
 export function signUpFlow() {
   return new URLSearchParams(location.search).get("sign_up") === "1";
@@ -60,6 +61,8 @@ export async function signUp(root, onSignedIn) {
     placeholder: "Your company or team",
     autocomplete: "organization",
   });
+  // With payments on, receipts can carry the organisation's address.
+  const address = info.payments ? addressFields() : null;
   const create = h(
     "button",
     {
@@ -79,7 +82,16 @@ export async function signUp(root, onSignedIn) {
           nameInput.focus();
           return;
         }
-        finish({ name }, create);
+        const body = { name };
+        if (address) {
+          try {
+            body.billing_address = address.value();
+          } catch (err) {
+            showError(message, err.message);
+            return;
+          }
+        }
+        finish(body, create);
       },
     },
     field(
@@ -87,6 +99,20 @@ export async function signUp(root, onSignedIn) {
       nameInput,
       "You become its administrator.",
     ),
+    address
+      ? h(
+          "details",
+          { class: "fold" },
+          h("summary", {}, "Billing address"),
+          h(
+            "p",
+            { class: "hint" },
+            "Optional. Receipts for credit you buy are made out to it. " +
+              "You can add it later under Settings.",
+          ),
+          address.el,
+        )
+      : null,
     h(
       "p",
       { class: "hint" },

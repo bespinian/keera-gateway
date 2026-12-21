@@ -842,6 +842,20 @@ var commands = []command{
 					"again or someone pays for credit. A grant does not count.",
 			},
 			{
+				name: "address", summary: "the address receipts are made out to",
+				flags: []string{"name", "street", "postcode", "city", "country", "vat-number", "remove", "json"},
+				prose: "On its own, it prints the address. With flags, it changes the lines given " +
+					"and keeps the rest. PostFinance keeps the address, in the organisation's " +
+					"customer record, and receipts of payments from then on carry it. " +
+					"--remove takes it off. " +
+					"See https://docs.keera.ch/manage/billing/#billing-address.",
+				examples: []string{
+					`keera billing address --name "Acme AG" --street "Bahnhofstrasse 1" --postcode 8001 --city Zürich --country CH`,
+					`keera billing address --vat-number "CHE-123.456.789 MWST"`,
+					"keera billing address --remove",
+				},
+			},
+			{
 				name: "forget-card", aliases: []string{"remove-card"},
 				summary: "remove the saved card, which stops the automatic top-up",
 				flags:   []string{"yes", "json"},

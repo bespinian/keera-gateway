@@ -1,10 +1,11 @@
 // Settings: the organisation itself and its guardrails, the ceiling for every
-// project and key. An administrator edits the guardrails and can delete the
-// organisation. Only an operator changes the name and email domain, as the
-// domain decides which organisation a sign-in joins. An operator deletes
-// organisations under Organisations.
+// project and key. An administrator edits the guardrails and the billing
+// address, and can delete the organisation. Only an operator changes the name
+// and email domain, as the domain decides which organisation a sign-in joins.
+// An operator deletes organisations under Organisations.
 
 import { api } from "../api.js";
+import { countryName, editAddress } from "../address.js";
 import {
   h,
   icon,
@@ -21,10 +22,14 @@ import { orgSettings, deleteOrg } from "./orgs.js";
 
 export async function settingsView(ctx) {
   const orgID = ctx.orgID || ctx.state.me.org_id;
-  const [orgsRes, limits, modelsRes] = await Promise.all([
+  // Only an administrator may read the billing account, and only a
+  // deployment that takes payments has an address to show.
+  const billed = ctx.state.me.payments && isAdmin(ctx);
+  const [orgsRes, limits, modelsRes, credit] = await Promise.all([
     api.orgs(),
     api.guardrails("org", orgID),
     api.models(orgID).catch(() => ({ data: [] })),
+    billed ? api.creditAccount(orgID) : null,
   ]);
   const org = (orgsRes.data || []).find((o) => o.id === orgID);
   if (!org) {
@@ -109,6 +114,8 @@ export async function settingsView(ctx) {
     },
   );
 
+  const address = credit ? addressCard(ctx, orgID, credit.account) : null;
+
   // The server refuses what the operator has to settle first, and says why.
   const leave =
     isAdmin(ctx) && !operator
@@ -136,5 +143,63 @@ export async function settingsView(ctx) {
         )
       : null;
 
-  return h("div", { class: "grid grid-2" }, about, guardrails, leave);
+  return h(
+    "div",
+    { class: "grid grid-2" },
+    about,
+    guardrails,
+    address,
+    leave,
+  );
+}
+
+// addressCard shows what receipts are made out to. PostFinance holds it, so
+// when PostFinance cannot be asked, the card says so and offers no change:
+// empty fields would replace an address nobody could see.
+function addressCard(ctx, orgID, a) {
+  const addr = a.billing_address;
+  let body;
+  if (a.billing_address_error) {
+    body = h(
+      "p",
+      { class: "hint", style: { margin: 0 } },
+      a.billing_address_error,
+    );
+  } else if (!addr) {
+    body = h(
+      "p",
+      { class: "hint", style: { margin: 0 } },
+      "Receipts carry no address. Add one if your bookkeeping needs it.",
+    );
+  } else {
+    // As it stands on a letter. The VAT number is not part of it, so it
+    // comes below, quieter.
+    body = h(
+      "address",
+      { class: "letter" },
+      [
+        addr.name,
+        addr.street,
+        `${addr.postcode} ${addr.city}`,
+        countryName(addr.country),
+      ].map((line) => h("div", {}, line)),
+      addr.vat_number
+        ? h("div", { class: "faint letter-note" }, `VAT ${addr.vat_number}`)
+        : null,
+    );
+  }
+  return card("Billing address", body, {
+    tools: a.billing_address_error
+      ? null
+      : h(
+          "button",
+          {
+            class: "btn btn-sm",
+            title: "Change the address receipts are made out to",
+            onClick: () => editAddress(ctx, orgID, addr),
+          },
+          icon(addr ? icons.pencil : icons.plus),
+          addr ? "Edit" : "Add",
+        ),
+  });
 }

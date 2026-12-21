@@ -18,6 +18,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -79,6 +81,9 @@ type NewTransaction struct {
 	// organisation, so the payment page offers that organisation its card.
 	CustomerID           string `json:"customerId"`
 	CustomerEmailAddress string `json:"customerEmailAddress,omitempty"`
+	// BillingAddress is what the receipt is made out to. PostFinance does not
+	// take it from the customer record by itself.
+	BillingAddress *Address `json:"billingAddress,omitempty"`
 	// MerchantReference is Keera's payment id, to find the transaction from
 	// PostFinance's back office.
 	MerchantReference string `json:"merchantReference"`
@@ -90,6 +95,18 @@ type NewTransaction struct {
 	CustomersPresence  string            `json:"customersPresence,omitempty"`
 	CompletionBehavior string            `json:"completionBehavior"`
 	MetaData           map[string]string `json:"metaData,omitempty"`
+}
+
+// Address is a postal address, as PostFinance keeps it in a customer record
+// and takes it on a transaction.
+type Address struct {
+	OrganizationName string `json:"organizationName,omitempty"`
+	Street           string `json:"street,omitempty"`
+	Postcode         string `json:"postcode,omitempty"`
+	City             string `json:"city,omitempty"`
+	// Country is the ISO 3166 code, such as CH.
+	Country        string `json:"country,omitempty"`
+	SalesTaxNumber string `json:"salesTaxNumber,omitempty"`
 }
 
 // Transaction is what Keera reads back of a transaction.
@@ -213,6 +230,117 @@ func (c *Client) InvoiceDocument(ctx context.Context, id int64) ([]byte, error) 
 		return nil, errors.New("postfinance: the invoice document is not a PDF")
 	}
 	return v.Data, nil
+}
+
+// NewCustomer is a customer record to create. CustomerID is the same as a
+// transaction's, so PostFinance shows the two together.
+type NewCustomer struct {
+	CustomerID string            `json:"customerId"`
+	MetaData   map[string]string `json:"metaData,omitempty"`
+}
+
+// CreateCustomer creates a customer record and returns its id.
+func (c *Client) CreateCustomer(ctx context.Context, nc NewCustomer) (int64, error) {
+	var out struct {
+		ID int64 `json:"id"`
+	}
+	err := c.do(ctx, http.MethodPost, "/customers", nc, &out)
+	return out.ID, err
+}
+
+// FindCustomer looks up the customer record with the given CustomerID, the
+// oldest if there are several, and returns its id, zero for none.
+func (c *Client) FindCustomer(ctx context.Context, customerID string) (int64, error) {
+	if strings.ContainsAny(customerID, `"\`) {
+		return 0, fmt.Errorf("postfinance: cannot search for the customer id %q", customerID)
+	}
+	q := url.Values{
+		"query": {`customerId:"` + customerID + `"`}, "order": {"id:ASC"}, "limit": {"1"},
+	}
+	var out struct {
+		Data []struct {
+			ID int64 `json:"id"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, "/customers/search?"+q.Encode(), nil, &out); err != nil {
+		return 0, err
+	}
+	if len(out.Data) == 0 {
+		return 0, nil
+	}
+	return out.Data[0].ID, nil
+}
+
+// DeleteCustomer removes a customer record and its addresses.
+func (c *Client) DeleteCustomer(ctx context.Context, customer int64) error {
+	return c.do(ctx, http.MethodDelete, customerPath(customer), nil, nil)
+}
+
+func customerPath(customer int64) string {
+	return "/customers/" + strconv.FormatInt(customer, 10)
+}
+
+// customerAddress is one of a customer's addresses.
+type customerAddress struct {
+	ID      int64   `json:"id"`
+	Type    string  `json:"addressType"`
+	Default bool    `json:"defaultAddress"`
+	Address Address `json:"address"`
+}
+
+// billingAddresses lists a customer's billing addresses. A customer has one
+// or two, so one page holds them.
+func (c *Client) billingAddresses(ctx context.Context, customer int64) ([]customerAddress, error) {
+	var out struct {
+		Data []customerAddress `json:"data"`
+	}
+	err := c.do(ctx, http.MethodGet, customerPath(customer)+"/addresses?limit=100", nil, &out)
+	return slices.DeleteFunc(out.Data, func(a customerAddress) bool {
+		return a.Type != "BILLING" && a.Type != "BOTH"
+	}), err
+}
+
+// BillingAddress reads a customer's default billing address, nil for none.
+func (c *Client) BillingAddress(ctx context.Context, customer int64) (*Address, error) {
+	list, err := c.billingAddresses(ctx, customer)
+	if err != nil || len(list) == 0 {
+		return nil, err
+	}
+	i := max(slices.IndexFunc(list, func(a customerAddress) bool { return a.Default }), 0)
+	return &list[i].Address, nil
+}
+
+// SetBillingAddress makes a the customer's billing address, and removes the
+// ones before it. Nil removes them all.
+func (c *Client) SetBillingAddress(ctx context.Context, customer int64, a *Address) error {
+	old, err := c.billingAddresses(ctx, customer)
+	if err != nil {
+		return err
+	}
+	if a != nil {
+		in := map[string]any{"customer": customer, "addressType": "BILLING", "address": a}
+		var added struct {
+			ID int64 `json:"id"`
+		}
+		path := customerPath(customer) + "/addresses"
+		if err := c.do(ctx, http.MethodPost, path, in, &added); err != nil {
+			return err
+		}
+		err := c.do(ctx, http.MethodPost, path+"/"+strconv.FormatInt(added.ID, 10)+"/default", nil, nil)
+		if err != nil {
+			return err
+		}
+	}
+	for _, o := range old {
+		err := c.do(ctx, http.MethodDelete,
+			customerPath(customer)+"/addresses/"+strconv.FormatInt(o.ID, 10), nil, nil)
+		// The new address is the default already, so one left over is
+		// unused; the next change tries again.
+		if err != nil && a == nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // DeleteToken forgets a saved card at PostFinance.

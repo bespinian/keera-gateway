@@ -19,14 +19,15 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		return
 	}
 	var in struct {
-		Name        string `json:"name"`
-		EmailDomain string `json:"email_domain"`
+		Name           string         `json:"name"`
+		EmailDomain    string         `json:"email_domain"`
+		BillingAddress *store.Address `json:"billing_address"`
 	}
 	if !readJSON(w, r, &in) {
 		return
 	}
 	name, ok := requiredName(w, in.Name)
-	if !ok {
+	if !ok || !s.newAddress(w, in.BillingAddress) {
 		return
 	}
 	domain, err := policy.CleanEmailDomain(in.EmailDomain)
@@ -34,13 +35,26 @@ func (s *Server) createOrg(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		badRequest(w, err.Error())
 		return
 	}
-	org, err := s.st.CreateOrg(r.Context(),
-		store.Org{ID: id.New("org"), Name: name, EmailDomain: domain}, s.opts.Template)
+	org := store.Org{ID: id.New("org"), Name: name, EmailDomain: domain}
+	// PostFinance has the address before the organisation exists, so it is
+	// not created without it.
+	customer, err := s.newOrgCustomer(r.Context(), org.ID, name, in.BillingAddress)
 	if err != nil {
+		s.log.Error("saving a new organisation's billing address at PostFinance failed",
+			"error", err)
+		addressUnavailable(w)
+		return
+	}
+	org, err = s.st.CreateOrg(r.Context(), org, s.opts.Template)
+	if err != nil {
+		s.dropCustomer(r.Context(), customer)
 		s.failOrg(w, err)
 		return
 	}
-	s.auditf(r, p, org.ID, "org.create", "org", org.ID, org)
+	s.auditf(r, p, org.ID, "org.create", "org", org.ID, struct {
+		store.Org
+		BillingAddress string `json:"billing_address,omitempty"`
+	}{org, addressGiven(in.BillingAddress)})
 	// Its models, copied from the template, are for the gateway to serve now.
 	s.changed(r, org.ID)
 	httpx.WriteJSON(w, http.StatusCreated, org)

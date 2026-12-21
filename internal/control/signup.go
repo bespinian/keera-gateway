@@ -93,7 +93,8 @@ func (s *Server) signupInfo(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	out := map[string]any{"email": su.Email}
+	// With payments on, a new organisation may give its billing address.
+	out := map[string]any{"email": su.Email, "payments": s.opts.Payments != nil}
 	if su.InvitedOrg != "" {
 		out["invited_org_name"] = su.InvitedOrgName
 	}
@@ -109,11 +110,15 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 	}
 	var in struct {
 		// Join accepts the invitation instead of creating an organisation.
-		Join bool   `json:"join"`
-		Name string `json:"name"`
+		Join           bool           `json:"join"`
+		Name           string         `json:"name"`
+		BillingAddress *store.Address `json:"billing_address"`
 	}
 	if !readJSON(w, r, &in) {
 		return
+	}
+	if in.Join {
+		in.BillingAddress = nil
 	}
 	var (
 		su      store.Signup
@@ -129,8 +134,11 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 			badRequest(w, "give your organisation a name of up to 100 characters")
 			return
 		}
+		if !s.newAddress(w, in.BillingAddress) {
+			return
+		}
 		var org store.Org
-		su, org, user, err = s.createSignedUpOrg(r, hash, name)
+		su, org, user, err = s.createSignedUpOrg(r, hash, name, in.BillingAddress)
 		created = &org
 	}
 	switch {
@@ -146,6 +154,9 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, store.ErrEmailTaken):
 		conflict(w, "already_signed_up",
 			"this sign-in already has an account; sign in again to use it")
+		return
+	case errors.Is(err, errAddressUnavailable):
+		addressUnavailable(w)
 		return
 	case err != nil:
 		s.fail(w, err)
@@ -165,8 +176,11 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 	how := "joined"
 	if created != nil {
 		how = "created"
-		s.auditf(r, actorOf(user), created.ID, "org.create", "org", created.ID,
-			map[string]any{"name": created.Name, "via": "signup", "limited": created.Limited})
+		detail := map[string]any{"name": created.Name, "via": "signup", "limited": created.Limited}
+		if in.BillingAddress != nil {
+			detail["billing_address"] = addressGiven(in.BillingAddress)
+		}
+		s.auditf(r, actorOf(user), created.ID, "org.create", "org", created.ID, detail)
 		// Its models, copied from the template, are for the gateway to serve.
 		s.changed(r, created.ID)
 	}
@@ -177,20 +191,33 @@ func (s *Server) completeSignup(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// errAddressUnavailable says PostFinance did not take a new organisation's
+// billing address, so the organisation was not created.
+var errAddressUnavailable = errors.New("PostFinance did not take the billing address")
+
 // createSignedUpOrg creates a limited organisation with the person as its
-// administrator.
+// administrator. With an address, PostFinance has it first.
 //
 // A name somebody else has is not refused: saying so would tell a stranger
 // which customers this deployment has. The address is added to make it
 // unique, and an operator can rename it.
-func (s *Server) createSignedUpOrg(r *http.Request, hash []byte, name string) (
-	store.Signup, store.Org, store.User, error,
-) {
+func (s *Server) createSignedUpOrg(r *http.Request, hash []byte, name string,
+	address *store.Address,
+) (store.Signup, store.Org, store.User, error) {
 	org := store.Org{ID: id.New("org"), Name: name, Limited: true}
+	customer, err := s.newOrgCustomer(r.Context(), org.ID, name, address)
+	if err != nil {
+		s.log.Error("saving a new organisation's billing address at PostFinance failed",
+			"error", err)
+		return store.Signup{}, org, store.User{}, errAddressUnavailable
+	}
 	su, created, user, err := s.st.SignUp(r.Context(), hash, org, s.opts.Template)
 	if errors.Is(err, store.ErrOrgNameTaken) {
 		org.Name = name + " (" + su.Email + ")"
 		su, created, user, err = s.st.SignUp(r.Context(), hash, org, s.opts.Template)
+	}
+	if err != nil {
+		s.dropCustomer(r.Context(), customer)
 	}
 	return su, created, user, err
 }
