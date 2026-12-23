@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/bespinian/keera-gateway/internal/policy"
@@ -33,6 +34,8 @@ type billingRun struct {
 	name     string
 	every    string
 	start    string
+	address  store.Address
+	remove   bool
 }
 
 func billingCmd(ctx context.Context, args []string) error {
@@ -46,6 +49,13 @@ func billingCmd(ctx context.Context, args []string) error {
 	r.reword("grant", "amount", "an amount in CHF, such as 100 (required)")
 	r.reword("charge", "amount", "the price of each period in CHF, without VAT, such as 500 (required)")
 	r.fs.StringVar(&r.name, "name", "", "what the charge pays for, shown on the payment page and the receipt (required)")
+	r.reword("address", "name", "the company, or the person, that pays")
+	r.fs.StringVar(&r.address.Street, "street", "", "the street and number")
+	r.fs.StringVar(&r.address.Postcode, "postcode", "", "the postcode")
+	r.fs.StringVar(&r.address.City, "city", "", "the city")
+	r.fs.StringVar(&r.address.Country, "country", "", "the two-letter country code, such as CH")
+	r.fs.StringVar(&r.address.VATNumber, "vat-number", "", "the VAT number, if any")
+	r.fs.BoolVar(&r.remove, "remove", false, "remove the billing address")
 	r.fs.StringVar(&r.every, "every", "", "month or year (required)")
 	r.fs.StringVar(&r.start, "start", "", "the day the first period starts, as YYYY-MM-DD (default: today)")
 	r.fs.Float64Var(&r.below, "below", 0, "the balance in CHF that starts an automatic top-up")
@@ -72,6 +82,8 @@ func billingCmd(ctx context.Context, args []string) error {
 		return r.autoTopUp(ctx)
 	case "forget-card":
 		return r.forgetCard(ctx)
+	case "address":
+		return r.billingAddress(ctx)
 	case "grant":
 		return r.grant(ctx)
 	case "invoiced":
@@ -286,6 +298,14 @@ func printCredit(w *table, res creditResponse) {
 	}
 	if a.TopUpError != "" {
 		show(w, "last top-up failed", style.warn(a.TopUpError))
+	}
+	switch {
+	case a.AddressError != "":
+		show(w, "billing address", style.warn(a.AddressError))
+	case a.BillingAddress != nil:
+		show(w, "billing address", strings.Join(addressLines(*a.BillingAddress), ", "))
+	default:
+		show(w, "billing address", "none: 'keera billing address' adds one")
 	}
 	if len(res.Charges) > 0 {
 		_, _ = fmt.Fprintln(w)
@@ -520,6 +540,88 @@ func (r *billingRun) autoTopUp(ctx context.Context) error {
 				"'keera billing topup --save-card' saves one."))
 		}
 	})
+}
+
+// addressFlags are the flags that change the billing address.
+var addressFlags = []string{"name", "street", "postcode", "city", "country", "vat-number"}
+
+// billingAddress prints the billing address, or changes it. The lines not
+// given stay as they are.
+func (r *billingRun) billingAddress(ctx context.Context) error {
+	orgID, err := resolveOrg(ctx, r.c, r.org)
+	if err != nil {
+		return err
+	}
+	res, err := r.creditAccount(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	changed := slices.ContainsFunc(addressFlags, func(f string) bool { return given(r.fs, f) })
+	// PostFinance holds the address. Without it, the lines not given would
+	// be lost.
+	if res.Account.AddressError != "" && !r.remove {
+		return errors.New(res.Account.AddressError)
+	}
+	if !changed && !r.remove {
+		return out(r.asJSON, res.Account.BillingAddress, func(w *table) {
+			printAddress(w, res.Account)
+		})
+	}
+	if changed && r.remove {
+		return errors.New("give --remove alone, or the lines to change")
+	}
+	var body map[string]any
+	if r.remove {
+		body = map[string]any{"billing_address": nil}
+	} else {
+		a := cmp.Or(res.Account.BillingAddress, &store.Address{})
+		r.address.Name = r.name
+		for _, f := range []struct {
+			flag     string
+			from, to *string
+		}{
+			{"name", &r.address.Name, &a.Name},
+			{"street", &r.address.Street, &a.Street},
+			{"postcode", &r.address.Postcode, &a.Postcode},
+			{"city", &r.address.City, &a.City},
+			{"country", &r.address.Country, &a.Country},
+			{"vat-number", &r.address.VATNumber, &a.VATNumber},
+		} {
+			if given(r.fs, f.flag) {
+				*f.to = *f.from
+			}
+		}
+		body = map[string]any{"billing_address": a}
+	}
+	return doOut(ctx, r.c, "PATCH", inOrg("/v1/billing/account", orgID), body, r.asJSON,
+		func(w *table, a store.CreditAccount) {
+			if a.BillingAddress == nil {
+				_, _ = fmt.Fprintln(w, "The billing address is removed. New receipts carry none.")
+				return
+			}
+			_, _ = fmt.Fprintln(w, "New receipts are made out to:")
+			printAddress(w, a)
+		})
+}
+
+func printAddress(w *table, a store.CreditAccount) {
+	if a.BillingAddress == nil {
+		_, _ = fmt.Fprintln(w, "There is no billing address: receipts carry none. "+
+			"'keera billing address --name ... --street ... --postcode ... --city ... --country CH' adds one.")
+		return
+	}
+	for _, line := range addressLines(*a.BillingAddress) {
+		_, _ = fmt.Fprintln(w, "  "+line)
+	}
+}
+
+// addressLines is an address as it stands on a letter.
+func addressLines(a store.Address) []string {
+	lines := []string{a.Name, a.Street, a.Postcode + " " + a.City, a.Country}
+	if a.VATNumber != "" {
+		lines = append(lines, "VAT "+a.VATNumber)
+	}
+	return lines
 }
 
 func (r *billingRun) forgetCard(ctx context.Context) error {

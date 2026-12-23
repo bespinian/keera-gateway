@@ -3,6 +3,7 @@
 // administrator deletes their own from Settings, through deleteOrg.
 
 import { api } from "../api.js";
+import { addressFields } from "../address.js";
 import {
   h,
   table,
@@ -163,6 +164,8 @@ export function newOrg(ctx, { switchTo = false } = {}) {
     autofocus: true,
   });
   const domain = h("input", { class: "input", placeholder: "example.ch" });
+  // With payments on, receipts can carry the organisation's address.
+  const address = ctx.state.me.payments ? addressFields() : null;
   formModal({
     title: "Create organisation",
     body: h(
@@ -174,13 +177,31 @@ export function newOrg(ctx, { switchTo = false } = {}) {
         domain,
         "Optional. New users who sign in from this domain join here.",
       ),
+      address
+        ? h(
+            "details",
+            { class: "fold" },
+            h("summary", {}, "Billing address"),
+            h(
+              "p",
+              { class: "hint" },
+              "Optional. Receipts are made out to it. The organisation's " +
+                "administrators can change it under Settings.",
+            ),
+            address.el,
+          )
+        : null,
     ),
     submitLabel: "Create organisation",
     done: "Organisation created",
     ctx,
     submit: async () => {
       if (blank(name)) return false;
-      const org = await api.createOrg(name.value.trim(), domain.value.trim());
+      const org = await api.createOrg(
+        name.value.trim(),
+        domain.value.trim(),
+        address ? address.value() : null,
+      );
       // The shell's list, as in keepOrg, is ordered by creation.
       (ctx.state.orgs = ctx.state.orgs || []).push(org);
       if (switchTo) await ctx.setOrg(org.id);
