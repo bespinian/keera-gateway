@@ -105,9 +105,9 @@ var (
 // transcription model sold by the minute, at list price unless a provider
 // says otherwise; an entry can override them. Prices listed in USD are
 // converted at 0.96 CHF per USD. Last checked against each pricing page on
-// 2026-12-21.
+// 2026-12-27.
 //
-// Capabilities come from each provider's own pages, checked on 2026-12-21. A
+// Capabilities come from each provider's own pages, checked on 2026-12-27. A
 // model is marked only where its provider says so for that model: a wrong
 // vision mark makes a gate fail, a wrong reasoning mark fails each chat
 // message that sets an effort, and a model that does more than it says is
@@ -444,9 +444,10 @@ var providers = []Provider{{
 	Name:    "google",
 	Summary: "Google's own Gemini models, on the Gemini API.",
 	// The Gemini API's OpenAI-compatible surface. Gemini caches prompts
-	// without charging for the write. Gemini 3.8 and 3.6 Flash's prices
-	// double on 2027-01-01. From 2027-01-12 a cache write on Gemini 4,
-	// Helium included, costs 1.25 times its input price.
+	// without charging for the write. Gemini 3.8 and 3.6 Flash have the
+	// prices that start on 2027-01-01, twice those before. From 2027-01-12 a
+	// cache write on Gemini 4, Helium included, costs 1.25 times its input
+	// price.
 	Endpoint: "https://generativelanguage.googleapis.com/v1beta/openai",
 	// Gemini Decision answers on Google's own Decisions API, at /decisions,
 	// which the gateway speaks for it. See decision_google.go.
@@ -490,8 +491,8 @@ var providers = []Provider{{
 	}, {
 		ID: "gemini-3.8-flash", DisplayName: "Gemini 3.8 Flash",
 		MaxContext: 1_048_576, ReleaseDate: "2026-09-02",
-		InputMicrosPerMTok: 720_000, OutputMicrosPerMTok: 3_600_000,
-		CachedInputMicrosPerMTok: 72_000,
+		InputMicrosPerMTok: 1_440_000, OutputMicrosPerMTok: 7_200_000,
+		CachedInputMicrosPerMTok: 144_000,
 		Description:              "mid-size and quick - long-running coding and agent tasks",
 	}, {
 		ID: "gemini-3.5-flash-lite", DisplayName: "Gemini 3.5 Flash-Lite",
@@ -514,8 +515,8 @@ var providers = []Provider{{
 	}, {
 		ID: "gemini-3.6-flash", DisplayName: "Gemini 3.6 Flash",
 		MaxContext: 1_048_576, ReleaseDate: "2026-07-21",
-		InputMicrosPerMTok: 720_000, OutputMicrosPerMTok: 3_600_000,
-		CachedInputMicrosPerMTok: 72_000,
+		InputMicrosPerMTok: 1_440_000, OutputMicrosPerMTok: 7_200_000,
+		CachedInputMicrosPerMTok: 144_000,
 		Description:              "mid-size and quick - everyday agent tasks; replaced by Gemini 3.8 Flash",
 	}, {
 		// Google lists no cache price for it. Its image, audio and video rates
@@ -753,8 +754,9 @@ var providers = []Provider{{
 	// runs. The models it resells from the USA are left out: the catalogue
 	// has them from their makers. Ids are PeakPrivacy's own and say no
 	// version, so a model whose version PeakPrivacy does not name has no
-	// release date. Prices are listed in CHF per thousand tokens. Context
-	// windows are from PeakPrivacy's help centre. GPT Swiss is gpt-oss-120b;
+	// release date. Prices are listed in CHF per million tokens. Context
+	// windows are from its old help centre: it publishes none now. Inkling 2
+	// Small is left out until it states one. GPT Swiss is gpt-oss-120b;
 	// deepseek-r1 is DeepSeek V4 Pro and deepseek-v4-flash is DeepSeek V4.1
 	// Flash.
 	Endpoint: "https://api.peakprivacy.ch/v1/ai",
@@ -769,15 +771,15 @@ var providers = []Provider{{
 		// not marked for tools.
 		Capabilities: reasons,
 	}, {
-		ID: "mistral-small-swiss", DisplayName: "Mistral Small Swiss",
-		MaxContext:         30_000,
-		InputMicrosPerMTok: 150_000, OutputMicrosPerMTok: 450_000,
+		ID: "mistral-small-swiss", DisplayName: "Mistral Small 4",
+		MaxContext: 30_000, ReleaseDate: "2026-03-16",
+		InputMicrosPerMTok: 300_000, OutputMicrosPerMTok: 1_125_000,
 		Description:  "small and fast - translation, summaries and simple chat",
 		Capabilities: callsTools,
 	}, {
-		ID: "glm5", DisplayName: "GLM-5.2",
-		MaxContext: 130_000, ReleaseDate: "2026-06-16",
-		InputMicrosPerMTok: 2_154_000, OutputMicrosPerMTok: 6_772_000,
+		ID: "glm5", DisplayName: "GLM-5.3",
+		MaxContext: 130_000, ReleaseDate: "2026-08-14",
+		InputMicrosPerMTok: 2_333_400, OutputMicrosPerMTok: 7_333_400,
 		Description:  "large - long agent sessions, hard code and terminal work",
 		Capabilities: callsTools,
 	}, {
@@ -793,22 +795,10 @@ var providers = []Provider{{
 		Description:  "very large, with reasoning - hard coding and long agent sessions",
 		Capabilities: callsTools,
 	}, {
-		ID: "gemma-3", DisplayName: "Gemma 3 27B",
-		MaxContext: 128_000, ReleaseDate: "2025-03-12", Location: "eu",
-		InputMicrosPerMTok: 150_000, OutputMicrosPerMTok: 450_000,
-		Description:  "mid-size and quick - documents and answers from search results",
-		Capabilities: readsImages,
-	}, {
 		ID: "qwen-3-fast", DisplayName: "Qwen3 Fast",
 		MaxContext: 262_000, Location: "eu",
 		InputMicrosPerMTok: 450_000, OutputMicrosPerMTok: 1_350_000,
 		Description:  "mid-size and quick - everyday questions in many languages",
-		Capabilities: callsTools,
-	}, {
-		ID: "qwen-3", DisplayName: "Qwen3",
-		MaxContext: 256_000, Location: "eu",
-		InputMicrosPerMTok: 300_000, OutputMicrosPerMTok: 900_000,
-		Description:  "large - harder questions and writing in many languages",
 		Capabilities: callsTools,
 	}},
 }, {
