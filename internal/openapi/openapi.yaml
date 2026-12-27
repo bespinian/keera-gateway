@@ -600,6 +600,9 @@ paths:
                   invited_org_name:
                     type: string
                     description: The organisation that added this address, if any.
+                  payments:
+                    type: boolean
+                    description: The deployment takes payments, so a new organisation may give a `billing_address`.
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -635,6 +638,9 @@ paths:
                   minLength: 1
                   maxLength: 100
                   description: The new organisation's name. Needed unless `join` is true.
+                billing_address:
+                  $ref: "#/components/schemas/BillingAddress"
+                  description: What the new organisation's receipts are made out to. Only on a deployment that takes payments. It is saved at PostFinance first; if that fails, no organisation is created.
       responses:
         "200":
           description: Signed in.
@@ -649,6 +655,8 @@ paths:
                 $ref: "#/components/schemas/SignInRedirect"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/AddressUnavailable"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "409":
@@ -1322,6 +1330,9 @@ paths:
                   type: string
                   description: Places a first sign-in from this domain in this organisation.
                   examples: [example.com]
+                billing_address:
+                  $ref: "#/components/schemas/BillingAddress"
+                  description: What the organisation's receipts are made out to. Only on a deployment that takes payments. It is saved at PostFinance first; if that fails, no organisation is created.
       responses:
         "201":
           description: The new organisation.
@@ -1331,6 +1342,8 @@ paths:
                 $ref: "#/components/schemas/Org"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/AddressUnavailable"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -4504,8 +4517,8 @@ paths:
       operationId: updateCreditAccount
       tags:
         - billing
-      summary: Change the automatic top-up
-      description: Sets the automatic top-up, and for operators whether the organisation is billed by invoice. Administrators only. Changing the top-up clears why the last one failed.
+      summary: Change the billing settings
+      description: Sets the automatic top-up and the billing address, and for operators whether the organisation is billed by invoice. Administrators only. Changing the top-up clears why the last one failed. The billing address is saved in the organisation's customer record at PostFinance, and goes on the receipts of payments from then on. It comes on its own, so a request with `billing_address` and another setting is refused.
       parameters:
         - $ref: "#/components/parameters/OrgID"
       requestBody:
@@ -4526,6 +4539,11 @@ paths:
                 invoiced:
                   type: boolean
                   description: Bill by invoice, so no credit is needed. Operators only.
+                billing_address:
+                  description: What receipts are made out to. Null removes it; left out, it stays.
+                  oneOf:
+                    - $ref: "#/components/schemas/BillingAddress"
+                    - type: "null"
               additionalProperties: false
       responses:
         "200":
@@ -4536,6 +4554,8 @@ paths:
                 $ref: "#/components/schemas/CreditAccount"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "502":
+          $ref: "#/components/responses/AddressUnavailable"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "403":
@@ -10055,6 +10075,44 @@ components:
         invoiced:
           type: boolean
           description: Billed by invoice, so no credit is needed.
+        billing_address:
+          $ref: "#/components/schemas/BillingAddress"
+          description: What receipts are made out to, read from the organisation's customer record at PostFinance. Absent without one.
+        billing_address_error:
+          type: string
+          description: Why the billing address could not be read from PostFinance. While it is set, the address is unknown, not absent.
+    BillingAddress:
+      type: object
+      description: What an organisation's receipts are made out to, for its bookkeeping. PostFinance holds it, in the organisation's customer record; Keera does not keep it.
+      additionalProperties: false
+      required: [name, street, postcode, city, country]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: The company, or the person, that pays.
+          examples: [Acme AG]
+        street:
+          type: string
+          maxLength: 100
+          examples: [Bahnhofstrasse 1]
+        postcode:
+          type: string
+          maxLength: 40
+          examples: ["8001"]
+        city:
+          type: string
+          maxLength: 100
+          examples: [Zürich]
+        country:
+          type: string
+          pattern: "^[A-Za-z]{2}$"
+          description: The two-letter ISO 3166 country code.
+          examples: [CH]
+        vat_number:
+          type: string
+          maxLength: 100
+          examples: [CHE-123.456.789 MWST]
     Payment:
       type: object
       description: Money into a credit account, or a period of a recurring charge.
@@ -10316,6 +10374,12 @@ components:
                 type: integer
                 minimum: 1
   responses:
+    AddressUnavailable:
+      description: PostFinance Checkout could not save the billing address, so nothing was changed. The code is `billing_address_unavailable`.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
     BadRequest:
       description: The request is not valid.
       content:

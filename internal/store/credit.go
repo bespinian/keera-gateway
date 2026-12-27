@@ -26,6 +26,11 @@ type CreditAccount struct {
 	TopUpError string `json:"topup_error,omitempty"`
 	// Invoiced lets the organisation use the keys without credit.
 	Invoiced bool `json:"invoiced"`
+	// BillingAddress is what receipts are made out to, nil for none. The
+	// store never fills it: the control plane reads it from PostFinance.
+	// AddressError says why it could not.
+	BillingAddress *Address `json:"billing_address,omitempty"`
+	AddressError   string   `json:"billing_address_error,omitempty"`
 }
 
 type SavedCard struct {

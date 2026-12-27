@@ -83,6 +83,7 @@ func (s *Server) creditAccount(w http.ResponseWriter, r *http.Request, p *authn.
 		s.fail(w, err)
 		return
 	}
+	s.readAddress(r.Context(), &a)
 	// The panel shows these and pages back through listPayments for older ones.
 	list, err := s.st.ListPayments(r.Context(), orgID, "", recentPayments)
 	if err != nil {
@@ -124,8 +125,8 @@ func (s *Server) settleRecent(ctx context.Context, orgID string) {
 	}
 }
 
-// updateCreditAccount sets the automatic top-up, and for operators whether
-// the organisation is billed by invoice.
+// updateCreditAccount sets the automatic top-up and the billing address, and
+// for operators whether the organisation is billed by invoice.
 func (s *Server) updateCreditAccount(w http.ResponseWriter, r *http.Request, p *authn.Principal) {
 	if s.payments(w) == nil {
 		return
@@ -138,8 +139,21 @@ func (s *Server) updateCreditAccount(w http.ResponseWriter, r *http.Request, p *
 		TopUpBelowMicros *int64 `json:"topup_below_micros"`
 		TopUpMicros      *int64 `json:"topup_micros"`
 		Invoiced         *bool  `json:"invoiced"`
+		// Null removes the address; left out, it stays.
+		BillingAddress json.RawMessage `json:"billing_address"`
 	}
 	if !readJSON(w, r, &in) {
+		return
+	}
+	if len(in.BillingAddress) > 0 {
+		// The address goes to PostFinance, outside Keera's database, so it
+		// comes alone: a second write that failed after it could not take
+		// it back.
+		if in.TopUpBelowMicros != nil || in.TopUpMicros != nil || in.Invoiced != nil {
+			badRequest(w, "send 'billing_address' on its own, without the other settings")
+			return
+		}
+		s.updateAddress(w, r, p, orgID, in.BillingAddress)
 		return
 	}
 	if in.Invoiced != nil && !p.Unrestricted() {
@@ -184,7 +198,10 @@ func (s *Server) updateCreditAccount(w http.ResponseWriter, r *http.Request, p *
 		s.fail(w, err)
 		return
 	}
-	s.auditf(r, p, orgID, "billing.account.update", "org", orgID, in)
+	s.auditf(r, p, orgID, "billing.account.update", "org", orgID, map[string]any{
+		"topup_below_micros": in.TopUpBelowMicros, "topup_micros": in.TopUpMicros,
+		"invoiced": in.Invoiced,
+	})
 	if in.Invoiced != nil {
 		s.refreshCredit(r.Context())
 	}
@@ -289,6 +306,7 @@ func (s *Server) payOnPage(w http.ResponseWriter, r *http.Request, p *authn.Prin
 		return
 	}
 	t := transactionFor(pm, p.Email, pay.VATBP)
+	t.BillingAddress = s.billingAddress(r.Context(), pm.OrgID)
 	back := s.opts.PublicURL + "/billing?payment=" + pm.ID
 	t.SuccessURL, t.FailedURL = back, back
 	if pm.SaveCard {
@@ -335,6 +353,20 @@ func (s *Server) startTransaction(ctx context.Context, pm *store.Payment,
 	}
 	pm.TransactionID = tx.ID
 	return tx, s.st.SetTransaction(ctx, pm.ID, tx.ID)
+}
+
+// billingAddress is what an organisation's receipt is made out to, read from
+// its customer record at PostFinance, nil for none. A payment goes ahead
+// without it: its receipt then has no address.
+func (s *Server) billingAddress(ctx context.Context, orgID string) *payment.Address {
+	ctx, cancel := context.WithTimeout(ctx, addressTimeout)
+	defer cancel()
+	a, err := s.postFinanceAddress(ctx, orgID)
+	if err != nil {
+		s.log.Warn("reading a billing address from PostFinance failed; the payment has none",
+			"org_id", orgID, "error", err)
+	}
+	return a
 }
 
 // vatOn is the VAT on an amount, to the centime.
@@ -672,6 +704,7 @@ func (s *Server) chargeCard(ctx context.Context, pm store.Payment, token int64) 
 		return
 	}
 	t := transactionFor(pm, "", pay.VATBP)
+	t.BillingAddress = s.billingAddress(ctx, pm.OrgID)
 	t.Token, t.CustomersPresence = token, "NOT_PRESENT"
 	tx, err := s.startTransaction(ctx, &pm, t)
 	if err != nil {

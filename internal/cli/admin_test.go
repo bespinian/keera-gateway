@@ -1917,6 +1917,42 @@ func TestBillingInvoicedOff(t *testing.T) {
 	}
 }
 
+// Changing one line of the billing address keeps the others.
+func TestBillingAddressChangesOnlyTheLinesGiven(t *testing.T) {
+	account := map[string]any{"payments": true, "account": map[string]any{
+		"org_id": "org_1", "billing_address": map[string]any{
+			"name": "Acme AG", "street": "Bahnhofstrasse 1", "postcode": "8001",
+			"city": "Zürich", "country": "CH",
+		},
+	}}
+
+	quiet(t)
+	f := newFakeControl(t, map[string]any{
+		"GET /v1/billing/account":   account,
+		"PATCH /v1/billing/account": account["account"],
+	})
+	t.Setenv("KEERA_ORG", "org_1")
+	if err := Run(t.Context(), []string{"billing", "address", "--street", "Seestrasse 2"}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.request("PATCH", "/v1/billing/account").body["billing_address"].(map[string]any)
+	if got["street"] != "Seestrasse 2" || got["name"] != "Acme AG" || got["city"] != "Zürich" {
+		t.Errorf("billing_address = %v", got)
+	}
+
+	f.seen = nil
+	if err := Run(t.Context(), []string{"billing", "address", "--remove"}); err != nil {
+		t.Fatal(err)
+	}
+	body := f.request("PATCH", "/v1/billing/account").body
+	if v, ok := body["billing_address"]; !ok || v != nil {
+		t.Errorf("--remove sent %v", body)
+	}
+	if err := Run(t.Context(), []string{"billing", "address", "--remove", "--city", "Bern"}); err == nil {
+		t.Error("--remove with a line to change was taken")
+	}
+}
+
 // Forgetting the card asks first unless --yes is given.
 func TestBillingForgetCardConfirms(t *testing.T) {
 	account := map[string]any{"payments": true, "account": map[string]any{

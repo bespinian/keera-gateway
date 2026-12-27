@@ -230,3 +230,78 @@ func TestOnlyARequestPostFinanceReadIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Setting a billing address adds it, makes it the default, and only then
+// removes the ones before it.
+func TestSetBillingAddressReplacesTheOldOne(t *testing.T) {
+	var calls []string
+	var added map[string]any
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.Method+" "+r.URL.Path)
+		switch {
+		case r.Method == http.MethodGet:
+			_, _ = io.WriteString(w, `{"data":[
+				{"id":5,"addressType":"BILLING","defaultAddress":true,"address":{"organizationName":"Old AG"}},
+				{"id":6,"addressType":"SHIPPING","address":{"organizationName":"Warehouse"}}]}`)
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/addresses"):
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &added)
+			_, _ = io.WriteString(w, `{"id":77}`)
+		}
+	})
+	err := c.SetBillingAddress(t.Context(), 9, &Address{
+		OrganizationName: "Acme AG", Country: "CH", SalesTaxNumber: "CHE-123.456.789 MWST",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{
+		"GET /api/v2.0/customers/9/addresses",
+		"POST /api/v2.0/customers/9/addresses",
+		"POST /api/v2.0/customers/9/addresses/77/default",
+		"DELETE /api/v2.0/customers/9/addresses/5",
+	}
+	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
+		t.Errorf("calls = %q", calls)
+	}
+	addr, _ := added["address"].(map[string]any)
+	if added["addressType"] != "BILLING" || added["customer"] != float64(9) ||
+		addr["organizationName"] != "Acme AG" || addr["salesTaxNumber"] != "CHE-123.456.789 MWST" {
+		t.Errorf("added = %v", added)
+	}
+}
+
+// The default billing address is the one read; a shipping address is not.
+func TestBillingAddressReadsTheDefault(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[
+			{"id":4,"addressType":"SHIPPING","defaultAddress":true,"address":{"organizationName":"Warehouse"}},
+			{"id":5,"addressType":"BILLING","address":{"organizationName":"Old AG"}},
+			{"id":7,"addressType":"BILLING","defaultAddress":true,"address":{"organizationName":"Acme AG"}}]}`)
+	})
+	a, err := c.BillingAddress(t.Context(), 9)
+	if err != nil || a == nil || a.OrganizationName != "Acme AG" {
+		t.Errorf("address = %+v, err = %v", a, err)
+	}
+}
+
+// A customer is found by the id Keera gives it, the oldest first, and the
+// search is signed with its query.
+func TestFindCustomerSearchesByCustomerID(t *testing.T) {
+	c := testClient(t, func(w http.ResponseWriter, r *http.Request) {
+		claims := checkJWT(t, r)
+		if r.URL.Path != "/api/v2.0/customers/search" ||
+			r.URL.Query().Get("query") != `customerId:"org_1"` ||
+			r.URL.Query().Get("order") != "id:ASC" ||
+			claims["requestPath"] != r.URL.RequestURI() {
+			t.Errorf("searched %s, signed %v", r.URL.RequestURI(), claims["requestPath"])
+		}
+		_, _ = io.WriteString(w, `{"data":[{"id":41,"customerId":"org_1"}]}`)
+	})
+	if id, err := c.FindCustomer(t.Context(), "org_1"); err != nil || id != 41 {
+		t.Errorf("id = %d, err = %v", id, err)
+	}
+	if _, err := c.FindCustomer(t.Context(), `org_1" OR id:1`); err == nil {
+		t.Error("a quote in the id was searched for")
+	}
+}

@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -38,12 +40,23 @@ type fakePostFinance struct {
 	chargeStatus int
 	// charges counts the charges asked for on saved cards.
 	charges int
+	// customers are the customer records, by id.
+	customers map[int64]*fakeCustomer
+	// down makes every customer call fail, as if PostFinance were away.
+	down bool
+}
+
+type fakeCustomer struct {
+	externalID string
+	addresses  map[int64]payment.Address
+	byDefault  int64
 }
 
 func newFakePostFinance(t *testing.T) *fakePostFinance {
 	f := &fakePostFinance{
 		next: 100, created: map[int64]payment.NewTransaction{},
 		state: map[int64]payment.Transaction{}, charged: payment.Transaction{State: "FULFILL"},
+		customers: map[int64]*fakeCustomer{},
 	}
 	mux := http.NewServeMux()
 	const base = "/api/v2.0/payment"
@@ -113,9 +126,154 @@ func newFakePostFinance(t *testing.T) *fakePostFinance {
 		f.deleted = append(f.deleted, pathID(r))
 		f.mu.Unlock()
 	})
+	f.customerAPI(t, mux)
 	f.Server = httptest.NewServer(mux)
 	t.Cleanup(f.Close)
 	return f
+}
+
+// customerAPI serves the customer records and their addresses.
+func (f *fakePostFinance) customerAPI(t *testing.T, mux *http.ServeMux) {
+	const base = "/api/v2.0/customers"
+	// customer takes the lock and finds the record the path names. It
+	// answers for a PostFinance that is down or a record that is not there.
+	customer := func(w http.ResponseWriter, r *http.Request) (*fakeCustomer, bool) {
+		f.mu.Lock()
+		if f.down {
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return nil, false
+		}
+		if r.PathValue("customer") == "" {
+			return nil, true
+		}
+		id, _ := strconv.ParseInt(r.PathValue("customer"), 10, 64)
+		c, ok := f.customers[id]
+		if !ok {
+			f.mu.Unlock()
+			w.WriteHeader(http.StatusNotFound)
+		}
+		return c, ok
+	}
+	mux.HandleFunc("POST "+base, func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := customer(w, r); !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		var in payment.NewCustomer
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		f.next++
+		f.customers[f.next] = &fakeCustomer{externalID: in.CustomerID, addresses: map[int64]payment.Address{}}
+		_ = json.NewEncoder(w).Encode(map[string]int64{"id": f.next})
+	})
+	mux.HandleFunc("GET "+base+"/search", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := customer(w, r); !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		want, ok := strings.CutPrefix(r.URL.Query().Get("query"), `customerId:"`)
+		want, quoted := strings.CutSuffix(want, `"`)
+		if !ok || !quoted || r.URL.Query().Get("order") != "id:ASC" {
+			t.Errorf("a search for %q", r.URL.RawQuery)
+		}
+		var data []map[string]any
+		for _, id := range slices.Sorted(maps.Keys(f.customers)) {
+			if f.customers[id].externalID == want {
+				data = append(data, map[string]any{"id": id, "customerId": want})
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	mux.HandleFunc("DELETE "+base+"/{customer}", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := customer(w, r); !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		id, _ := strconv.ParseInt(r.PathValue("customer"), 10, 64)
+		delete(f.customers, id)
+	})
+	mux.HandleFunc("GET "+base+"/{customer}/addresses", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := customer(w, r)
+		if !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		var data []map[string]any
+		for id, a := range c.addresses {
+			data = append(data, map[string]any{
+				"id": id, "addressType": "BILLING", "defaultAddress": id == c.byDefault, "address": a,
+			})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	})
+	mux.HandleFunc("POST "+base+"/{customer}/addresses", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := customer(w, r)
+		if !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		var in struct {
+			Type    string          `json:"addressType"`
+			Address payment.Address `json:"address"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.Type != "BILLING" {
+			t.Errorf("an address of type %q: %v", in.Type, err)
+		}
+		f.next++
+		c.addresses[f.next] = in.Address
+		_ = json.NewEncoder(w).Encode(map[string]int64{"id": f.next})
+	})
+	mux.HandleFunc("POST "+base+"/{customer}/addresses/{id}/default", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := customer(w, r)
+		if !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		c.byDefault = pathID(r)
+	})
+	mux.HandleFunc("DELETE "+base+"/{customer}/addresses/{id}", func(w http.ResponseWriter, r *http.Request) {
+		c, ok := customer(w, r)
+		if !ok {
+			return
+		}
+		defer f.mu.Unlock()
+		delete(c.addresses, pathID(r))
+	})
+}
+
+// record is a copy of the customer record PostFinance holds for an
+// organisation, nil for none.
+func (f *fakePostFinance) record(orgID string) *fakeCustomer {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, c := range f.customers {
+		if c.externalID == orgID {
+			copied := *c
+			return &copied
+		}
+	}
+	return nil
+}
+
+// customerFromPayments is the record PostFinance may make by itself when a
+// payment names a customer id.
+func (f *fakePostFinance) customerFromPayments(orgID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.next++
+	f.customers[f.next] = &fakeCustomer{externalID: orgID, addresses: map[int64]payment.Address{}}
+}
+
+func (f *fakePostFinance) records() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.customers)
+}
+
+func (f *fakePostFinance) setDown(down bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.down = down
 }
 
 func pathID(r *http.Request) int64 {

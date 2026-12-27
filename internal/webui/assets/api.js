@@ -179,8 +179,12 @@ export const api = {
   orgs: () => get("/v1/orgs"),
   // With each one's models and recent requests. Only an operator may ask.
   orgsWithStats: () => get("/v1/orgs?stats=1"),
-  createOrg: (name, emailDomain) =>
-    request("POST", "/v1/orgs", { name, email_domain: emailDomain || "" }),
+  createOrg: (name, emailDomain, billingAddress) =>
+    request("POST", "/v1/orgs", {
+      name,
+      email_domain: emailDomain || "",
+      ...(billingAddress ? { billing_address: billingAddress } : {}),
+    }),
   updateOrg: (id, name, emailDomain) =>
     request("PATCH", path`/v1/orgs/${id}`, { name, email_domain: emailDomain }),
   liftOrgLimit: (id) =>

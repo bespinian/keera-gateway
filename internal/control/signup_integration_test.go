@@ -14,6 +14,7 @@ import (
 	"github.com/bespinian/keera-gateway/internal/authn"
 	"github.com/bespinian/keera-gateway/internal/authn/oidctest"
 	"github.com/bespinian/keera-gateway/internal/httpx"
+	"github.com/bespinian/keera-gateway/internal/payment"
 	"github.com/bespinian/keera-gateway/internal/registry"
 	"github.com/bespinian/keera-gateway/internal/secret"
 	"github.com/bespinian/keera-gateway/internal/store"
@@ -30,6 +31,13 @@ type signupSetup struct {
 }
 
 func signupServer(t *testing.T, signUp bool, domains ...string) signupSetup {
+	t.Helper()
+	return paidSignupServer(t, nil, signUp, domains...)
+}
+
+// paidSignupServer is signupServer on a deployment that takes payments
+// through pf, or none when pf is nil.
+func paidSignupServer(t *testing.T, pf *fakePostFinance, signUp bool, domains ...string) signupSetup {
 	t.Helper()
 	st, ctx := testStore(t)
 	// Somebody else's organisation, with no domain. Without sign-up, every
@@ -57,10 +65,16 @@ func signupServer(t *testing.T, signUp bool, domains ...string) signupSetup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := New(st, reg, nil, nil, Options{
+	opts := Options{
 		OperatorKey: testOperatorKey, Secrets: box,
 		Providers: authn.Providers{provider},
-	}, slog.New(slog.DiscardHandler))
+	}
+	if pf != nil {
+		opts.Payments = &Payments{Client: payment.New(payment.Settings{
+			URL: pf.URL, SpaceID: 4711, UserID: "1", AuthKey: []byte("key"),
+		})}
+	}
+	srv := New(st, reg, nil, nil, opts, slog.New(slog.DiscardHandler))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	return signupSetup{ts: ts, st: st, idp: idp}
@@ -275,5 +289,49 @@ func TestWithoutSignUpTheOnlyOrganisationTakesEveryone(t *testing.T) {
 	user, err := s.st.UserByExternalID(t.Context(), "test:sub-ada")
 	if err != nil || user.OrgID != "org_1" {
 		t.Errorf("person = %+v, %v; want them in the only organisation", user, err)
+	}
+}
+
+// With payments on, the sign-up screen asks for a billing address, which
+// goes to the new organisation's customer record at PostFinance.
+func TestASignUpMayGiveABillingAddress(t *testing.T) {
+	pf := newFakePostFinance(t)
+	s := paidSignupServer(t, pf, true)
+	_, cookies := s.signIn(t, "sub-ada", "ada@new.example")
+	signup := cookieNamed(cookies, signupCookie)
+
+	var info struct {
+		Payments bool `json:"payments"`
+	}
+	if s.call(t, http.MethodGet, "", []*http.Cookie{signup}, &info); !info.Payments {
+		t.Error("the sign-up screen does not know payments are on")
+	}
+	got, _ := s.call(t, http.MethodPost, `{"name":"Acme","billing_address":{"name":"Acme AG"}}`,
+		[]*http.Cookie{signup}, nil)
+	if got != http.StatusBadRequest {
+		t.Errorf("half an address: status %d, want 400", got)
+	}
+	got, _ = s.call(t, http.MethodPost, `{"name":"Acme","billing_address":`+acmeAddress+`}`,
+		[]*http.Cookie{signup}, nil)
+	if got != http.StatusOK {
+		t.Fatalf("creating the organisation: status %d", got)
+	}
+	user, err := s.st.UserByExternalID(t.Context(), "test:sub-ada")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := pf.record(user.OrgID); rec == nil || rec.addresses[rec.byDefault] != acmeForPostFinance {
+		t.Errorf("PostFinance holds %+v", rec)
+	}
+}
+
+// Without payments there are no receipts, so the address is refused.
+func TestWithoutPaymentsASignUpGivesNoBillingAddress(t *testing.T) {
+	s := signupServer(t, true)
+	_, cookies := s.signIn(t, "sub-ada", "ada@new.example")
+	got, _ := s.call(t, http.MethodPost, `{"name":"Acme","billing_address":`+acmeAddress+`}`,
+		[]*http.Cookie{cookieNamed(cookies, signupCookie)}, nil)
+	if got != http.StatusBadRequest {
+		t.Errorf("status %d, want 400", got)
 	}
 }

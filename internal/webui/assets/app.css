@@ -1897,6 +1897,15 @@ button.pill:hover {
   display: grid;
   gap: 3px;
 }
+/* An address as it stands on a letter, as in Settings. Browsers put an
+   address in italics. */
+.letter {
+  font-style: normal;
+  line-height: 1.5;
+}
+.letter-note {
+  margin-top: 8px;
+}
 .wrap-chips {
   display: flex;
   flex-wrap: wrap;
