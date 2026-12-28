@@ -31,6 +31,10 @@ func (s *Server) admitted(c *call, b *body) bool {
 		return false
 	}
 	if s.billed(c) {
+		if ref := s.unrecorded(); ref != nil {
+			s.refuse(c, *ref)
+			return false
+		}
 		var err error
 		if c.held, err = s.budgets.HoldCredit(c.res.Key.OrgID, s.creditHold(c, c.sent(b))); err != nil {
 			s.refuse(c, paymentRefusal("credit_exhausted", err))

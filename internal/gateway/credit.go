@@ -366,6 +366,9 @@ func (s *Server) checkCredit(org string, models ...policy.Model) string {
 	if !slices.ContainsFunc(models, func(m policy.Model) bool { return m.Billing != nil }) {
 		return ""
 	}
+	if ref := s.unrecorded(); ref != nil {
+		return ref.msg
+	}
 	// Holding 0 only asks whether the organisation has credit.
 	if _, err := s.budgets.HoldCredit(org, 0); err != nil {
 		return err.Error()

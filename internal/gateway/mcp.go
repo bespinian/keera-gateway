@@ -537,6 +537,9 @@ func (x *mcpExchange) admit(argBytes int) (held int64, why string) {
 	if !x.s.filtersBilled(x.res.Key.OrgID, x.res.Filters) {
 		return 0, ""
 	}
+	if ref := x.s.unrecorded(); ref != nil {
+		return 0, ref.msg
+	}
 	held, err := x.s.budgets.HoldCredit(x.res.Key.OrgID,
 		x.s.filtersHold(x.res.Key.OrgID, x.res.Filters, argBytes/bytesPerToken))
 	if err != nil {

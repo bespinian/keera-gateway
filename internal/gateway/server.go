@@ -69,6 +69,9 @@ type Limiter interface {
 // Sink receives one event per completed request.
 type Sink interface {
 	Record(store.Event)
+	// Failing reports that the last write failed, so a billed event may be
+	// lost. See unrecorded.
+	Failing() bool
 }
 
 // Options tunes the data plane.

@@ -209,6 +209,14 @@ func (f *fakeBudgets) total() int64 {
 type fakeSink struct {
 	mu     sync.Mutex
 	events []store.Event
+	// failing is what Failing reports.
+	failing bool
+}
+
+func (f *fakeSink) Failing() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.failing
 }
 
 func (f *fakeSink) Record(e store.Event) {
