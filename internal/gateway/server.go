@@ -173,7 +173,7 @@ func New(src policy.Source, budgets Budgeter, limiter Limiter, sink Sink,
 		"this organisation can only reach public addresses until its limit is lifted")).DialContext
 	stopping, stop := context.WithCancel(context.Background())
 	keyClient := upstreamClient(readOnFor, open.DialContext)
-	keyClient.Transport = &keyTransport{next: keyClient.Transport, metrics: m}
+	keyClient.Transport = &keyTransport{next: keyClient.Transport, metrics: m, log: log}
 	return &Server{
 		stopping:     stopping,
 		stop:         stop,

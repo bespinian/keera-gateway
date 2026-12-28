@@ -647,7 +647,8 @@ func (s *Server) answer(c *call, b *body) {
 		defer context.AfterFunc(s.stopping, cancel)()
 	}
 	s.sendMirrors(c, b)
-	fw := s.forward(ctx, c.chain, c.outbound(b), c.tr)
+	// finish, or the refusal that ends the request, bills what this sends.
+	fw := s.forward(toBill(ctx), c.chain, c.outbound(b), c.tr)
 	// The destination is busy until the last token is served, so it is
 	// released when this returns.
 	defer fw.done()

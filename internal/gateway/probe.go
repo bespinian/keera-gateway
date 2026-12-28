@@ -519,7 +519,7 @@ func probeRequest(path string, request map[string]any) (outbound, policy.Tokens,
 func (s *Server) probeSend(ctx context.Context, m policy.Model, out outbound,
 	most policy.Tokens, p *Probe,
 ) *http.Response {
-	resp, err := s.send(ctx, m, out)
+	resp, err := s.send(toBill(ctx), m, out)
 	if err != nil {
 		p.Error = unreachable(err)
 		return nil

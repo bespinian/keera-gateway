@@ -89,3 +89,16 @@ groups:
             Bytes received per billed output token on the
             {{ $labels.provider }} key are more than twice what they were a
             week ago.
+
+      # A call on the deployment's key with no billing record open is refused
+      # before it is sent. Any at all is a bug in the gateway.
+      - alert: KeeraKeyCallWithoutBilling
+        expr: sum by (provider) (increase(keera_provider_key_calls_total{outcome="unbilled"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The gateway tried a call on the {{ $labels.provider }} key that it would not bill.
+          description: >-
+            The call was refused, so nothing was lost, but a code path in the
+            gateway does not bill. Search the gateway's log for "had no
+            billing record".

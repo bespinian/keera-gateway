@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"sync"
 
@@ -15,12 +17,32 @@ import (
 // below metering, so a bug that bills a call wrong, or a code path that bills
 // nothing, does not hide the call from it. The alerts compare its counts with
 // what was billed; see internal/metrics/alerts.yaml.
+//
+// It also refuses a call that carries no open billing record: see toBill.
 type keyTransport struct {
 	next    http.RoundTripper
 	metrics *metrics.Registry
+	log     *slog.Logger
 }
 
-type keyProviderKey struct{}
+type (
+	keyProviderKey struct{}
+	billKey        struct{}
+)
+
+// errUnbilled is the error of a call on the deployment's key that no billing
+// record was open for.
+var errUnbilled = errors.New("the gateway would not bill this call on the deployment's key, " +
+	"so it did not send it")
+
+// toBill opens the billing record a call on the deployment's key fills. Only
+// code that bills what it sends opens one: the answer to a request, a
+// filter's or route step's question, a check. The transport refuses a call
+// without one, so a code path that forgets to bill fails in testing rather
+// than going out for free.
+func toBill(ctx context.Context) context.Context {
+	return context.WithValue(ctx, billKey{}, true)
+}
 
 // onKeyAt marks a call as going out on the deployment's key at provider.
 func onKeyAt(ctx context.Context, provider string) context.Context {
@@ -40,6 +62,12 @@ func (t *keyTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	provider, _ := req.Context().Value(keyProviderKey{}).(string)
 	if provider == "" {
 		provider = "unknown"
+	}
+	if billing, _ := req.Context().Value(billKey{}).(bool); !billing {
+		t.metrics.KeyCall(provider, "unbilled")
+		t.log.Error("a call on the deployment's key had no billing record, so it was not sent; "+
+			"this is a bug", "provider", provider, "url", req.URL.Redacted())
+		return nil, errUnbilled
 	}
 	sent := max(req.ContentLength, 0)
 	resp, err := t.next.RoundTrip(req)

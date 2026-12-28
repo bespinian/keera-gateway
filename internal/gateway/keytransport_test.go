@@ -2,6 +2,7 @@ package gateway
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -56,4 +57,38 @@ func TestAKeyCallEndsAsItsStatusSays(t *testing.T) {
 			t.Errorf("keyOutcome(%d) = %q, want %q", status, got, want)
 		}
 	}
+}
+
+func TestACallOnTheDeploymentsKeyWithNoBillingRecordIsNotSent(t *testing.T) {
+	// As a new code path would call it, forgetting to bill.
+	h := filterHarness(t, redactor, nil)
+	onPlatformKey(h, "keera-code")
+	m := h.src.models["keera-code"]
+
+	_, err := h.srv.send(t.Context(), m, outbound{
+		path: "/chat/completions", payload: []byte(`{"model":"served-name"}`),
+	})
+	if !errors.Is(err, errUnbilled) {
+		t.Fatalf("err = %v, want errUnbilled", err)
+	}
+	select {
+	case body := <-h.upstreamBodies:
+		t.Errorf("the provider was sent %s", body)
+	default:
+	}
+	if got := metricsText(h); !strings.Contains(got,
+		`keera_provider_key_calls_total{provider="anthropic",outcome="unbilled"} 1`) {
+		t.Errorf("the refused call is not counted:\n%s", got)
+	}
+}
+
+func TestACallOnTheOrganisationsOwnKeyNeedsNoBillingRecord(t *testing.T) {
+	h := filterHarness(t, redactor, nil)
+	resp, err := h.srv.send(t.Context(), h.src.models["keera-code"], outbound{
+		path: "/chat/completions", payload: []byte(`{"model":"served-name"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
 }

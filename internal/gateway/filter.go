@@ -592,7 +592,8 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		}
 		return a
 	}
-	resp, err := s.send(ctx, m, out)
+	// The answer's spend is the bill; its caller records it.
+	resp, err := s.send(toBill(ctx), m, out)
 	if err != nil {
 		var a guardAnswer
 		if !undelivered(err) {

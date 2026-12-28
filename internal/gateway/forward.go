@@ -273,6 +273,9 @@ func setCredential(h http.Header, name, credential string) {
 
 // undelivered reports whether a failed request never reached the backend.
 func undelivered(err error) bool {
+	if errors.Is(err, errUnbilled) {
+		return true
+	}
 	op, ok := errors.AsType[*net.OpError](err)
 	return ok && (op.Op == "dial" || op.Op == "proxyconnect")
 }
