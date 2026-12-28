@@ -589,6 +589,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		if m.PlatformKey {
 			most := q.mostTokens(out.payload)
 			a.spend = answerCost(m, most, most)
+			s.metrics.UsageEstimated(billedProvider(m))
 		}
 		return a
 	}
@@ -625,6 +626,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 	a := guardAnswer{raw: raw, status: resp.StatusCode}
 	if resp.StatusCode < 300 {
 		u := usageFromResponse(raw)
+		s.guardUsageCheck(m, u)
 		if u == nil && m.PlatformKey {
 			a = unreported()
 			a.raw, a.status = raw, resp.StatusCode

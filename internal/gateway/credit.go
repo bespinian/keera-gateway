@@ -125,6 +125,9 @@ func (s *Server) billUnreported(c *call, b *body) {
 	}
 	noTokens := !c.ev.Tokens().Any()
 	noAudio := c.model.AudioMicrosPerMinute > 0 && c.ev.AudioMillis == 0
+	if !noTokens {
+		s.checkUsage(c, b)
+	}
 	if !noTokens && !noAudio && !c.outputOpen {
 		return
 	}
@@ -136,6 +139,7 @@ func (s *Server) billUnreported(c *call, b *body) {
 		c.ev.OutputTokens = max(c.ev.OutputTokens, t.Output)
 	}
 	c.ev.AudioMillis, c.ev.Estimated = t.AudioMillis, true
+	s.metrics.UsageEstimated(billedProvider(c.model))
 	s.log.Warn("a request on the deployment's key came back without a whole usage record; "+
 		"it is billed the most it may have used", "model", c.alias,
 		httpx.LogIDs(c.r.Context()))

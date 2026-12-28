@@ -58,6 +58,10 @@ type call struct {
 	// outputOpen says a stream was cut before its output count arrived, and
 	// the provider may have written more than was streamed.
 	outputOpen bool
+	// usage is the answer's usage record, and wrote says the model passed
+	// something on. See checkUsage.
+	usage *tokenUsage
+	wrote bool
 
 	decision routeDecision
 	// decisions reads a decision model's answer back into OpenAI's shape.

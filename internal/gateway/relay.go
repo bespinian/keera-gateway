@@ -127,7 +127,9 @@ func (s *Server) relayStream(c *call, resp *http.Response, answered time.Time, p
 		// cut-off stream from a finished one.
 		c.ev.Error = "the stream ended before the model was done: " + err.Error()
 	}
+	c.wrote = !stats.firstAt.IsZero()
 	if stats.usage != nil {
+		c.usage = stats.usage
 		setUsage(&c.ev, stats.usage)
 		c.ev.Estimated = stats.partial
 		// Cut off without the provider saying it stopped, the answer may have
@@ -190,7 +192,11 @@ func (s *Server) relayBuffered(c *call, resp *http.Response, answered time.Time,
 	// and receiving cannot be told apart.
 	c.tr.since(store.SpanRespond, c.alias, answered, "")
 	if usage != nil {
+		c.usage = usage
 		setUsage(&c.ev, usage)
+	}
+	if c.model.PlatformKey && status < 300 {
+		c.wrote = writtenBytes(body) > 0
 	}
 	switch {
 	case c.countsTokens() && resp.StatusCode < 300:

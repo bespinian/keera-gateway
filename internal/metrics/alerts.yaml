@@ -102,3 +102,65 @@ groups:
             The call was refused, so nothing was lost, but a code path in the
             gateway does not bill. Search the gateway's log for "had no
             billing record".
+
+      # A usage record on the deployment's key that lacks a field or has
+      # impossible numbers: the provider has likely changed its format, and
+      # calls may be billed too little until the gateway is fixed. The bill
+      # is left as reported; the log has each raw record to correct it from.
+      - alert: KeeraUsageFormatChanged
+        expr: sum by (provider, check) (increase(keera_usage_checks_failed_total{check!="total_above_parts"}[15m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Usage records from {{ $labels.provider }} fail the check {{ $labels.check }}.
+          description: >-
+            Calls on the deployment's {{ $labels.provider }} key may be billed
+            too little. Search the gateway's log for "looks wrong": each line
+            has the raw record and the request's ids, to correct the usage
+            rows from once the gateway reads the new format.
+
+      - alert: KeeraUsageTotalAboveParts
+        expr: sum by (provider) (increase(keera_usage_checks_failed_total{check="total_above_parts"}[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Usage records from {{ $labels.provider }} state a total above the tokens billed.
+          description: >-
+            The total may count tokens, such as reasoning, that the gateway
+            does not bill. Search the gateway's log for "larger total".
+
+      - alert: KeeraUsageUnknownField
+        expr: sum by (provider, field) (increase(keera_usage_unknown_fields_total[1h])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: Usage records from {{ $labels.provider }} have a new field, {{ $labels.field }}.
+          description: >-
+            The gateway does not read it. Check whether it is billed, then
+            teach the gateway the field.
+
+      # Some calls are always estimates, such as streams the client cut. A
+      # share well above last week's means usage records stopped arriving.
+      - alert: KeeraUsageEstimatesRising
+        expr: >-
+          (
+            sum by (provider) (increase(keera_usage_estimated_total[1h]))
+            / sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h]))
+          ) > 0.05
+          and
+          (
+            sum by (provider) (increase(keera_usage_estimated_total[1h]))
+            / sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h]))
+          )
+          > 2 * (
+            sum by (provider) (increase(keera_usage_estimated_total[1h] offset 1w))
+            / sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h] offset 1w))
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: More calls on the {{ $labels.provider }} key are billed as estimates.
+          description: >-
+            {{ $value | humanizePercentage }} of the calls answered in the
+            last hour were billed the most they may have used, more than
+            twice last week's share.
