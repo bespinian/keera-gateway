@@ -156,9 +156,9 @@ type Server struct {
 	stop     context.CancelFunc
 	// copying is the copies mirror steps are still sending.
 	copying sync.WaitGroup
-	// unknownFields is the usage fields of each provider already logged as
-	// unknown. See noteUnknown.
-	unknownFields sync.Map
+	// loggedOnce is the usage problems of each provider already logged. See
+	// firstTime.
+	loggedOnce sync.Map
 }
 
 // New builds the data plane.

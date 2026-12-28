@@ -206,3 +206,17 @@ func TestARecordInPartsIsCheckedWhole(t *testing.T) {
 		t.Errorf("missing %v, unknown %v; want output_tokens and thinking_tokens", missing, unknown)
 	}
 }
+
+// A field every record carries would otherwise be logged on every call.
+func TestAnUnknownFieldIsLoggedOncePerProvider(t *testing.T) {
+	s := &Server{}
+	if !s.firstTime("anthropic", "field speed") {
+		t.Error("the first time was not first")
+	}
+	if s.firstTime("anthropic", "field speed") {
+		t.Error("the second time was logged again")
+	}
+	if !s.firstTime("openai", "field speed") {
+		t.Error("another provider shares the first one's log")
+	}
+}

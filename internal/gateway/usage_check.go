@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -247,7 +248,7 @@ func (s *Server) checkUsage(c *call, b *body) {
 // guardUsageCheck checks the fields of the usage record of a filter's or
 // route step's question on the deployment's key, as checkUsage does a
 // request's.
-func (s *Server) guardUsageCheck(m policy.Model, u *tokenUsage) {
+func (s *Server) guardUsageCheck(ctx context.Context, m policy.Model, u *tokenUsage) {
 	if !m.PlatformKey || u == nil || u.seen == nil || m.Kind == policy.KindDecision {
 		// A decision's record is the gateway's own translation.
 		return
@@ -256,7 +257,8 @@ func (s *Server) guardUsageCheck(m policy.Model, u *tokenUsage) {
 	missing, unknown := u.seen.against(chatUsageFields)
 	s.noteUnknown(provider, m.Alias, unknown)
 	if len(missing) > 0 {
-		s.failedCheck(provider, m.Alias, checkMissing, "it lacks "+strings.Join(missing, ", "), u)
+		s.failedCheck(provider, m.Alias, checkMissing, "it lacks "+strings.Join(missing, ", "), u,
+			httpx.LogIDs(ctx))
 	}
 }
 
@@ -273,12 +275,19 @@ func (s *Server) failedCheck(provider, alias, check, why string, u *tokenUsage, 
 		"too little: "+why, attrs...)
 }
 
+// firstTime reports whether this process meets what for the first time at
+// provider, so a field every record carries is logged once, not per call.
+func (s *Server) firstTime(provider, what string) bool {
+	_, seen := s.loggedOnce.LoadOrStore(provider+"\x00"+what, struct{}{})
+	return !seen
+}
+
 // noteUnknown counts the fields a record had that the gateway does not know,
 // and logs each the first time this process sees it.
 func (s *Server) noteUnknown(provider, alias string, unknown []string) {
 	for _, field := range unknown {
 		s.metrics.UsageUnknownField(provider, field)
-		if _, seen := s.unknownFields.LoadOrStore(provider+"\x00"+field, struct{}{}); !seen {
+		if s.firstTime(provider, "field "+field) {
 			s.log.Warn("a usage record has a field the gateway does not know; check whether it "+
 				"is billed", "provider", provider, "model", alias, "field", field)
 		}
