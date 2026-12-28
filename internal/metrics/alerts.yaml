@@ -25,3 +25,67 @@ groups:
           description: >-
             The usage recorder's writes have failed for a minute. Check
             Postgres.
+
+      # Every call answered on the deployment's key should have a bill line.
+      # The calls are counted where they leave the gateway, below metering, so
+      # a call that skips billing still shows. "or ... * 0" keeps a provider
+      # with answered calls and no bill line at all, the worst case.
+      - alert: KeeraUnbilledKeyCalls
+        expr: >-
+          (
+            sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h]))
+            - (
+              sum by (provider) (increase(keera_billed_calls_total[1h]))
+              or sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h])) * 0
+            )
+          )
+          > 0.02 * sum by (provider) (increase(keera_provider_key_calls_total{outcome="answered"}[1h])) + 5
+        labels:
+          severity: critical
+        annotations:
+          summary: Calls on the {{ $labels.provider }} key were answered and not billed.
+          description: >-
+            In the last hour, {{ $value }} more calls were answered on the
+            deployment's {{ $labels.provider }} key than were billed.
+
+      # Bytes are a rough count of tokens. Their ratio to the billed tokens
+      # holds steady, so a jump against last week means tokens went unbilled:
+      # a metering bug, or a provider that changed how it reports usage.
+      # Reasoning a model does not stream back is invisible in bytes, so this
+      # catches large leaks, not small drift.
+      - alert: KeeraKeyInputOutOfLine
+        expr: >-
+          (
+            sum by (provider) (increase(keera_provider_key_bytes_total{direction="sent"}[6h]))
+            / sum by (provider) (increase(keera_billed_tokens_total{type="input"}[6h]))
+          )
+          > 2 * (
+            sum by (provider) (increase(keera_provider_key_bytes_total{direction="sent"}[6h] offset 1w))
+            / sum by (provider) (increase(keera_billed_tokens_total{type="input"}[6h] offset 1w))
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: Input billed on the {{ $labels.provider }} key fell behind the bytes sent.
+          description: >-
+            Bytes sent per billed input token on the {{ $labels.provider }}
+            key are more than twice what they were a week ago.
+
+      - alert: KeeraKeyOutputOutOfLine
+        expr: >-
+          (
+            sum by (provider) (increase(keera_provider_key_bytes_total{direction="received"}[6h]))
+            / sum by (provider) (increase(keera_billed_tokens_total{type="output"}[6h]))
+          )
+          > 2 * (
+            sum by (provider) (increase(keera_provider_key_bytes_total{direction="received"}[6h] offset 1w))
+            / sum by (provider) (increase(keera_billed_tokens_total{type="output"}[6h] offset 1w))
+          )
+        labels:
+          severity: warning
+        annotations:
+          summary: Output billed on the {{ $labels.provider }} key fell behind the bytes received.
+          description: >-
+            Bytes received per billed output token on the
+            {{ $labels.provider }} key are more than twice what they were a
+            week ago.

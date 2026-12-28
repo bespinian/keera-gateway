@@ -32,6 +32,12 @@ var (
 	// A tool's name is not a label: a client can send any name, and series are
 	// never cleaned up.
 	toolLabels = []string{"server", "org", "outcome"}
+	// The deployment's provider keys, as the transport sees them and as
+	// they are billed. Only the provider, so the two can be compared.
+	keyCallLabels   = []string{"provider", "outcome"}
+	keyBytesLabels  = []string{"provider", "direction"}
+	billedLabels    = []string{"provider"}
+	billedTokLabels = []string{"provider", "type"}
 )
 
 type series struct {
@@ -68,6 +74,14 @@ type Registry struct {
 	// The destination is a label: the split between them is a router's point.
 	routers map[string]*series
 	tools   map[string]*series
+	// keyCalls and keyBytes count what went out on the deployment's provider
+	// keys, below the gateway's own metering. billedCalls and billedTokens
+	// are what was billed for them. A gap between the two is a call nobody
+	// pays for.
+	keyCalls     map[string]*series
+	keyBytes     map[string]*series
+	billedCalls  map[string]*series
+	billedTokens map[string]*series
 	// recorder is the usage recorder, read at each scrape. Lost usage is
 	// lost billing, so it is the first thing to alert on.
 	recorder Recorder
@@ -87,6 +101,10 @@ func New() *Registry {
 		filters:      make(map[string]*series),
 		routers:      make(map[string]*series),
 		tools:        make(map[string]*series),
+		keyCalls:     make(map[string]*series),
+		keyBytes:     make(map[string]*series),
+		billedCalls:  make(map[string]*series),
+		billedTokens: make(map[string]*series),
 	}
 }
 
@@ -151,6 +169,27 @@ func (r *Registry) ToolCall(server, org, outcome string, seconds float64) {
 // is only unique inside one organisation.
 func (r *Registry) UpstreamError(model, org string) {
 	r.seriesIn(r.upstreamErrs, nil, model, org).count.Add(1)
+}
+
+// KeyCall records one call on the deployment's key at provider, by how it
+// ended: answered, refused (4xx) or failed (5xx, or no answer).
+func (r *Registry) KeyCall(provider, outcome string) {
+	r.seriesIn(r.keyCalls, nil, provider, outcome).count.Add(1)
+}
+
+// KeyBytes records the bytes of one call on the deployment's key: the
+// request's as sent, the answer's as received.
+func (r *Registry) KeyBytes(provider string, sent, received int64) {
+	r.seriesIn(r.keyBytes, nil, provider, "sent").sum.Add(sent)
+	r.seriesIn(r.keyBytes, nil, provider, "received").sum.Add(received)
+}
+
+// Billed records one bill line for a call on the deployment's key at
+// provider. input includes cached and cache-write tokens.
+func (r *Registry) Billed(provider string, input, output int) {
+	r.seriesIn(r.billedCalls, nil, provider).count.Add(1)
+	r.seriesIn(r.billedTokens, nil, provider, "input").sum.Add(int64(input))
+	r.seriesIn(r.billedTokens, nil, provider, "output").sum.Add(int64(output))
 }
 
 // WatchRecorder reads rec's drops and failures at every scrape.
@@ -224,6 +263,22 @@ func (r *Registry) render(w io.Writer) {
 	tools.counter("keera_tool_calls_total", "MCP tool calls through the gateway, by outcome.",
 		(*series).countValue)
 	tools.histogram("keera_tool_call_duration_seconds", "Wall time of an MCP tool call.")
+
+	keyCalls := keyed{w: w, labels: keyCallLabels, m: r.keyCalls}
+	keyCalls.counter("keera_provider_key_calls_total",
+		"Calls on the deployment's provider keys, counted where they leave the gateway, by how they ended.",
+		(*series).countValue)
+	keyBytes := keyed{w: w, labels: keyBytesLabels, m: r.keyBytes}
+	keyBytes.counter("keera_provider_key_bytes_total",
+		"Bytes of the calls on the deployment's provider keys: requests sent, answers received.",
+		(*series).sumValue)
+	billedCalls := keyed{w: w, labels: billedLabels, m: r.billedCalls}
+	billedCalls.counter("keera_billed_calls_total",
+		"Bill lines for calls on the deployment's provider keys.", (*series).countValue)
+	billedTokens := keyed{w: w, labels: billedTokLabels, m: r.billedTokens}
+	billedTokens.counter("keera_billed_tokens_total",
+		"Tokens billed for calls on the deployment's provider keys. Input includes cached and cache-write tokens.",
+		(*series).sumValue)
 
 	header(w, "keera_inflight_requests", "Requests waiting for the inference plane to start answering.", "gauge")
 	_, _ = fmt.Fprintf(w, "keera_inflight_requests %d\n", r.inflight.Load())

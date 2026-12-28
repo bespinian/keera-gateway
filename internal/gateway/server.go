@@ -172,6 +172,8 @@ func New(src policy.Source, budgets Budgeter, limiter Limiter, sink Sink,
 	public := newDialer(denyDial(append(slices.Clone(opts.UpstreamDeny), policy.InsideNetwork...),
 		"this organisation can only reach public addresses until its limit is lifted")).DialContext
 	stopping, stop := context.WithCancel(context.Background())
+	keyClient := upstreamClient(readOnFor, open.DialContext)
+	keyClient.Transport = &keyTransport{next: keyClient.Transport, metrics: m}
 	return &Server{
 		stopping:     stopping,
 		stop:         stop,
@@ -185,7 +187,7 @@ func New(src policy.Source, budgets Budgeter, limiter Limiter, sink Sink,
 		load:         newLoads(),
 		client:       upstreamClient(opts.UpstreamHeaderTimeout, orgDial),
 		publicClient: upstreamClient(opts.UpstreamHeaderTimeout, public),
-		keyClient:    upstreamClient(readOnFor, open.DialContext),
+		keyClient:    keyClient,
 	}
 }
 

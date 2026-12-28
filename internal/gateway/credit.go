@@ -391,6 +391,10 @@ func (s *Server) record(ev store.Event) {
 	var credit int64
 	for _, b := range ev.Bills {
 		credit += b.CreditMicros
+		// A fee line is for a call on the organisation's own key.
+		if !b.GatewayFee {
+			s.metrics.Billed(b.Provider, b.InputTokens, b.OutputTokens)
+		}
 	}
 	s.budgets.ChargeCredit(ev.OrgID, credit)
 	s.sink.Record(ev)

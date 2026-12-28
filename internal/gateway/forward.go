@@ -217,6 +217,9 @@ func (s *Server) send(ctx context.Context, model policy.Model, out outbound) (*h
 	counter, _ := s.rr.LoadOrStore(model.Key(), new(atomic.Uint64))
 	offset := counter.(*atomic.Uint64).Add(1) - 1
 	payload := fitProvider(model, out.path, out.payload)
+	if model.PlatformKey {
+		ctx = onKeyAt(ctx, billedProvider(model))
+	}
 
 	var lastErr error
 	for i := range model.Backends {
