@@ -97,6 +97,7 @@ func serve(ctx context.Context) error {
 
 	mreg := metrics.New()
 	recorder := usage.NewRecorder(st, usage.Options{}, log)
+	mreg.WatchRecorder(recorder)
 
 	limiter, runLimiter, closeLimiter := buildLimiter(ctx, cfg, mreg, log)
 	defer closeLimiter()

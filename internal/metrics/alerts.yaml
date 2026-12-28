@@ -1,0 +1,27 @@
+# Prometheus alerting rules for the money Keera Gateway can lose: calls on the
+# deployment's provider keys that nobody is billed for. Load this file into
+# Prometheus with rule_files. The metrics are per replica, so every rule sums
+# across them. See https://docs.keera.ch/operate/monitoring/.
+groups:
+  - name: keera-billing
+    rules:
+      - alert: KeeraUsageDropped
+        expr: sum(increase(keera_usage_dropped_total[5m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: Usage events were lost, so some requests were never billed.
+          description: >-
+            {{ $value }} usage events did not reach the database in the last 5
+            minutes. Check Postgres and the gateway's log for "usage events".
+
+      - alert: KeeraUsageRecorderFailing
+        expr: max(keera_usage_recorder_failing) == 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: The gateway cannot write usage to the database.
+          description: >-
+            The usage recorder's writes have failed for a minute. Check
+            Postgres.

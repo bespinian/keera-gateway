@@ -68,6 +68,15 @@ type Registry struct {
 	// The destination is a label: the split between them is a router's point.
 	routers map[string]*series
 	tools   map[string]*series
+	// recorder is the usage recorder, read at each scrape. Lost usage is
+	// lost billing, so it is the first thing to alert on.
+	recorder Recorder
+}
+
+// Recorder is what the usage recorder reports about itself.
+type Recorder interface {
+	Dropped() int64
+	Failing() bool
 }
 
 func New() *Registry {
@@ -144,6 +153,13 @@ func (r *Registry) UpstreamError(model, org string) {
 	r.seriesIn(r.upstreamErrs, nil, model, org).count.Add(1)
 }
 
+// WatchRecorder reads rec's drops and failures at every scrape.
+func (r *Registry) WatchRecorder(rec Recorder) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.recorder = rec
+}
+
 // RateLimitFallback records an admission or token charge that Redis could not
 // answer.
 func (r *Registry) RateLimitFallback() { r.rlFallback.Add(1) }
@@ -211,6 +227,27 @@ func (r *Registry) render(w io.Writer) {
 
 	header(w, "keera_inflight_requests", "Requests waiting for the inference plane to start answering.", "gauge")
 	_, _ = fmt.Fprintf(w, "keera_inflight_requests %d\n", r.inflight.Load())
+
+	// Written before a recorder is watched too, so an alert on them never
+	// reads an absent series as fine.
+	var dropped int64
+	failing := false
+	if r.recorder != nil {
+		dropped, failing = r.recorder.Dropped(), r.recorder.Failing()
+	}
+	header(w, "keera_usage_dropped_total",
+		"Usage events lost before they reached the database. Each may be a request nobody pays for.", "counter")
+	_, _ = fmt.Fprintf(w, "keera_usage_dropped_total %d\n", dropped)
+	header(w, "keera_usage_recorder_failing",
+		"1 while the usage recorder's last write to the database failed.", "gauge")
+	_, _ = fmt.Fprintf(w, "keera_usage_recorder_failing %d\n", boolValue(failing))
+}
+
+func boolValue(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func header(w io.Writer, name, help, typ string) {

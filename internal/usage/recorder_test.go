@@ -434,3 +434,29 @@ func TestABilledEventIsNotCrowdedOutByOthers(t *testing.T) {
 		t.Errorf("written = %v, want the billed event right after the one in flight", seen)
 	}
 }
+
+func TestFailingLastsUntilAWriteSucceeds(t *testing.T) {
+	// The gateway refuses billed calls while this is set, and serves them
+	// again on the next write that lands.
+	synctest.Test(t, func(t *testing.T) {
+		w := &recorded{fail: errors.New("connection refused")}
+		r, _ := run(t, w, Options{FlushInterval: time.Millisecond})
+
+		r.Record(event("a"))
+		time.Sleep(10 * time.Millisecond)
+		synctest.Wait()
+		if !r.Failing() {
+			t.Fatal("Failing = false after a write failed")
+		}
+
+		w.mu.Lock()
+		w.fail = nil
+		w.mu.Unlock()
+		r.Record(event("b"))
+		time.Sleep(10 * time.Millisecond)
+		synctest.Wait()
+		if r.Failing() {
+			t.Error("Failing = true after a write succeeded")
+		}
+	})
+}
