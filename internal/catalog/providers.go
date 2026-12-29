@@ -1433,6 +1433,11 @@ func ValidProductID(id string) bool {
 // applyProvider fills in what the named provider implies and the entry did
 // not state. The entry always wins, such as an egress proxy or its own prices.
 func applyProvider(m Model) (Model, error) {
+	// A custom provider implies nothing a file could know; the control plane
+	// fills in its backend.
+	if _, custom := policy.CustomProviderName(m.Provider); custom {
+		return m, nil
+	}
 	p, found := provider(m.Provider)
 	if !found {
 		return m, fmt.Errorf("unknown provider %q; Keera Gateway knows: %s",

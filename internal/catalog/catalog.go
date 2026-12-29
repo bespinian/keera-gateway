@@ -220,10 +220,12 @@ func CheckModel(m *policy.Model, priced bool) error {
 			"not a %s model", m.Kind)
 	}
 	// The gateway picks how to talk to the backend by provider, so it must
-	// be a known one.
+	// be a known one. A custom provider's models are self-hosted ones, and the
+	// control plane checks the custom provider exists.
 	prov, known := provider(m.Provider)
+	_, custom := policy.CustomProviderName(m.Provider)
 	switch {
-	case m.Provider != "" && !known:
+	case m.Provider != "" && !known && !custom:
 		return fmt.Errorf("unknown provider %q; Keera Gateway knows: %s",
 			m.Provider, ProviderNames())
 	case known:

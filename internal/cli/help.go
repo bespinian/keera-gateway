@@ -22,8 +22,9 @@ var (
 		"display-name", "description", "max-context-tokens", "max-in-flight", "release-date", "location",
 		"capabilities", "price-in", "price-out", "price-cached", "price-cache-write", "price-audio",
 	}
-	mcpFieldFlags    = []string{"endpoint", "description", "auth-header", "api-key"}
-	filterFieldFlags = []string{
+	mcpFieldFlags            = []string{"endpoint", "description", "auth-header", "api-key"}
+	customProviderFieldFlags = []string{"backend", "display-name", "kind", "location", "api-key"}
+	filterFieldFlags         = []string{
 		"mode", "model", "prompt", "rules", "description",
 		"endpoint", "language", "entities", "refuse", "score-threshold", "location",
 		"auth-header", "api-key",
@@ -419,7 +420,7 @@ var commands = []command{
 	{
 		name:    "model",
 		aliases: []string{"models"},
-		summary: "the models clients can call",
+		summary: "the models clients can call; 'keera custom-provider' adds your own backends",
 		prose: "Clients name an alias like 'keera-speed', never a backend model id and never an " +
 			"inference URL. That is what lets the model behind an alias be swapped without any " +
 			"developer changing anything.\n\n" +
@@ -428,7 +429,8 @@ var commands = []command{
 			"A new organisation starts with a copy of each model in the template file " +
 			"(KEERA_MODELS_FILE). The copies are its own, to change or remove like any " +
 			"other. 'keera model apply' adds the models of a file to an organisation that " +
-			"already exists.\n\n" +
+			"already exists. 'keera custom-provider' adds a backend of your own, and can add " +
+			"the models it lists and keep them in line with it.\n\n" +
 			"--description says what a model is for. Clients see it, and a router's " +
 			"instruction step reads it to choose between models.\n\n" +
 			"--capabilities says what a chat model can do beyond text: tools, if it calls " +
@@ -488,6 +490,54 @@ var commands = []command{
 				name:    "catalogue",
 				summary: "the model catalogue: hosted providers and the models they offer",
 				flags:   []string{"json"},
+			},
+		},
+	},
+	{
+		name:    "custom-provider",
+		aliases: []string{"custom-providers"},
+		summary: "backends of your own beside the built-in providers, such as a vLLM server",
+		// The model line names it, so the overview still fits on a screen.
+		hidden: true,
+		prose: "A custom provider is a backend you add beside the providers Keera Gateway " +
+			"knows. Its models name it as their provider, custom-<name>, and a model on its " +
+			"host gets its key: 'keera model add <alias> --provider custom-homelab --backend " +
+			"<url> --backend-model <id>' needs no --api-key.\n\n" +
+			"With --discover it reads the backend's /models every minute and keeps a model for " +
+			"each entry, so a server whose models change needs no edit here. A model it finds " +
+			"is added on, under an alias made from its name, and the guardrails decide who " +
+			"reaches it. One the backend no longer lists is turned off, and turned on again " +
+			"when it is listed again. A model an administrator changed by hand is left as " +
+			"they set it.\n\n" +
+			"An entry it cannot add, because its alias is taken or cannot be made, is shown " +
+			"with why under 'skipped'. Add that model by hand under an alias of your own.\n\n" +
+			"A custom provider belongs to one organisation. Its administrators add, change " +
+			"and remove it.",
+		subs: []subcommand{
+			{name: "list", summary: "the custom providers and what discovery last found", flags: []string{"json"}},
+			{
+				name: "add", args: "<name>", summary: "add a custom provider, and read its list with --discover",
+				flags: slices.Concat(customProviderFieldFlags, []string{"discover", "json"}),
+				examples: []string{
+					"keera custom-provider add homelab --backend http://vllm.internal:8000/v1 \\\n" +
+						"    --display-name Homelab --location onprem --discover --api-key @-",
+				},
+			},
+			{
+				name: "set", args: "<name>",
+				summary: "change an existing custom provider",
+				prose: "A new --backend or --api-key also goes to its models. --kind and " +
+					"--location apply to the models discovery adds from then on.",
+				flags: slices.Concat(customProviderFieldFlags,
+					[]string{"discover", "no-discover", "no-api-key", "json"}),
+			},
+			{
+				name: "read", args: "<name>", summary: "read the list now, rather than within the minute",
+				flags: []string{"json"},
+			},
+			{
+				name: "delete", args: "<name>", summary: "delete a custom provider, keeping its models",
+				flags: []string{"yes", "json"},
 			},
 		},
 	},

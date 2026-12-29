@@ -924,3 +924,14 @@ func TestOnlyChatModelsTakeTheProvidersCapabilities(t *testing.T) {
 		t.Error("changing a copy changed the table")
 	}
 }
+
+// A model's provider names a built-in provider or, with the prefix, a custom
+// one. A built-in name with the prefix would make one read as the other.
+func TestNoProviderIsNamedLikeACustomOne(t *testing.T) {
+	for _, p := range Providers() {
+		if _, custom := policy.CustomProviderName(p.Name); custom {
+			t.Errorf("the provider %q starts with %q, which marks a custom provider",
+				p.Name, policy.CustomProviderPrefix)
+		}
+	}
+}

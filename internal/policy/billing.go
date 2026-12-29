@@ -131,8 +131,11 @@ func (m Model) PaysFee() bool {
 }
 
 // SelfHosted says m runs on a server of the organisation's, not at a hosted
-// provider.
-func (m Model) SelfHosted() bool { return m.Provider == "" }
+// provider. A custom provider is such a server.
+func (m Model) SelfHosted() bool {
+	_, custom := CustomProviderName(m.Provider)
+	return m.Provider == "" || custom
+}
 
 // PriceAtFee sets every price of a self-hosted model to the gateway fee, or to
 // 0 without one. That is all it costs the organisation, so its budgets and

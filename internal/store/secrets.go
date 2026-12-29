@@ -11,10 +11,11 @@ import (
 type SealedKind string
 
 const (
-	SealedModel        SealedKind = "model"
-	SealedMCP          SealedKind = "mcp"
-	SealedFilter       SealedKind = "filter"
-	SealedRefreshToken SealedKind = "refresh-token"
+	SealedModel          SealedKind = "model"
+	SealedMCP            SealedKind = "mcp"
+	SealedFilter         SealedKind = "filter"
+	SealedCustomProvider SealedKind = "custom-provider"
+	SealedRefreshToken   SealedKind = "refresh-token"
 )
 
 // The names a value is sealed under. The kind and the organisation keep a
@@ -30,6 +31,12 @@ func MCPSecretName(orgID, alias string) string { return sealedName(SealedMCP, or
 // FilterSecretName is what an endpoint filter's credential is sealed under.
 func FilterSecretName(orgID, alias string) string { return sealedName(SealedFilter, orgID, alias) }
 
+// CustomProviderSecretName is what a custom provider's credential is sealed
+// under. Each of its models is sealed again under its own name.
+func CustomProviderSecretName(orgID, name string) string {
+	return sealedName(SealedCustomProvider, orgID, name)
+}
+
 // RefreshTokenName is what an identity's refresh token is sealed under.
 func RefreshTokenName(externalID string) string {
 	return string(SealedRefreshToken) + ":" + externalID
@@ -42,8 +49,8 @@ func sealedName(kind SealedKind, orgID, alias string) string {
 // SealedValue is one value encrypted with KEERA_SECRET_KEY, and what names it.
 type SealedValue struct {
 	Kind SealedKind
-	// OrgID and Alias name a model's, an MCP server's or a filter's
-	// credential, ExternalID a refresh token.
+	// OrgID and Alias name a model's, an MCP server's, a filter's or a
+	// custom provider's credential, ExternalID a refresh token.
 	OrgID, Alias, ExternalID string
 	Sealed                   []byte
 }
@@ -77,6 +84,11 @@ var sealedColumns = []struct {
 		SealedFilter,
 		"SELECT org_id, alias, api_key_ct FROM filters WHERE api_key_ct IS NOT NULL FOR UPDATE",
 		"UPDATE filters SET api_key_ct = $3 WHERE org_id = $1 AND alias = $2",
+	},
+	{
+		SealedCustomProvider,
+		"SELECT org_id, name, api_key_ct FROM custom_providers WHERE api_key_ct IS NOT NULL FOR UPDATE",
+		"UPDATE custom_providers SET api_key_ct = $3 WHERE org_id = $1 AND name = $2",
 	},
 	{
 		SealedRefreshToken,

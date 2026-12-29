@@ -50,6 +50,8 @@ tags:
   - name: filters
   - name: routers
   - name: models
+  - name: custom-providers
+    description: Backends of an organisation's own beside the built-in providers.
   - name: mcp-servers
   - name: connect
     description: Setting up clients against this gateway.
@@ -2981,7 +2983,13 @@ paths:
                   description: The name the backend serves the model under.
                 provider:
                   type: string
-                  description: A hosted provider from `GET /control/v1/providers`, or empty for a self-served model.
+                  description: |
+                    A hosted provider from `GET /control/v1/providers`,
+                    `custom-` and the name of one from
+                    `GET /control/v1/custom-providers`, or empty for a
+                    self-served model. A custom provider's model left without
+                    `backends` gets its backend, and without `api_key` its
+                    key when the backend is on its host.
                 display_name:
                   type: string
                 description:
@@ -3086,7 +3094,8 @@ paths:
       description: |
         Administrators only. It also comes off every allow-list in the
         organisation. A model a filter or a router step still uses is
-        refused with 409.
+        refused with 409, and so is one a custom provider's discovery would
+        add back, as its backend still lists it (`model_discovered`).
       parameters:
         - $ref: "#/components/parameters/OrgID"
       responses:
@@ -3129,6 +3138,161 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ModelProbe"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /control/v1/custom-providers:
+    get:
+      operationId: listCustomProviders
+      tags: [custom-providers]
+      summary: List custom providers
+      description: |
+        Anyone in the organisation. Only administrators see `backend`,
+        `has_api_key`, `error` and `skipped`.
+      parameters:
+        - $ref: "#/components/parameters/OrgID"
+      responses:
+        "200":
+          description: The organisation's custom providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CustomProvider"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+  /control/v1/custom-providers/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        description: Lowercase letters, digits and inner hyphens, up to 64. Its models' provider is `custom-` and the name.
+        schema: { type: string }
+    put:
+      operationId: putCustomProvider
+      tags: [custom-providers]
+      summary: Create or replace a custom provider
+      description: |
+        Administrators only. With `discover` on, it reads the list before it
+        answers, so the models are there when it does. Every minute after,
+        it adds a model for each new entry, turns off those no longer listed
+        and turns them on again when they are. A new `backend` or `api_key`
+        also goes to its models; `kind` and `location` only to those
+        discovery adds later. See
+        https://docs.keera.ch/manage/models/#custom-providers.
+      parameters:
+        - $ref: "#/components/parameters/OrgID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [backend]
+              properties:
+                display_name:
+                  type: string
+                  description: The name people see, such as `Homelab`.
+                backend:
+                  type: string
+                  format: uri
+                  description: The base URL the models are sent to, http or https, such as `http://vllm.internal:8000/v1`.
+                kind:
+                  type: string
+                  enum: [chat, completion, embedding, rerank, transcription, decision]
+                  description: The kind of a discovered model whose entry lists no `endpoints`. Defaults to `chat`.
+                location:
+                  type: string
+                discover:
+                  type: boolean
+                  description: Left out, a new custom provider starts without discovery and an existing one keeps its state.
+                api_key:
+                  type: string
+                  writeOnly: true
+                  description: |
+                    Left out keeps the stored one, and "" removes it. Needed
+                    again when `backend` moves to another host.
+      responses:
+        "200":
+          description: The custom provider, after its read when `discover` is on.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomProvider"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/PayloadTooLarge"
+    delete:
+      operationId: deleteCustomProvider
+      tags: [custom-providers]
+      summary: Delete a custom provider
+      description: |
+        Administrators only. Its models stay, as self-hosted models added by
+        hand.
+      parameters:
+        - $ref: "#/components/parameters/OrgID"
+      responses:
+        "200":
+          description: Deleted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AliasDeleted"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /control/v1/custom-providers/{name}/read:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema: { type: string }
+    post:
+      operationId: readCustomProvider
+      tags: [custom-providers]
+      summary: Read a backend's list now
+      description: |
+        Administrators only. For a model just deployed on the backend, rather
+        than waiting for the next minute. A custom provider without
+        discovery is not read.
+      parameters:
+        - $ref: "#/components/parameters/OrgID"
+      responses:
+        "200":
+          description: The custom provider after its read.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CustomProvider"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -8806,6 +8970,13 @@ components:
           description: The deployment holds the provider's key, and bills the model.
         enabled:
           type: boolean
+        unlisted_at:
+          type: string
+          format: date-time
+          description: |
+            When its custom provider's discovery turned it off, as its backend
+            no longer listed it. Left out while listed, or once an
+            administrator changed it.
     Capabilities:
       type: array
       items:
@@ -9001,6 +9172,52 @@ components:
         location:
           type: string
           description: Where this model runs, when not where the provider is.
+    CustomProvider:
+      type: object
+      description: |
+        A backend an organisation adds beside the built-in providers. Its
+        models' provider is `custom-` and its name. See
+        https://docs.keera.ch/manage/models/#custom-providers.
+      required: [org_id, name, backend, kind, discover, skipped]
+      properties:
+        org_id:
+          type: string
+        name:
+          type: string
+        display_name:
+          type: string
+          description: The name people see. Left out when none was given.
+        backend:
+          type: string
+          description: |
+            The base URL its models are sent to. Discovery reads the list
+            from it with `/models` added. Empty for anyone but an
+            administrator.
+        kind:
+          type: string
+          enum: [chat, completion, embedding, rerank, transcription, decision]
+          description: The kind of a discovered model whose entry lists no `endpoints`.
+        location:
+          type: string
+          description: Where its models run, such as `ch` or `onprem`.
+        has_api_key:
+          type: boolean
+          description: A credential is stored. Each of its models gets a copy.
+        discover:
+          type: boolean
+          description: It reads the backend's list every minute and keeps a model for each entry.
+        read_at:
+          type: string
+          format: date-time
+          description: When discovery last read the list. Left out before the first read.
+        error:
+          type: string
+          description: Why the last read failed. Left out when it worked.
+        skipped:
+          type: array
+          items:
+            type: string
+          description: The entries the last read added no model for, each with why.
     MCPServer:
       type: object
       description: An MCP server the gateway stands in front of. See https://docs.keera.ch/manage/mcp/.

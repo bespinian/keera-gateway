@@ -37,6 +37,7 @@ import { projectsView } from "./views/projects.js";
 import { keysView } from "./views/keys.js";
 import { controlKeysView } from "./views/controlkeys.js";
 import { modelsView, catalogueView } from "./views/models.js";
+import { providersView } from "./views/providers.js";
 import { filtersView, filterDetailView } from "./views/filters.js";
 import { routersView, routerDetailView } from "./views/routers.js";
 import { mcpView, mcpDetailView } from "./views/mcp.js";
@@ -158,6 +159,16 @@ const routes = [
       view: routerDetailView,
       perOrg: "Routers",
     },
+  },
+  // Where models can come from: the built-in providers and the
+  // organisation's own.
+  {
+    path: "/providers",
+    group: "Organisation",
+    label: "Providers",
+    icon: "server",
+    view: providersView,
+    perOrg: "Providers",
   },
   {
     path: "/filters",

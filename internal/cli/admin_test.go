@@ -1695,6 +1695,8 @@ func TestRefusedBeforeAnyCall(t *testing.T) {
 		{"filter typo", []string{"filter", "lst"}, ""},
 		{"router typo", []string{"router", "lst"}, ""},
 		{"mcp typo", []string{"mcp", "lst"}, ""},
+		{"custom-provider typo", []string{"custom-provider", "lst"}, ""},
+		{"custom-provider --discover and --no-discover", []string{"custom-provider", "set", "d", "--discover", "--no-discover"}, "opposites"},
 		{"usage with an extra argument", []string{"usage", "--by", "project", "extra"}, ""},
 		{"mcp connect with --json", []string{"mcp", "connect", "github", "--json"}, ""},
 	} {
@@ -1730,15 +1732,17 @@ func TestAddRefusesAnAliasThatExists(t *testing.T) {
 	quiet(t)
 	existing := map[string]any{"data": []map[string]any{{"alias": "a"}}}
 	f := newFakeControl(t, map[string]any{
-		"GET /v1/filters":     existing,
-		"GET /v1/routers":     existing,
-		"GET /v1/mcp-servers": existing,
-		"GET /v1/models":      existing,
+		"GET /v1/filters":          existing,
+		"GET /v1/routers":          existing,
+		"GET /v1/mcp-servers":      existing,
+		"GET /v1/custom-providers": map[string]any{"data": []map[string]any{{"name": "a"}}},
+		"GET /v1/models":           existing,
 	})
 	for _, args := range [][]string{
 		{"filter", "add", "a", "--mode", "pattern", "--rules", "x => y"},
 		{"router", "add", "a", "--mode", "fallback", "--destinations", "b,c"},
 		{"mcp", "add", "a", "--endpoint", "https://mcp.example.ch"},
+		{"custom-provider", "add", "a", "--backend", "http://vllm:8000/v1"},
 		{"model", "add", "a", "--backend", "http://vllm:8000/v1", "--backend-model", "qwen"},
 	} {
 		err := Run(t.Context(), args)
@@ -2265,5 +2269,27 @@ func TestCapabilitiesFollowTheModel(t *testing.T) {
 	got := parse("--provider", "stepping-stone", "--backend-model", "Qwen/Qwen3-Coder-Next")
 	if len(got.Capabilities) != 0 {
 		t.Errorf("the old model's capabilities were kept: %v", got.Capabilities)
+	}
+}
+
+// --discover=false is a value of the flag, not the flag: it turns discovery
+// off, or a set meant to stop reading the list would start it.
+func TestCustomProviderSetTakesTheDiscoverValue(t *testing.T) {
+	quiet(t)
+	for flag, want := range map[string]bool{
+		"--discover": true, "--discover=false": false, "--no-discover": false, "--no-discover=false": true,
+	} {
+		f := newFakeControl(t, map[string]any{
+			"GET /v1/custom-providers": map[string]any{"data": []map[string]any{
+				{"name": "lab", "backend": "http://vllm:8000/v1", "discover": !want},
+			}},
+			"PUT /v1/custom-providers/lab": map[string]any{"name": "lab"},
+		})
+		if err := Run(t.Context(), []string{"custom-provider", "set", "lab", flag}); err != nil {
+			t.Fatalf("%s: %v", flag, err)
+		}
+		if got := f.request("PUT", "/v1/custom-providers/lab").body["discover"]; got != want {
+			t.Errorf("%s sent discover = %v, want %v", flag, got, want)
+		}
 	}
 }

@@ -170,6 +170,15 @@ func serve(ctx context.Context) error {
 			})
 		})
 	}
+	// Keeps the models of each custom provider with discovery on in line with
+	// its backend's list.
+	wg.Go(func() {
+		every(bg, control.DiscoverEvery, true, func(time.Time) {
+			if myTurn(bg, st, log, "discover-models", control.DiscoverEvery) {
+				ctl.DiscoverModels(bg)
+			}
+		})
+	})
 	wg.Go(func() { sweep(bg, reg, limiter, ctl, st, log) })
 	wg.Go(func() { retain(bg, st, cfg, log) })
 

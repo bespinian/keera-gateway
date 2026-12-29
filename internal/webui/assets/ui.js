@@ -330,6 +330,7 @@ export const icons = {
   selfHosted:
     "M3 4.5h18v6H3zM3 13.5h18v6H3zM6.5 7.5h.01M6.5 16.5h.01M10 7.5h7M10 16.5h7",
   cloud: "M18 10h-1.3A6 6 0 1 0 9 19h9a4.5 4.5 0 0 0 0-9z",
+  server: "M3 4h18v6H3zM3 14h18v6H3zM7 7h.01M7 17h.01",
   usage: "M3 3v18h18M7 15l4-5 3 3 5-7",
   billing: "M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4",
   audit:
@@ -1320,7 +1321,7 @@ function toggleBox(t, checked, onChange) {
  *                 on the row. Needs `ctx`. Null leaves that row closed.
  *    pick         (row) => void - what a click or Enter on the row does when
  *                 it has no screen of its own.
- *    pickTitle    what pick does, for the tooltip
+ *    pickTitle    what pick does, for the tooltip, or a function of the row
  *    pickable     (row) => bool - false leaves that row without pick
  *    emptyTitle / emptyBody
  *    tile         (row) => node - the row as a tile. Passing it adds a switch
@@ -1424,8 +1425,13 @@ export function table(columns, rows, opts = {}) {
   function clickable(el, row) {
     const path = opts.open ? opts.open(row) : null;
     if (path) openRow(el, opts.ctx, path);
-    else if (opts.pick && (!opts.pickable || opts.pickable(row)))
-      pickRow(el, () => opts.pick(row), opts.pickTitle);
+    else if (opts.pick && (!opts.pickable || opts.pickable(row))) {
+      const title =
+        typeof opts.pickTitle === "function"
+          ? opts.pickTitle(row)
+          : opts.pickTitle;
+      pickRow(el, () => opts.pick(row), title);
+    }
     return el;
   }
 
