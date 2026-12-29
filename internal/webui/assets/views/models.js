@@ -5,6 +5,13 @@ import { api, path } from "../api.js";
 import { orgNameOf } from "./orgs.js";
 import { steps } from "./router-tree.js";
 import {
+  customProviders,
+  customName,
+  customMark,
+  isCustom,
+  providerOf,
+} from "./customproviders.js";
+import {
   h,
   table,
   modal,
@@ -89,6 +96,8 @@ export async function modelsView(ctx) {
   const [res, providers] = await Promise.all([
     api.models(ctx.orgID),
     canAdd ? presets() : [],
+    // Only names the provider column.
+    customProviders(ctx.orgID),
   ]);
   const models = res.data || [];
   ctx.setSubtitle(`${models.length} ${plural(models.length, "model")}`);
@@ -184,8 +193,7 @@ export async function modelsView(ctx) {
         label: "Status",
         shrink: true,
         sortKey: (m) => (m.enabled ? 1 : 0),
-        cell: (m) =>
-          m.enabled ? pill("Enabled", "good") : pill("Disabled", "warn"),
+        cell: statusCell,
       },
       {
         label: "",
@@ -248,24 +256,39 @@ export async function modelsView(ctx) {
 // this organisation already serves it.
 export async function catalogueView(ctx) {
   const canEdit = canAddModel(ctx);
-  const [providers, models] = await Promise.all([
+  const [providers, models, customs] = await Promise.all([
     presets(),
     ctx.orgID ? api.models(ctx.orgID).then((r) => r.data || []) : [],
+    customProviders(ctx.orgID),
   ]);
 
-  const rows = providers.flatMap((p) =>
-    (p.models || []).map((m) => ({
-      p,
-      m,
-      // So a model is not added twice.
-      aliases: models
-        .filter((x) => x.provider === p.name && isSameModel(m, x))
-        .map((x) => x.alias),
-    })),
-  );
+  const rows = [
+    ...providers.flatMap((p) =>
+      (p.models || []).map((m) => ({
+        p,
+        m,
+        // So a model is not added twice.
+        aliases: models
+          .filter((x) => x.provider === p.name && isSameModel(m, x))
+          .map((x) => x.alias),
+      })),
+    ),
+    // A custom provider's models are the organisation's own, so each is
+    // listed as added. Its catalogue is what its backend serves.
+    ...customs.flatMap((c) =>
+      models
+        .filter((x) => x.provider === providerOf(c))
+        .map((x) => ({
+          p: { name: providerOf(c), location: c.location, custom: c },
+          m: { ...x, id: x.backend_model },
+          aliases: [x.alias],
+        })),
+    ),
+  ];
+  const count = providers.length + customs.length;
   ctx.setSubtitle(
     `${rows.length} ${plural(rows.length, "model")} from ` +
-      `${providers.length} ${plural(providers.length, "provider")}`,
+      `${count} ${plural(count, "provider")}`,
   );
 
   const price = (v) => (v ? h("span", { class: "nowrap" }, chf(v)) : dash());
@@ -310,7 +333,10 @@ export async function catalogueView(ctx) {
         label: "Provider",
         shrink: true,
         sortKey: (r) => providerName(r.p.name),
-        cell: (r) => pill([providerMark(r.p.name), providerName(r.p.name)]),
+        cell: (r) =>
+          r.p.custom
+            ? customCell(r.p.name)
+            : pill([providerMark(r.p.name), providerName(r.p.name)]),
       },
       {
         label: "Location",
@@ -381,9 +407,15 @@ export async function catalogueView(ctx) {
     rows,
     {
       pick: canEdit
-        ? (r) => editModel(ctx, null, providers, { p: r.p, m: r.m })
+        ? (r) =>
+            r.p.custom
+              ? ctx.navigate(path`/models/${r.aliases[0]}`)
+              : editModel(ctx, null, providers, { p: r.p, m: r.m })
         : null,
-      pickTitle: `Add this model to ${orgNameOf(ctx)}`,
+      pickTitle: (r) =>
+        r.p.custom
+          ? "This model's traffic and latency"
+          : `Add this model to ${orgNameOf(ctx)}`,
       emptyTitle: "No hosted models",
       emptyBody: "This build knows no hosted providers.",
       // Newest first: people usually look for new models.
@@ -411,10 +443,10 @@ export async function catalogueView(ctx) {
           },
           {
             label: "Providers",
-            options: providers.map((p) => ({
-              value: p.name,
-              label: providerName(p.name),
-            })),
+            options: [
+              ...providers.map((p) => p.name),
+              ...customs.map(providerOf),
+            ].map((name) => ({ value: name, label: providerName(name) })),
             test: (r, v) => r.p.name === v,
           },
           // The model's own kind: a provider that serves embeddings also
@@ -428,7 +460,7 @@ export async function catalogueView(ctx) {
       toggles: [
         {
           label: "Show models that need your own key",
-          hidden: (r) => !r.p.platform_key,
+          hidden: (r) => !r.p.custom && !r.p.platform_key,
         },
       ].filter(
         () =>
@@ -461,7 +493,7 @@ function catalogueTile(ctx, r) {
       h(
         "span",
         { class: "tile-mark" },
-        providerMark(r.p.name) || icon(icons.cloud),
+        providerIcon(r.p.name) || icon(icons.cloud),
       ),
       h(
         "div",
@@ -902,6 +934,7 @@ function report(probe, kind) {
 // cluster. Self-hosted gets a dash, as its address can point anywhere.
 export function providerCell(m) {
   if (!m.provider) return dash();
+  if (isCustom(m.provider)) return customCell(m.provider);
   return h(
     "span",
     {
@@ -944,6 +977,60 @@ const KINDS = [
 
 export const kindName = capitalise;
 
+// customCell names a custom provider. Its backend is the organisation's own,
+// so it is not marked as leaving the network.
+function customCell(provider) {
+  return h(
+    "span",
+    {
+      class: "row-tight nowrap",
+      title: "Custom provider: a backend your organisation added",
+    },
+    pill([customMark(), customName(provider)]),
+    pill("Custom"),
+  );
+}
+
+// modelSelects are the kind and location choices of the model form, for a
+// custom provider's own form.
+export function modelSelects(providers) {
+  const kind = h("select", { class: "select" });
+  setKinds(kind, KINDS, "chat");
+  const location = h(
+    "select",
+    { class: "select" },
+    h("option", { value: "" }, "From the backend URL"),
+    [
+      ...new Set([
+        "onprem",
+        "ch",
+        "eu",
+        "usa",
+        ...(providers || []).map((p) => p.location).filter(Boolean),
+      ]),
+    ].map((l) => h("option", { value: l }, locationName(l))),
+  );
+  return { kind, location };
+}
+
+// statusCell tells a model discovery turned off from one an administrator
+// did: the first comes back on its own when its backend lists it again.
+function statusCell(m) {
+  if (m.enabled) return pill("Enabled", "good");
+  if (m.unlisted_at)
+    return h(
+      "span",
+      {
+        title:
+          `Its backend no longer lists it, so ${customName(m.provider)} ` +
+          "turned it off. " +
+          "It is turned on again when the backend lists it.",
+      },
+      pill("Unlisted", "warn"),
+    );
+  return pill("Disabled", "warn");
+}
+
 // The control plane sends only the lowercase key.
 const PROVIDER_NAMES = {
   anthropic: "Anthropic",
@@ -961,7 +1048,12 @@ const PROVIDER_NAMES = {
 
 // An unknown provider shows its configured key.
 export function providerName(name) {
-  return PROVIDER_NAMES[name] || name || "";
+  return customName(name) || PROVIDER_NAMES[name] || name || "";
+}
+
+// providerIcon is a provider's logo, or a server for a custom one.
+function providerIcon(name) {
+  return isCustom(name) ? customMark() : providerMark(name);
 }
 
 export function servedName(m) {
@@ -1134,6 +1226,37 @@ function editModel(ctx, existing, providers, pick) {
     placeholder: "http://keera-engine:8000/v1",
   });
   backends.value = (m.backends || []).join("\n");
+  // A self-hosted model may name a custom provider, which fills in its
+  // backend URL and, unless it has its own, its key. The list arrives after
+  // the form opens; the model's own is offered from the start, so it is kept.
+  const custom = h(
+    "select",
+    { class: "select" },
+    h("option", { value: "" }, "None"),
+    isCustom(m.provider)
+      ? h("option", { value: m.provider }, providerName(m.provider))
+      : null,
+  );
+  custom.value = isCustom(m.provider) ? m.provider : "";
+  const customBackends = new Map();
+  customProviders(orgID).then((list) => {
+    for (const c of list) {
+      customBackends.set(providerOf(c), c.backend);
+      if (providerOf(c) !== m.provider)
+        custom.append(
+          h("option", { value: providerOf(c) }, providerName(providerOf(c))),
+        );
+    }
+  });
+  // A backend URL typed by hand stays; one the last choice filled in goes.
+  let filled = custom.value ? backends.value : "";
+  custom.addEventListener("change", () => {
+    const backend = customBackends.get(custom.value) || "";
+    if (!backends.value.trim() || backends.value === filled) {
+      backends.value = backend;
+      filled = backend;
+    }
+  });
   const maxContext = h("input", {
     class: "input",
     type: "number",
@@ -1298,6 +1421,12 @@ function editModel(ctx, existing, providers, pick) {
   const basics = h(
     "div",
     {},
+    field(
+      "Custom provider",
+      custom,
+      "One of your own backends. It fills in the backend URL, and a model " +
+        "without a key of its own gets its key.",
+    ),
     field(
       "Backend URL",
       backends,
@@ -1631,7 +1760,8 @@ function editModel(ctx, existing, providers, pick) {
         backends: list,
         backend_model: backendModel.value.trim(),
         // Lets the next edit tell provider values from the administrator's.
-        provider: state.hosted && state.preset ? state.preset.p.name : "",
+        provider:
+          state.hosted && state.preset ? state.preset.p.name : custom.value,
         max_context_tokens: parseInt(maxContext.value, 10) || 0,
         max_in_flight: Math.max(parseInt(maxInFlight.value, 10) || 0, 0),
         display_name: displayName.value.trim(),

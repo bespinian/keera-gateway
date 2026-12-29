@@ -154,9 +154,9 @@ type Model struct {
 	Kind         Kind     `json:"kind"`
 	Backends     []string `json:"backends"`
 	BackendModel string   `json:"backend_model"`
-	// Provider is the hosted provider, or empty for a self-served model. It
-	// lets the gateway pass the provider's own API through and fix the few
-	// fields OpenAI refuses.
+	// Provider is the hosted provider, a custom provider's ProviderName, or
+	// empty for a self-served model. A hosted one lets the gateway pass the
+	// provider's own API through and fix the few fields OpenAI refuses.
 	Provider string `json:"provider,omitempty"`
 	// DisplayName is only shown, such as Claude Haiku 5.5. Clients name the alias.
 	DisplayName string `json:"display_name,omitempty"`
@@ -222,6 +222,10 @@ type Model struct {
 	Locked  bool   `json:"-"`
 	OrgName string `json:"-"`
 	Enabled bool   `json:"enabled"`
+	// UnlistedAt is when its custom provider's discovery found it gone from
+	// the backend's list and turned it off. Discovery turns it on again when
+	// the backend lists it again.
+	UnlistedAt *time.Time `json:"unlisted_at,omitempty"`
 }
 
 // Key names the model across all tenants, for per-model state.

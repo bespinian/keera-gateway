@@ -17,7 +17,7 @@ const modelColumns = `SELECT alias, org_id, kind, backends, backend_model, provi
 	long_output_micros_per_mtok, long_cached_input_micros_per_mtok,
 	long_cache_write_micros_per_mtok, audio_micros_per_minute, capabilities, max_context,
 	coalesce(to_char(release_date, 'YYYY-MM-DD'), ''), location, api_key_ct, subscription, enabled,
-	max_in_flight`
+	max_in_flight, unlisted_at`
 
 func scanModel(r row) (policy.Model, error) {
 	var (
@@ -29,7 +29,7 @@ func scanModel(r row) (policy.Model, error) {
 		&m.CacheWriteMicrosPerMTok, &long.AboveTokens, &long.InputMicrosPerMTok,
 		&long.OutputMicrosPerMTok, &long.CachedInputMicrosPerMTok,
 		&long.CacheWriteMicrosPerMTok, &m.AudioMicrosPerMinute, &m.Capabilities, &m.MaxContext, &m.ReleaseDate, &m.Location, &m.APIKeyCiphertext, &m.Subscription,
-		&m.Enabled, &m.MaxInFlight); err != nil {
+		&m.Enabled, &m.MaxInFlight, &m.UnlistedAt); err != nil {
 		return policy.Model{}, notFound(err)
 	}
 	if long.AboveTokens > 0 {
@@ -109,6 +109,8 @@ func upsertModel(ctx context.Context, db querier, m policy.Model, cred Credentia
 			location = EXCLUDED.location, subscription = EXCLUDED.subscription,
 			enabled = EXCLUDED.enabled,
 			api_key_ct = CASE WHEN $23 THEN EXCLUDED.api_key_ct ELSE models.api_key_ct END,
+			-- Changed by hand, so discovery leaves it as it is now.
+			unlisted_at = NULL,
 			updated_at = now()`,
 		m.Alias, m.OrgID, string(m.Kind), m.Backends, m.BackendModel, m.Provider, m.Description,
 		m.InputMicrosPerMTok, m.OutputMicrosPerMTok, m.CachedInputMicrosPerMTok,

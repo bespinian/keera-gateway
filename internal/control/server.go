@@ -285,6 +285,13 @@ func (s *Server) mux() *httpx.Mux {
 	route("DELETE /v1/models/{alias}", s.deleteModel)
 	route("POST /v1/models/{alias}/check", s.checkModel)
 
+	// Backends added beside the built-in providers, which may keep a model for
+	// each one they list.
+	route("GET /v1/custom-providers", s.listCustomProviders)
+	route("PUT /v1/custom-providers/{name}", s.putCustomProvider)
+	route("DELETE /v1/custom-providers/{name}", s.deleteCustomProvider)
+	route("POST /v1/custom-providers/{name}/read", s.readCustomProviderNow)
+
 	route("GET /v1/mcp-servers", s.listMCPServers)
 	route("PUT /v1/mcp-servers/{alias}", s.putMCPServer)
 	route("DELETE /v1/mcp-servers/{alias}", s.deleteMCPServer)

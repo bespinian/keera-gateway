@@ -292,6 +292,14 @@ export const api = {
 
   // toolCalls takes { org_id, since or from and to, server, tool, summary,
   // limit }.
+  customProviders: (orgID) =>
+    get("/v1/custom-providers" + query({ org_id: orgID })),
+  putCustomProvider: (orgID, name, provider) =>
+    request("PUT", inOrg(orgID, "custom-providers", name), provider),
+  deleteCustomProvider: (orgID, name) =>
+    request("DELETE", inOrg(orgID, "custom-providers", name)),
+  readCustomProvider: (orgID, name) =>
+    request("POST", inOrg(orgID, "custom-providers", name, "/read")),
   mcpServers: (orgID) => get("/v1/mcp-servers" + query({ org_id: orgID })),
   putMCPServer: (orgID, alias, server) =>
     request("PUT", inOrg(orgID, "mcp-servers", alias), server),

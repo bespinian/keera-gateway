@@ -1,6 +1,7 @@
 package control
 
 import (
+	"cmp"
 	"errors"
 	"net/http"
 	"net/url"
@@ -132,6 +133,18 @@ func (s *Server) putModel(w http.ResponseWriter, r *http.Request, p *authn.Princ
 		}
 		priced = true
 	}
+	// A custom provider's model goes to its backend unless it names its own,
+	// and runs where it does.
+	custom, isCustom, ok := s.customProviderOf(w, r, m)
+	if !ok {
+		return
+	}
+	if isCustom {
+		if len(m.Backends) == 0 {
+			m.Backends = []string{custom.Backend}
+		}
+		m.Location = cmp.Or(m.Location, custom.Location)
+	}
 	// A self-hosted model costs the gateway fee, or nothing without one,
 	// whatever price was sent.
 	if m.PriceAtFee(s.opts.GatewayFee) {
@@ -175,6 +188,12 @@ func (s *Server) putModel(w http.ResponseWriter, r *http.Request, p *authn.Princ
 	// be used, and a platform model would send it to wherever it points if the
 	// deployment's key were taken away.
 	setKey := body.APIKey != nil || ((platform || m.Subscription) && found && existing.HasAPIKey)
+	// A custom provider's model given no key of its own gets the provider's.
+	if isCustom && body.APIKey == nil && (!found || !existing.HasAPIKey) {
+		if key, ok := s.providerKey(custom, m); ok {
+			setKey, credential = true, key
+		}
+	}
 	var cred store.Credential
 	if setKey {
 		cred = s.sealCredential(store.ModelSecretName(orgID, m.Alias), credential)
@@ -399,7 +418,8 @@ func (s *Server) deleteModel(w http.ResponseWriter, r *http.Request, p *authn.Pr
 	}
 	defer unlock()
 	if !s.checkModelUsers(w, r, orgID, alias,
-		"Every request through them would be refused, so point them at another model first") {
+		"Every request through them would be refused, so point them at another model first") ||
+		!s.checkNotDiscovered(w, r, orgID, alias) {
 		return
 	}
 	if err := s.st.DeleteModel(r.Context(), orgID, alias); err != nil {
