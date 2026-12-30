@@ -122,6 +122,10 @@ func (r *Recorder) drop() {
 // Dropped reports how many events were lost.
 func (r *Recorder) Dropped() int64 { return r.dropped.Load() }
 
+// Failing reports whether the last write failed. Until one succeeds, new
+// events may be lost too.
+func (r *Recorder) Failing() bool { return r.failing.Load() }
+
 // Written reports how many events reached the database.
 func (r *Recorder) Written() int64 { return r.written.Load() }
 

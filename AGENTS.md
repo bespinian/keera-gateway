@@ -28,7 +28,7 @@ changes, and do not edit it.
 | `internal/ratelimit` | Request and token rate limits.                            |
 | `internal/usage`     | The usage recorder behind billing and reports.            |
 | `internal/payment`   | Prepaid credit by card, through PostFinance Checkout.     |
-| `internal/metrics`   | Prometheus on `/metrics`.                                 |
+| `internal/metrics`   | Prometheus on `/metrics`, and the alerts that read it.    |
 | `internal/secret`    | Encryption for stored credentials and refresh tokens.     |
 | `internal/store`     | Postgres schema and queries.                              |
 | `internal/config`    | Every setting, read from the environment.                 |

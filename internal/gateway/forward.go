@@ -217,6 +217,9 @@ func (s *Server) send(ctx context.Context, model policy.Model, out outbound) (*h
 	counter, _ := s.rr.LoadOrStore(model.Key(), new(atomic.Uint64))
 	offset := counter.(*atomic.Uint64).Add(1) - 1
 	payload := fitProvider(model, out.path, out.payload)
+	if model.PlatformKey {
+		ctx = onKeyAt(ctx, billedProvider(model))
+	}
 
 	var lastErr error
 	for i := range model.Backends {
@@ -270,6 +273,9 @@ func setCredential(h http.Header, name, credential string) {
 
 // undelivered reports whether a failed request never reached the backend.
 func undelivered(err error) bool {
+	if errors.Is(err, errUnbilled) {
+		return true
+	}
 	op, ok := errors.AsType[*net.OpError](err)
 	return ok && (op.Op == "dial" || op.Op == "proxyconnect")
 }

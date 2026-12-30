@@ -815,3 +815,43 @@ func TestMostInput(t *testing.T) {
 		t.Errorf("a body larger than the context: mostInput = %d, want 300000", got)
 	}
 }
+
+// A billed call served while usage cannot be written would never be billed.
+func TestBilledCallsAreRefusedWhileUsageCannotBeRecorded(t *testing.T) {
+	for _, onKey := range []string{"keera-code", "keera-guard"} {
+		t.Run(onKey, func(t *testing.T) {
+			h := filterHarness(t, redactor, nil)
+			onPlatformKey(h, onKey)
+			h.sink.failing = true
+
+			resp := h.post(t, "/v1/chat/completions",
+				`{"model":"keera-code","messages":[{"role":"user","content":"hunter2"}]}`)
+			if resp.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("status = %d, want 503", resp.StatusCode)
+			}
+			if got := resp.Header.Get("Retry-After"); got != "1" {
+				t.Errorf("Retry-After = %q, want 1", got)
+			}
+			// The refusal is recorded unbilled, and its write is what lets
+			// billed calls through again.
+			if ev := h.sink.last(t); ev.Status != http.StatusServiceUnavailable || len(ev.Bills) != 0 {
+				t.Errorf("event = status %d, bills %+v; want the refusal, unbilled", ev.Status, ev.Bills)
+			}
+			select {
+			case <-h.upstreamBodies:
+				t.Error("the model was called while usage could not be recorded")
+			default:
+			}
+		})
+	}
+}
+
+func TestTheOrganisationsOwnModelsWorkWhileUsageCannotBeRecorded(t *testing.T) {
+	h := filterHarness(t, redactor, nil)
+	h.sink.failing = true
+	resp := h.post(t, "/v1/chat/completions",
+		`{"model":"keera-code","messages":[{"role":"user","content":"hunter2"}]}`)
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("status = %d, want 200: nothing on this call is billed", resp.StatusCode)
+	}
+}

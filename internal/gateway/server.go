@@ -69,6 +69,9 @@ type Limiter interface {
 // Sink receives one event per completed request.
 type Sink interface {
 	Record(store.Event)
+	// Failing reports that the last write failed, so a billed event may be
+	// lost. See unrecorded.
+	Failing() bool
 }
 
 // Options tunes the data plane.
@@ -153,6 +156,9 @@ type Server struct {
 	stop     context.CancelFunc
 	// copying is the copies mirror steps are still sending.
 	copying sync.WaitGroup
+	// loggedOnce is the usage problems of each provider already logged. See
+	// firstTime.
+	loggedOnce sync.Map
 }
 
 // New builds the data plane.
@@ -169,6 +175,8 @@ func New(src policy.Source, budgets Budgeter, limiter Limiter, sink Sink,
 	public := newDialer(denyDial(append(slices.Clone(opts.UpstreamDeny), policy.InsideNetwork...),
 		"this organisation can only reach public addresses until its limit is lifted")).DialContext
 	stopping, stop := context.WithCancel(context.Background())
+	keyClient := upstreamClient(readOnFor, open.DialContext)
+	keyClient.Transport = &keyTransport{next: keyClient.Transport, metrics: m, log: log}
 	return &Server{
 		stopping:     stopping,
 		stop:         stop,
@@ -182,7 +190,7 @@ func New(src policy.Source, budgets Budgeter, limiter Limiter, sink Sink,
 		load:         newLoads(),
 		client:       upstreamClient(opts.UpstreamHeaderTimeout, orgDial),
 		publicClient: upstreamClient(opts.UpstreamHeaderTimeout, public),
-		keyClient:    upstreamClient(readOnFor, open.DialContext),
+		keyClient:    keyClient,
 	}
 }
 

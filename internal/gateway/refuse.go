@@ -273,6 +273,26 @@ func paymentRefusal(code string, err error) refusal {
 	}
 }
 
+// unrecordedRetry is how long a client refused by unrecorded waits. The
+// recorder tries to write again every 250 ms.
+const unrecordedRetry = time.Second
+
+// unrecorded refuses a billed call while usage cannot be written: it would be
+// served for free. It returns nil while writes succeed. The refusal's own
+// event goes to the queue of unbilled events, and the write that takes it
+// clears the failure, so billed calls are served again by themselves.
+func (s *Server) unrecorded() *refusal {
+	if !s.sink.Failing() {
+		return nil
+	}
+	return &refusal{
+		status: http.StatusServiceUnavailable,
+		typ:    "server_error", code: "usage_unrecorded",
+		msg:   "the gateway cannot record usage right now, so it serves no billed models; try again in a moment",
+		retry: unrecordedRetry,
+	}
+}
+
 func unsupportedParameter(msg string) refusal {
 	return refusal{
 		status: http.StatusBadRequest,

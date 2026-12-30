@@ -10417,7 +10417,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     InferenceUnavailable:
-      description: No backend serves the model (`no_backend`), a router or filter could not decide, the model is working on as many requests as it is set to take at once (`model_busy`, with a short `Retry-After`), or the gateway cannot check API keys right now (`control_plane_unavailable`).
+      description: No backend serves the model (`no_backend`), a router or filter could not decide, the model is working on as many requests as it is set to take at once (`model_busy`, with a short `Retry-After`), the gateway cannot check API keys right now (`control_plane_unavailable`), or it cannot record usage right now and so serves no billed model (`usage_unrecorded`, with a short `Retry-After`).
       content:
         application/json:
           schema:

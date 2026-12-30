@@ -58,6 +58,10 @@ type call struct {
 	// outputOpen says a stream was cut before its output count arrived, and
 	// the provider may have written more than was streamed.
 	outputOpen bool
+	// usage is the answer's usage record, and wrote says the model passed
+	// something on. See checkUsage.
+	usage *tokenUsage
+	wrote bool
 
 	decision routeDecision
 	// decisions reads a decision model's answer back into OpenAI's shape.
@@ -647,7 +651,8 @@ func (s *Server) answer(c *call, b *body) {
 		defer context.AfterFunc(s.stopping, cancel)()
 	}
 	s.sendMirrors(c, b)
-	fw := s.forward(ctx, c.chain, c.outbound(b), c.tr)
+	// finish, or the refusal that ends the request, bills what this sends.
+	fw := s.forward(toBill(ctx), c.chain, c.outbound(b), c.tr)
 	// The destination is busy until the last token is served, so it is
 	// released when this returns.
 	defer fw.done()

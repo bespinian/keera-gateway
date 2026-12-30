@@ -216,6 +216,7 @@ type anthropicUsage struct {
 	CacheCreation struct {
 		HourTokens int `json:"ephemeral_1h_input_tokens"`
 	} `json:"cache_creation"`
+	seen *usageSeen
 }
 
 // merge keeps the larger of each count, since the stream reports them in
@@ -226,6 +227,7 @@ func (u *anthropicUsage) merge(o anthropicUsage) {
 	u.CacheCreationTokens = max(u.CacheCreationTokens, o.CacheCreationTokens)
 	u.CacheReadTokens = max(u.CacheReadTokens, o.CacheReadTokens)
 	u.CacheCreation.HourTokens = max(u.CacheCreation.HourTokens, o.CacheCreation.HourTokens)
+	u.seen = u.seen.merge(o.seen)
 }
 
 // tokens converts to the gateway's terms, where the cache counts are part of
@@ -238,6 +240,7 @@ func (u anthropicUsage) tokens() *tokenUsage {
 	t.InputDetails.CachedTokens = u.CacheReadTokens
 	t.InputDetails.CacheWriteTokens = u.CacheCreationTokens
 	t.InputDetails.CacheWriteHourTokens = u.CacheCreation.HourTokens
+	t.seen = u.seen
 	return t
 }
 

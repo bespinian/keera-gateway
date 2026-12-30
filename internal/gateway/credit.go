@@ -125,6 +125,9 @@ func (s *Server) billUnreported(c *call, b *body) {
 	}
 	noTokens := !c.ev.Tokens().Any()
 	noAudio := c.model.AudioMicrosPerMinute > 0 && c.ev.AudioMillis == 0
+	if !noTokens {
+		s.checkUsage(c, b)
+	}
 	if !noTokens && !noAudio && !c.outputOpen {
 		return
 	}
@@ -136,6 +139,7 @@ func (s *Server) billUnreported(c *call, b *body) {
 		c.ev.OutputTokens = max(c.ev.OutputTokens, t.Output)
 	}
 	c.ev.AudioMillis, c.ev.Estimated = t.AudioMillis, true
+	s.metrics.UsageEstimated(billedProvider(c.model))
 	s.log.Warn("a request on the deployment's key came back without a whole usage record; "+
 		"it is billed the most it may have used", "model", c.alias,
 		httpx.LogIDs(c.r.Context()))
@@ -366,6 +370,9 @@ func (s *Server) checkCredit(org string, models ...policy.Model) string {
 	if !slices.ContainsFunc(models, func(m policy.Model) bool { return m.Billing != nil }) {
 		return ""
 	}
+	if ref := s.unrecorded(); ref != nil {
+		return ref.msg
+	}
 	// Holding 0 only asks whether the organisation has credit.
 	if _, err := s.budgets.HoldCredit(org, 0); err != nil {
 		return err.Error()
@@ -388,6 +395,10 @@ func (s *Server) record(ev store.Event) {
 	var credit int64
 	for _, b := range ev.Bills {
 		credit += b.CreditMicros
+		// A fee line is for a call on the organisation's own key.
+		if !b.GatewayFee {
+			s.metrics.Billed(b.Provider, b.InputTokens, b.OutputTokens)
+		}
 	}
 	s.budgets.ChargeCredit(ev.OrgID, credit)
 	s.sink.Record(ev)

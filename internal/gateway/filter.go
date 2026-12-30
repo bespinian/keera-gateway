@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bespinian/keera-gateway/internal/httpx"
 	"github.com/bespinian/keera-gateway/internal/policy"
 	"github.com/bespinian/keera-gateway/internal/store"
 )
@@ -589,10 +590,15 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 		if m.PlatformKey {
 			most := q.mostTokens(out.payload)
 			a.spend = answerCost(m, most, most)
+			s.metrics.UsageEstimated(billedProvider(m))
+			s.log.Warn("a call of "+q.subject+" on the deployment's key came back without a "+
+				"usable usage record; it is billed the most it may have used", "model", m.Alias,
+				httpx.LogIDs(ctx))
 		}
 		return a
 	}
-	resp, err := s.send(ctx, m, out)
+	// The answer's spend is the bill; its caller records it.
+	resp, err := s.send(toBill(ctx), m, out)
 	if err != nil {
 		var a guardAnswer
 		if !undelivered(err) {
@@ -624,6 +630,7 @@ func (s *Server) askGuard(ctx context.Context, m policy.Model, q guardQuestion, 
 	a := guardAnswer{raw: raw, status: resp.StatusCode}
 	if resp.StatusCode < 300 {
 		u := usageFromResponse(raw)
+		s.guardUsageCheck(ctx, m, u)
 		if u == nil && m.PlatformKey {
 			a = unreported()
 			a.raw, a.status = raw, resp.StatusCode

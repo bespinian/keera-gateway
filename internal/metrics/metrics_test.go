@@ -2,9 +2,13 @@ package metrics
 
 import (
 	"bytes"
+	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // The exposition is hand-rolled, so these tests check its shape: every family
@@ -164,6 +168,8 @@ func TestAnEmptyRegistryIsStillAValidExposition(t *testing.T) {
 		"keera_router_cost_micros_total",
 		"keera_router_duration_seconds",
 		"keera_inflight_requests",
+		"keera_usage_dropped_total",
+		"keera_usage_recorder_failing",
 	} {
 		if e.typ[want] == "" {
 			t.Errorf("%s has no TYPE line", want)
@@ -387,5 +393,72 @@ func TestALabelSetIsOnlyEverOneSeries(t *testing.T) {
 	}
 	if total != 1 {
 		t.Errorf("one request produced %v across the requests series, want 1", total)
+	}
+}
+
+type fakeRecorder struct {
+	dropped int64
+	failing bool
+}
+
+func (f fakeRecorder) Dropped() int64 { return f.dropped }
+func (f fakeRecorder) Failing() bool  { return f.failing }
+
+func TestTheRecorderIsReadAtEachScrape(t *testing.T) {
+	r := New()
+	// Before a recorder is watched, the series still read 0, so an alert
+	// that compares them works from the first scrape.
+	e := render(t, r)
+	for _, name := range []string{"keera_usage_dropped_total", "keera_usage_recorder_failing"} {
+		if got, ok := e.find(name, ""); !ok || got != 0 {
+			t.Errorf("%s = %v (%v) with no recorder, want 0", name, got, ok)
+		}
+	}
+
+	r.WatchRecorder(fakeRecorder{dropped: 7, failing: true})
+	e = render(t, r)
+	if got, _ := e.find("keera_usage_dropped_total", ""); got != 7 {
+		t.Errorf("keera_usage_dropped_total = %v, want 7", got)
+	}
+	if got, _ := e.find("keera_usage_recorder_failing", ""); got != 1 {
+		t.Errorf("keera_usage_recorder_failing = %v, want 1", got)
+	}
+}
+
+// Every metric an alert reads has to exist, or the alert never fires.
+func TestAlertsReadOnlyMetricsTheGatewayExports(t *testing.T) {
+	raw, err := os.ReadFile("alerts.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Groups []struct {
+			Rules []struct {
+				Alert string `yaml:"alert"`
+				Expr  string `yaml:"expr"`
+			} `yaml:"rules"`
+		} `yaml:"groups"`
+	}
+	if err := yaml.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	e := render(t, New())
+	rules := 0
+	for _, g := range file.Groups {
+		for _, rule := range g.Rules {
+			rules++
+			names := regexp.MustCompile(`keera_[a-z_]+`).FindAllString(rule.Expr, -1)
+			if len(names) == 0 {
+				t.Errorf("%s reads no keera metric", rule.Alert)
+			}
+			for _, name := range names {
+				if e.typ[family(name)] == "" {
+					t.Errorf("%s reads %s, which the gateway does not export", rule.Alert, name)
+				}
+			}
+		}
+	}
+	if rules == 0 {
+		t.Fatal("alerts.yaml has no rules")
 	}
 }

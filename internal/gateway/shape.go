@@ -56,6 +56,8 @@ func (s surface) usage(raw []byte) *tokenUsage {
 	case policy.KindDecision:
 		return decisionsUsage(raw)
 	}
+	// An embedding's record has the chat shape without the output; which
+	// fields it must carry is checkUsage's concern.
 	return usageFromResponse(raw)
 }
 

@@ -32,7 +32,20 @@ var (
 	// A tool's name is not a label: a client can send any name, and series are
 	// never cleaned up.
 	toolLabels = []string{"server", "org", "outcome"}
+	// The deployment's provider keys, as the transport sees them and as
+	// they are billed. Only the provider, so the two can be compared.
+	keyCallLabels   = []string{"provider", "outcome"}
+	keyBytesLabels  = []string{"provider", "direction"}
+	billedLabels    = []string{"provider"}
+	billedTokLabels = []string{"provider", "type"}
+	checkLabels     = []string{"provider", "check"}
+	// A field's name comes from the provider, not the client, and is cut
+	// short; see UsageUnknownField.
+	fieldLabels = []string{"provider", "field"}
 )
+
+// maxFieldLabel caps a field name used as a label.
+const maxFieldLabel = 64
 
 type series struct {
 	count atomic.Int64
@@ -68,6 +81,28 @@ type Registry struct {
 	// The destination is a label: the split between them is a router's point.
 	routers map[string]*series
 	tools   map[string]*series
+	// keyCalls and keyBytes count what went out on the deployment's provider
+	// keys, below the gateway's own metering. billedCalls and billedTokens
+	// are what was billed for them. A gap between the two is a call nobody
+	// pays for.
+	keyCalls     map[string]*series
+	keyBytes     map[string]*series
+	billedCalls  map[string]*series
+	billedTokens map[string]*series
+	// The usage records of those calls: checks that failed, fields nobody
+	// told the gateway about, and calls billed as an estimate.
+	usageChecks    map[string]*series
+	unknownFields  map[string]*series
+	usageEstimated map[string]*series
+	// recorder is the usage recorder, read at each scrape. Lost usage is
+	// lost billing, so it is the first thing to alert on.
+	recorder Recorder
+}
+
+// Recorder is what the usage recorder reports about itself.
+type Recorder interface {
+	Dropped() int64
+	Failing() bool
 }
 
 func New() *Registry {
@@ -78,6 +113,14 @@ func New() *Registry {
 		filters:      make(map[string]*series),
 		routers:      make(map[string]*series),
 		tools:        make(map[string]*series),
+		keyCalls:     make(map[string]*series),
+		keyBytes:     make(map[string]*series),
+		billedCalls:  make(map[string]*series),
+		billedTokens: make(map[string]*series),
+
+		usageChecks:    make(map[string]*series),
+		unknownFields:  make(map[string]*series),
+		usageEstimated: make(map[string]*series),
 	}
 }
 
@@ -142,6 +185,55 @@ func (r *Registry) ToolCall(server, org, outcome string, seconds float64) {
 // is only unique inside one organisation.
 func (r *Registry) UpstreamError(model, org string) {
 	r.seriesIn(r.upstreamErrs, nil, model, org).count.Add(1)
+}
+
+// KeyCall records one call on the deployment's key at provider, by how it
+// ended: answered, refused (4xx) or failed (5xx, or no answer).
+func (r *Registry) KeyCall(provider, outcome string) {
+	r.seriesIn(r.keyCalls, nil, provider, outcome).count.Add(1)
+}
+
+// KeyBytes records the bytes of one call on the deployment's key: the
+// request's as sent, the answer's as received.
+func (r *Registry) KeyBytes(provider string, sent, received int64) {
+	r.seriesIn(r.keyBytes, nil, provider, "sent").sum.Add(sent)
+	r.seriesIn(r.keyBytes, nil, provider, "received").sum.Add(received)
+}
+
+// Billed records one bill line for a call on the deployment's key at
+// provider. input includes cached and cache-write tokens.
+func (r *Registry) Billed(provider string, input, output int) {
+	r.seriesIn(r.billedCalls, nil, provider).count.Add(1)
+	r.seriesIn(r.billedTokens, nil, provider, "input").sum.Add(int64(input))
+	r.seriesIn(r.billedTokens, nil, provider, "output").sum.Add(int64(output))
+}
+
+// UsageCheck records a usage record on the deployment's key at provider that
+// failed check.
+func (r *Registry) UsageCheck(provider, check string) {
+	r.seriesIn(r.usageChecks, nil, provider, check).count.Add(1)
+}
+
+// UsageUnknownField records a usage record at provider with a field the
+// gateway does not know.
+func (r *Registry) UsageUnknownField(provider, field string) {
+	if len(field) > maxFieldLabel {
+		field = field[:maxFieldLabel]
+	}
+	r.seriesIn(r.unknownFields, nil, provider, field).count.Add(1)
+}
+
+// UsageEstimated records a call on the deployment's key at provider billed
+// the most it may have used, for lack of a usable usage record.
+func (r *Registry) UsageEstimated(provider string) {
+	r.seriesIn(r.usageEstimated, nil, provider).count.Add(1)
+}
+
+// WatchRecorder reads rec's drops and failures at every scrape.
+func (r *Registry) WatchRecorder(rec Recorder) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.recorder = rec
 }
 
 // RateLimitFallback records an admission or token charge that Redis could not
@@ -209,8 +301,58 @@ func (r *Registry) render(w io.Writer) {
 		(*series).countValue)
 	tools.histogram("keera_tool_call_duration_seconds", "Wall time of an MCP tool call.")
 
+	keyCalls := keyed{w: w, labels: keyCallLabels, m: r.keyCalls}
+	keyCalls.counter("keera_provider_key_calls_total",
+		"Calls on the deployment's provider keys, counted where they leave the gateway, by how they ended.",
+		(*series).countValue)
+	keyBytes := keyed{w: w, labels: keyBytesLabels, m: r.keyBytes}
+	keyBytes.counter("keera_provider_key_bytes_total",
+		"Bytes of the calls on the deployment's provider keys: requests sent, answers received.",
+		(*series).sumValue)
+	billedCalls := keyed{w: w, labels: billedLabels, m: r.billedCalls}
+	billedCalls.counter("keera_billed_calls_total",
+		"Bill lines for calls on the deployment's provider keys.", (*series).countValue)
+	billedTokens := keyed{w: w, labels: billedTokLabels, m: r.billedTokens}
+	billedTokens.counter("keera_billed_tokens_total",
+		"Tokens billed for calls on the deployment's provider keys. Input includes cached and cache-write tokens.",
+		(*series).sumValue)
+
+	checks := keyed{w: w, labels: checkLabels, m: r.usageChecks}
+	checks.counter("keera_usage_checks_failed_total",
+		"Usage records on the deployment's provider keys that failed a check, so the provider may have changed its format.",
+		(*series).countValue)
+	unknown := keyed{w: w, labels: fieldLabels, m: r.unknownFields}
+	unknown.counter("keera_usage_unknown_fields_total",
+		"Usage records on the deployment's provider keys with a field the gateway does not know.",
+		(*series).countValue)
+	estimated := keyed{w: w, labels: billedLabels, m: r.usageEstimated}
+	estimated.counter("keera_usage_estimated_total",
+		"Calls on the deployment's provider keys billed the most they may have used, for lack of a usable usage record.",
+		(*series).countValue)
+
 	header(w, "keera_inflight_requests", "Requests waiting for the inference plane to start answering.", "gauge")
 	_, _ = fmt.Fprintf(w, "keera_inflight_requests %d\n", r.inflight.Load())
+
+	// Written before a recorder is watched too, so an alert on them never
+	// reads an absent series as fine.
+	var dropped int64
+	failing := false
+	if r.recorder != nil {
+		dropped, failing = r.recorder.Dropped(), r.recorder.Failing()
+	}
+	header(w, "keera_usage_dropped_total",
+		"Usage events lost before they reached the database. Each may be a request nobody pays for.", "counter")
+	_, _ = fmt.Fprintf(w, "keera_usage_dropped_total %d\n", dropped)
+	header(w, "keera_usage_recorder_failing",
+		"1 while the usage recorder's last write to the database failed.", "gauge")
+	_, _ = fmt.Fprintf(w, "keera_usage_recorder_failing %d\n", boolValue(failing))
+}
+
+func boolValue(b bool) int {
+	if b {
+		return 1
+	}
+	return 0
 }
 
 func header(w io.Writer, name, help, typ string) {

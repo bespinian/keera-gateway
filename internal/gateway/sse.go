@@ -48,6 +48,8 @@ type tokenUsage struct {
 	// AudioMillis is how much audio a transcription heard. See
 	// transcriptionUsage.
 	AudioMillis int64 `json:"-"`
+	// seen is the record's shape, for checkUsage.
+	seen *usageSeen
 }
 
 // cached is how much of the prompt the provider did not have to read again.

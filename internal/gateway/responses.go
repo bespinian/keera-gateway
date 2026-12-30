@@ -509,6 +509,7 @@ type responsesUsage struct {
 		ReasoningTokens int `json:"reasoning_tokens"`
 	} `json:"output_tokens_details"`
 	TotalTokens int `json:"total_tokens"`
+	seen        *usageSeen
 }
 
 func newResponsesUsage(u *tokenUsage) *responsesUsage {
@@ -528,6 +529,7 @@ func (u *responsesUsage) tokens() *tokenUsage {
 	t := &tokenUsage{InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
 	t.InputDetails.CachedTokens = u.InputTokensDetails.CachedTokens
 	t.InputDetails.CacheWriteTokens = u.InputTokensDetails.CacheWriteTokens
+	t.seen = u.seen
 	return t
 }
 
