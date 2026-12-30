@@ -3,6 +3,8 @@ package gateway
 import (
 	"bytes"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -218,5 +220,39 @@ func TestAnUnknownFieldIsLoggedOncePerProvider(t *testing.T) {
 	}
 	if !s.firstTime("openai", "field speed") {
 		t.Error("another provider shares the first one's log")
+	}
+}
+
+// Real answers from the providers, recorded through a dev gateway on
+// 2026-12-30. When a provider changes its format, add the new answer here.
+func TestRecordedAnswersPassEveryCheck(t *testing.T) {
+	tests := []struct {
+		file    string
+		usage   func([]byte) *tokenUsage
+		fields  usageFields
+		in, out int
+	}{
+		// Adaptive thinking: 49 of the 165 output tokens are thinking.
+		{"anthropic_messages.json", anthropicDialect{}.usage, anthropicUsageFields, 26, 165},
+		{"anthropic_chat_completions.json", usageFromResponse, chatUsageFields, 10, 14},
+	}
+	for _, tc := range tests {
+		t.Run(tc.file, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("testdata", "usage", tc.file))
+			if err != nil {
+				t.Fatal(err)
+			}
+			u := tc.usage(raw)
+			if u == nil {
+				t.Fatal("no usage record read")
+			}
+			if u.InputTokens != tc.in || u.OutputTokens != tc.out {
+				t.Errorf("in %d, out %d; want %d, %d", u.InputTokens, u.OutputTokens, tc.in, tc.out)
+			}
+			missing, unknown := u.seen.against(tc.fields)
+			if len(missing) > 0 || len(unknown) > 0 {
+				t.Errorf("missing %v, unknown %v; want none", missing, unknown)
+			}
+		})
 	}
 }

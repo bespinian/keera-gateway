@@ -57,7 +57,10 @@ var (
 			"cache_creation.ephemeral_1h_input_tokens",
 			"server_tool_use", "server_tool_use.web_search_requests",
 			"server_tool_use.web_fetch_requests",
-			"service_tier", "inference_geo",
+			// Part of output_tokens, not on top of it: a recorded answer
+			// reports 165 output tokens with 49 of them thinking.
+			"output_tokens_details", "output_tokens_details.thinking_tokens",
+			"service_tier", "inference_geo", "speed",
 		},
 	}
 	responsesUsageFields = usageFields{
